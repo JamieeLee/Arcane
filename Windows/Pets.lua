@@ -10,7 +10,10 @@
 
 local C = Arcane
 local DEFAULTS = { enabled = true, scale = 1 }
-local K = { slot = 30, skill = 22, gap = 4, pad = 7, under = 9, actions = 10, skills = 4, groups = 4 }
+-- Pet actions wrap after five icons. Summons stay grouped: each pet's face
+-- and skills get their own row, with every second row slightly offset.
+local K = { slot = 30, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
+	columns = 5, actions = 10, skills = 4, groups = 4 }
 local ART = "Interface\\AddOns\\Arcane\\Themes\\Controller\\Art\\"
 local ROUND_STEPS = 20 -- same slice geometry as Controller's circular pet slots
 
@@ -271,12 +274,16 @@ local function NewSlot(i)
 	return s
 end
 
-local function Put(i, x, size, kind)
+local function Put(i, x, size, kind, row)
 	local s = S.slots[i] or NewSlot(i)
 	s.kind = kind
 	C.Size(s.button, size, size)
 	CircleSize(s, size)
-	C.Place(s.button, "BOTTOMLEFT", root, "BOTTOMLEFT", x, K.pad + K.under) -- room under it for its numbers
+	-- Center smaller skill icons within each row; leave room below for their
+	-- damage/time labels, which must not collide with the following row.
+	local pitch = K.slot + K.under + K.rowGap
+	local y = K.pad + row * pitch + math.floor((K.slot - size) / 2)
+	C.Place(s.button, "TOPLEFT", root, "TOPLEFT", x, -y)
 	C.Size(s.glow, size * 1.9, size * 1.9)
 	C.Vis(s.button, true)
 	return s
@@ -291,35 +298,54 @@ end
 
 ------------------------------------------------------------------------ each frame
 local function Step(dt, now)
-	local n, x = 0, K.pad
+	local n, col, row = 0, 0, 0
+	local stagger = math.floor((K.slot + K.gap) / 2)
+	local x, right = K.pad, K.pad + K.slot
+	-- Pet actions wrap after five. Summon groups start a new row, so a
+	-- raptor never ends up among the wolf's skill icons.
+	local function NewRow()
+		row, col = row + 1, 0
+		x = K.pad + ((math.mod(row, 2) == 1) and stagger or 0)
+	end
+	local function NextCell(width)
+		if col == K.columns then NewRow() end
+		local at, line = x, row
+		col = col + 1
+		right = math.max(right, at + width)
+		x = x + width + K.gap
+		return at, line
+	end
 	local actions = Actions()
 	if actions then
 		for i = 1, table.getn(actions) do
 			local a = actions[i]
 			n = n + 1
-			local s = Put(n, x, K.slot, "action")
+			local at, line = NextCell(K.slot)
+			local s = Put(n, at, K.slot, "action", line)
 			s.index, s.name = a.index, a.name
 			CircleTexture(s, a.icon)
 			Cooldown(s)
 			C.Vis(s.glow, (a.auto or a.active) and true or false)
 			C.SetText(s.count, "")
 			C.SetText(s.time, "")
-			x = x + K.slot + K.gap
 		end
 	else
 		local groups = Groups() or {}
 		local skills = C.petSkills or {}
 		for g = 1, math.min(table.getn(groups), K.groups) do
+			-- The next pet begins on the next staggered row, even when the
+			-- previous pet used fewer than five icons.
+			if g > 1 and col > 0 then NewRow() end
 			local grp = groups[g]
 			n = n + 1
-			local s = Put(n, x, K.slot, "summon")
+			local at, line = NextCell(K.slot)
+			local s = Put(n, at, K.slot, "summon", line)
 			s.name, s.n, s.left = grp.name, tonumber(grp.count) or 1, tonumber(grp.remaining)
 			CircleTexture(s, Face(grp))
 			CircleCooldown(s, 0)
 			C.Vis(s.glow, false)
 			C.SetText(s.count, (s.n > 1) and tostring(s.n) or "")
 			C.SetText(s.time, s.left and tostring(math.ceil(s.left)) or "")
-			x = x + K.slot + K.gap
 			-- only the skills whose hits have been seen: a value we can't read isn't shown (a buff such
 			-- as Bestial Wrath deals none of its own; one the game reports apart never shows up here)
 			local all = SkillsOf(grp, skills[grp.key] or skills[grp.name])
@@ -340,15 +366,14 @@ local function Step(dt, now)
 				local pre = S.slots[n] or NewSlot(n)
 				C.SetText(pre.time, Compact(hv.last))
 				local cell = math.max(K.skill, math.ceil((pre.time:GetStringWidth() or 0) + 3))
-				local sk = Put(n, x + math.floor((cell - K.skill) / 2), K.skill, "skill")
+				local at, line = NextCell(cell)
+				local sk = Put(n, at + math.floor((cell - K.skill) / 2), K.skill, "skill", line)
 				sk.name, sk.value, sk.hv, sk.does = C.L(list[k].name), hv.last, hv, list[k].does
 				CircleTexture(sk, list[k].icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				CircleCooldown(sk, 0)
 				C.Vis(sk.glow, false)
 				C.SetText(sk.count, "")
-				x = x + cell + K.gap
 			end
-			x = x + K.gap * 2
 		end
 	end
 	for i = n + 1, table.getn(S.slots) do C.Vis(S.slots[i].button, false) end
@@ -358,7 +383,10 @@ local function Step(dt, now)
 		C.Vis(root, false)
 		return
 	end
-	C.Width(root, math.max(x - K.gap + K.pad, K.slot + 2 * K.pad))
+	-- The mover guide is SetAllPoints(root), so follow the real occupied rows.
+	-- This gives the party's default anchor the correct bottom edge as well.
+	C.Size(root, math.max(right + K.pad, K.slot + 2 * K.pad),
+		2 * K.pad + (row + 1) * (K.slot + K.under) + row * K.rowGap)
 	C.Alpha(root, S.alpha)
 	C.Vis(root, true)
 end
@@ -383,13 +411,24 @@ C.OnInit(function()
 	C.Movable(root, "pets", "Pet bar", function(f)
 		f:ClearAllPoints()
 		if ArcanePlayer then
-			f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 86, -7) -- under player, still independently movable
+			f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 26, -8) -- align pet icons beneath the portrait, independently movable
 		elseif ArcaneBar then
 			f:SetPoint("BOTTOMLEFT", ArcaneBar, "TOPLEFT", 0, 30)
 		else
 			f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOM", -260, 110)
 		end
 	end)
+	-- Party.lua initializes first. Now that the pet anchor exists, reapply only
+	-- its default; saved party coordinates must never be reset or moved.
+	local saved = C.Root().pos
+	if type(saved) ~= "table" or not saved.party then
+		for i = 1, table.getn(C.movers) do
+			if C.movers[i].key == "party" then
+				C.ApplyPos(C.movers[i])
+				break
+			end
+		end
+	end
 	local driver = CreateFrame("Frame", "ArcanePetBarDriver")
 	driver:SetScript("OnUpdate", function()
 		if S.broken or not db.enabled then return end
@@ -409,7 +448,7 @@ end)
 
 C.RegisterPart({
 	key = "pets", name = "Pet bar",
-	note = "Borderless pet and summon icons beneath your frame; drag them together in Move frames, or scale them in Arcane Options. Pet actions, autocast, counts and skill damage remain unchanged.",
+	note = "Borderless pet icons grouped by summon in staggered rows beneath your frame. Drag them together in Move frames; pet actions, autocast, counts and skill damage remain unchanged.",
 	get = function() return db and db.enabled end,
 	set = function(on)
 		if db then

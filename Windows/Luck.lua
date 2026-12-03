@@ -387,7 +387,7 @@ end
 -- by the bottom right corner, clear of the kills and gold strip (the meter sits on top of it)
 local function Anchor(f)
 	f:ClearAllPoints()
-	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 60)
+	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 132)
 end
 
 -- sizing: its sides make it wider or narrower (the gems spread), its corners bigger or smaller,

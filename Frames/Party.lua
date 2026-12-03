@@ -471,7 +471,17 @@ end
 
 local function Anchor(f)
 	f:ClearAllPoints()
-	f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 14, -90) -- below your frame
+	if ArcanePetBar then
+		-- A default-only anchor: stays below however many pet rows are visible.
+		-- Saved party positions still use C.ApplyPos and remain independent.
+		f:SetPoint("TOPLEFT", ArcanePetBar, "BOTTOMLEFT", -26, -16)
+	elseif ArcanePlayer then
+		-- Pet.lua initializes after Party.lua; it reapplies this default once
+		-- the pet bar exists (unless the user saved a custom party position).
+		f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 0, -76)
+	else
+		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 14, -190)
+	end
 end
 
 C.OnInit(function()

@@ -1451,7 +1451,7 @@ end
 local function Anchor(f)
 	f:ClearAllPoints()
 	if ArcaneLuck then
-		f:SetPoint("BOTTOMRIGHT", ArcaneLuck, "TOPRIGHT", 0, 8)
+		f:SetPoint("BOTTOMRIGHT", ArcaneLuck, "TOPRIGHT", 0, 14)
 	else
 		f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 282)
 	end
