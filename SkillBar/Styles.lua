@@ -88,22 +88,10 @@ local function ReadRunClass()
 	end
 end
 
--- One saved position for every class in this DEV phase; per-class later.
--- OFF restores both Full Class ornaments without changing the rest of the UX.
+-- The original Universal class-only layout is permanent: both original class emblems.
+-- Previous saved Arcane A positions no longer affect this layout.
 function M.MedallionSide()
-	local side = DB().medallionSide
-	if side == "RIGHT" or side == "OFF" then return side end
-	return "LEFT"
-end
-
-function M.SetMedallionSide(side)
-	if side ~= "LEFT" and side ~= "RIGHT" and side ~= "OFF" then return false end
-	local db = DB()
-	if M.MedallionSide() == side then return false end
-	db.medallionSide = side
-	state.stamp = state.stamp + 1
-	C.palStamp = C.palStamp + 1
-	return true
+	return "OFF"
 end
 
 function M.Mode()
@@ -180,6 +168,9 @@ local function PlaceEmblem(texture, frame, side, emblem)
 	local left = side == "LEFT"
 	local middle = left and EMBLEM_L or EMBLEM_R
 	local x = left and (EMBLEM_IN - middle * EMBLEM_U) or (-EMBLEM_IN - middle * EMBLEM_U)
+	-- Move only Hunter's original LEFT bow inward to cover the exposed frame edge.
+	-- Do not move or resize the panel, rails, XP bar, sockets, or other emblems.
+	if left and emblem == "Hunter" then x = x + 12 end
 	texture:SetTexture(C.ART .. "PanelEmblem" .. emblem .. (left and "L" or "R"))
 	texture:SetWidth(EMBLEM_W)
 	texture:SetHeight(EMBLEM_H)
@@ -271,7 +262,7 @@ function M.Apply(panel)
 	if not panel or not panel.sigils or not panel.railT or not panel.railB then return end
 	local mode = Mode()
 	local theme, key = CurrentTheme()
-	local medalSide = mode == UNIVERSAL and M.MedallionSide() or "LEFT"
+	local medalSide = mode == UNIVERSAL and "OFF" or "LEFT"
 	if panel.barStyleMode == mode and panel.barStyleClass == key
 			and panel.barStyleMedallionSide == medalSide then return end
 	panel.barStyleMode, panel.barStyleClass, panel.barStyleMedallionSide = mode, key, medalSide
@@ -316,16 +307,24 @@ function M.Apply(panel)
 		if mode == UNIVERSAL then
 			-- Full Class engraved rails with Hybrid bronze and whichever end ornaments are selected.
 			local y = RAIL_H / 2 - BASE_RAIL_H / 2
+			-- The class emblem overlays the left edge. Tuck only the backing and
+			-- the two rail beginnings underneath it; do not move the frame or art.
+			local leftEdgeInset = medalSide == "OFF" and 44 or 0
 			panel.railT:SetTexture(C.ART .. "PanelRail" .. theme.emblem .. "T")
 			panel.railB:SetTexture(C.ART .. "PanelRail" .. theme.emblem .. "B")
 			panel.railT:SetHeight(RAIL_H)
 			panel.railB:SetHeight(RAIL_H)
 			panel.railT:ClearAllPoints()
-			panel.railT:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", 0, y)
+			panel.railT:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", leftEdgeInset, y)
 			panel.railT:SetPoint("TOPRIGHT", panel.frame, "TOPRIGHT", 0, y)
 			panel.railB:ClearAllPoints()
-			panel.railB:SetPoint("BOTTOMLEFT", panel.frame, "BOTTOMLEFT", 0, -y)
+			panel.railB:SetPoint("BOTTOMLEFT", panel.frame, "BOTTOMLEFT", leftEdgeInset, -y)
 			panel.railB:SetPoint("BOTTOMRIGHT", panel.frame, "BOTTOMRIGHT", 0, -y)
+			if leftEdgeInset > 0 then
+				panel.fill:ClearAllPoints()
+				panel.fill:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", leftEdgeInset, -2)
+				panel.fill:SetPoint("BOTTOMRIGHT", panel.frame, "BOTTOMRIGHT", -2, 2)
+			end
 		end
 		return
 	end
@@ -368,7 +367,7 @@ function M.Theme(panel, pal)
 	end
 	if mode == HYBRID or mode == UNIVERSAL then
 		local fill = theme.fill
-		panel.fill:SetVertexColor(fill[1] * 0.48, fill[2] * 0.48, fill[3] * 0.48, 0.97)
+		panel.fill:SetVertexColor(0.035 + fill[1] * 0.24, 0.045 + fill[2] * 0.24, 0.035 + fill[3] * 0.24, 0.97)
 		if mode == UNIVERSAL then
 			panel.railT:SetVertexColor(1, 1, 1, 1)
 			panel.railB:SetVertexColor(1, 1, 1, 1)

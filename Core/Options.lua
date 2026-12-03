@@ -152,18 +152,7 @@ RefreshHub = function()
 	C.LText(hub.lock.text, locked and "Meter and luck windows: resizing locked" or "Meter and luck windows: resizing enabled")
 	PaintButton(hub.lock)
 	C.SetText(hub.lang.text, C.F("Language: {1}", C.LangName(C.lang)))
-	if hub.medallionSide and C.BarStyles then
-		local side = C.BarStyles.MedallionSide()
-		C.LText(hub.medallionSide.text, side == "OFF" and "Arcane A: Off"
-			or (side == "LEFT" and "Arcane A: Left" or "Arcane A: Right"))
-		PaintButton(hub.medallionSide)
-	end
-	if hub.windowAccent then
-		local root = C.Root()
-		C.LText(hub.windowAccent.text, root.windowClassAccents and "Windows: Class accents" or "Windows: Arcane gold")
-		hub.windowAccent.selected = root.windowClassAccents and true or false
-		PaintButton(hub.windowAccent)
-	end
+
 	hub.lang.selected = hub.langMenu:IsShown()
 	PaintButton(hub.lang)
 	for i = 1, table.getn(hub.langMenu.items) do
@@ -293,23 +282,7 @@ local function BuildHub()
 	local styleLabel = HubText(o, 10, 0.82, 0.76, 0.61)
 	styleLabel:SetPoint("TOPLEFT", o, "TOPLEFT", 326, styleY - 4)
 	C.LText(styleLabel, "Universal UX (DEV)")
-	o.windowAccent = C.Button(o, 154, 24, "", function()
-		local root = C.Root()
-		root.windowClassAccents = not root.windowClassAccents
-		C.palStamp = C.palStamp + 1
-		RefreshHub()
-	end)
-	o.windowAccent:SetPoint("TOPLEFT", o, "TOPLEFT", 478, styleY)
-	-- Shared side preference; preserve room for future per-class customization.
-	o.medallionSide = C.Button(o, 154, 24, "", function()
-		if C.BarStyles then
-			local side = C.BarStyles.MedallionSide()
-			C.BarStyles.SetMedallionSide(side == "LEFT" and "RIGHT"
-				or (side == "RIGHT" and "OFF" or "LEFT"))
-		end
-		RefreshHub()
-	end)
-	o.medallionSide:SetPoint("TOPLEFT", o, "TOPLEFT", 326, styleY - 30)
+
 	o.barStyleButtons = nil
 	-- the language: a button that opens the list of them, each in its own words
 	o.lang = langButton

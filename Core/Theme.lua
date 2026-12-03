@@ -35,10 +35,9 @@ function C.Pal()
 	return C.BasePal()
 end
 
--- Utility windows may opt into class accents while the main metalwork stays bronze.
+-- Utility windows always use the active class's muted accents; metal stays bronze.
 function C.WindowPal()
-	local root = C.Root and C.Root()
-	if root and root.windowClassAccents and C.BarStyles and C.BarStyles.Palette then
+	if C.BarStyles and C.BarStyles.Palette then
 		return C.BarStyles.Palette()
 	end
 	return C.Pal()
