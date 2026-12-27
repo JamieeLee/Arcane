@@ -33,8 +33,9 @@ end
 -- up for a long time, holds on to its place firmly. A DoT's growing total
 -- counts for more, and one left out can come back once it has grown: into a
 -- free place, or (one a frame) in place of a number far smaller.
+local list = {}
 S.Cull = function(now)
-	local list, n, biggest, returning = {}, 0, 0, false
+	local n, biggest, returning = 0, 0, false
 	for i = 1, N.Combat.nLabels do
 		local label = N.Combat.labels[i]
 		label.back = label.onScreen and MayReturn(label, now)
@@ -84,6 +85,7 @@ S.Cull = function(now)
 			label.score = score
 		end
 	end
+	for i = n + 1, table.getn(list) do list[i] = nil end
 	if C.db.minShare > 0 and biggest > 0 then
 		local floor = biggest * C.db.minShare
 		for i = 1, n do
@@ -99,6 +101,7 @@ S.Cull = function(now)
 		end
 	end
 	if n <= C.db.maxLabels and not returning then
+		for i = 1, n do list[i] = nil end
 		return
 	end
 	table.sort(list, ScoreOrder)
@@ -157,4 +160,5 @@ S.Cull = function(now)
 			end
 		end
 	end
+	for i = 1, n do list[i] = nil end
 end

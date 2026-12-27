@@ -35,7 +35,7 @@ local function Build()
 	root:SetFrameStrata("LOW")
 	root:SetWidth(220)
 	root:SetHeight(H)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:EnableMouse(true)
 	root:Hide()
 	-- dark glass with a thin metal line above and below, and a diamond on each end
@@ -380,7 +380,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

@@ -364,15 +364,16 @@ end
 ------------------------------------------------------------------------ layout and position
 local function ApplyPosition()
 	local root = W.root
-	local s = db.scale
-	root:SetScale(s)
+	local s = AUI.SetPartScale(root, db.scale)
 	root:ClearAllPoints()
 	root:SetPoint("TOP", UIParent, "TOP", db.x / s, (db.y + S.slide) / s)
 end
 
+AUI.OnUIScale(function() if db and W.root then ApplyPosition() end end)
+
 SavePosition = function()
 	local root = W.root
-	local s = db.scale
+	local s = root:GetScale()
 	local l, r, t = root:GetLeft(), root:GetRight(), root:GetTop()
 	if not (l and r and t) then return end
 	db.x = math.floor((l + r) * 0.5 * s - UIParent:GetWidth() * 0.5 + 0.5)
@@ -1832,6 +1833,7 @@ local function BuildOptions()
 	local o = CreateFrame("Frame", "ArcaneTimerOptions", UIParent)
 	options = o
 	SetSize(o, 300, 420)
+	AUI.SetPartScale(o, 1, false, true)
 	o:SetPoint("CENTER", UIParent, "CENTER", 0, -40)
 	if AUI.AboveHub then AUI.AboveHub(o) else o:SetFrameStrata("DIALOG") end
 	o:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })

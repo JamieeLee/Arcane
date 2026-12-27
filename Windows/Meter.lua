@@ -942,7 +942,7 @@ local function StepArrow(pal)
 		C.Vis(a, false) -- the cursor is the arrow
 	elseif edge then
 		local x, y = Cursor(UIParent)
-		C.Place(a, "CENTER", UIParent, "BOTTOMLEFT", math.floor(x + 15), math.floor(y - 15))
+		C.Place(a, "CENTER", UIParent, "BOTTOMLEFT", math.floor(x / a:GetScale() + 15), math.floor(y / a:GetScale() - 15))
 		if a.cell ~= EDGES[edge].cell then
 			a.cell = EDGES[edge].cell
 			local c = CELLS[a.cell]
@@ -1010,6 +1010,7 @@ local function BuildSizers()
 	root.gripTex:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -1, 1)
 	root.gripTex:SetTexCoord(1, 1, 0, 1, 1, 0, 0, 0) -- turned to point into the corner
 	local a = CreateFrame("Frame", "ArcaneMeterSizer", UIParent)
+	C.SetPartScale(a, 1)
 	a:SetFrameStrata("TOOLTIP")
 	a:SetWidth(22)
 	a:SetHeight(22)
@@ -1025,7 +1026,7 @@ local function Build()
 	root:SetFrameStrata("MEDIUM")
 	root:SetWidth(W)
 	root:SetHeight(HEAD + db.rows * ROW + PAD * 2)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:SetMovable(true)
 	root:SetResizable(true)
 	root:SetClampedToScreen(true)
@@ -1581,7 +1582,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

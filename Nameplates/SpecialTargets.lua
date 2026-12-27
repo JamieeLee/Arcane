@@ -126,6 +126,7 @@ local function UpdateBossGuardianLabel(frame)
 	end
 	if not holder then
 		holder = CreateFrame("Frame", nil, frame)
+		C.SetPartScale(holder, 1)
 		holder:SetAllPoints(frame)
 		holder:SetFrameLevel(frame:GetFrameLevel() + 12)
 		local label = C.Text(holder, C.FONT, 11, "OUTLINE", "CENTER", 180)
@@ -278,6 +279,7 @@ local function UpdateBossGuardianDebuffs(frame)
 	local row = frame.arcaneNameplatesDebuffRow
 	if not row then
 		row = CreateFrame("Frame", nil, frame)
+		C.SetPartScale(row, 1)
 		row:SetHeight(DEBUFF_ICON_SIZE)
 		row:SetFrameLevel(frame:GetFrameLevel() + 5)
 		frame.arcaneNameplatesDebuffRow = row

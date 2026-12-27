@@ -199,7 +199,7 @@ local function Build()
 	root:SetWidth(W)
 	root:SetHeight(HEAD + 40)
 	root:SetClampedToScreen(true)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:EnableMouse(true)
 	root:Hide()
 	-- glass, a metal line round it, diamonds at the head's ends: the meter's and the luck window's
@@ -442,7 +442,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			if menu and menu:IsShown() then PlaceMenu() end
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end

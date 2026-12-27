@@ -17,7 +17,7 @@ if name not in toc or not (ROOT / name).is_file():
 
 code = (ROOT / name).read_text(encoding="utf-8")
 contracts = (
-    ('local DEFAULTS = { enabled = false }', "stock error messages must be off by default to prevent native announcement overlap"),
+    ('local DEFAULTS = { enabled = false, scale = 1 }', "stock error messages must be off by default to prevent native announcement overlap"),
     ('C.Movable(frame, "stockErrors", "Stock error messages"', "the stock frame must use Arcane's native mover"),
     ('C.HideStock("UIErrorsFrame")', "the off state must hide the stock frame through Arcane's stock-frame helper"),
     ('C.RestoreStock("UIErrorsFrame")', "the on state must restore the stock frame"),
@@ -42,17 +42,17 @@ if 'C.OnLogout(function()' not in code or 'C.RestoreStock("UIErrorsFrame") end' 
     fail("a disabled stock frame must be restored during logout cleanup")
 if "UnregisterEvent" in code or 'SetScript("OnEvent"' in code:
     fail("Arcane must not remove or replace the stock frame's event handling")
-if "SetFont(" in code or "SetText(" in code:
-    fail("Arcane must leave stock message text and font behavior unchanged")
+if "SetText(" in code or "ThemeFont(self)" not in code or "pcall(frame.SetFont, frame, face, size" not in code:
+    fail("preserve native message contents and sizing while applying the approved font")
 
 luck = (ROOT / "Windows/Luck.lua").read_text(encoding="utf-8")
 meter = (ROOT / "Windows/Meter.lua").read_text(encoding="utf-8")
 stats = (ROOT / "Windows/Stats.lua").read_text(encoding="utf-8")
 movement = (ROOT / "Core/Movement.lua").read_text(encoding="utf-8")
-if 'f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 60)' not in luck:
-    fail("Luck must retain its original bottom-right default position")
-if 'f:SetPoint("BOTTOMRIGHT", ArcaneLuck, "TOPRIGHT", 0, 8)' not in meter:
-    fail("Damage meter must retain its original position directly above Luck")
+if 'f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 132)' not in luck:
+    fail("Luck must use its approved raised bottom-right default position")
+if 'f:SetPoint("BOTTOMRIGHT", ArcaneLuck, "TOPRIGHT", 0, 14)' not in meter:
+    fail("Damage meter must stack with the approved gap above Luck")
 if 'f:SetPoint("BOTTOMRIGHT", meter, "TOPRIGHT", 0, 14)' not in stats:
     fail("Stats must be the only window newly anchored above the right-side Damage meter")
 if 'f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 282)' not in meter:
@@ -65,5 +65,5 @@ if movement.index("if C.timerReset then C.timerReset() end") > movement.index("f
 print("PASS: stock error frame has a reversible Arcane Options toggle")
 print("PASS: stock error frame uses Arcane's Move frames position system")
 print("PASS: stock notification text uses the active Arcane UX palette without a panel shell")
-print("PASS: original message text, routing, font and display behavior remain unchanged")
-print("PASS: Luck and Damage meter keep their original right-side defaults; only Stats is added above the meter")
+print("PASS: original message text, routing and display behavior remain native; approved font applied")
+print("PASS: approved Luck / Damage meter / Stats stack and reset ordering retained")

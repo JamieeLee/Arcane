@@ -54,8 +54,9 @@ local MOVES = { 0, 1, -1 }      -- a number on screen: stay, or move a line
                                 -- (one fading out only stays or moves up)
 local placedX, placedY, placedW, placedH = {}, {}, {}, {}
 
+local list = {}
 S.Spread = function(now, dt)
-	local list, n = {}, 0
+	local n = 0
 	for i = 1, N.Combat.nLabels do
 		local label = N.Combat.labels[i]
 		if not label.culled and label.onScreen then
@@ -64,6 +65,7 @@ S.Spread = function(now, dt)
 			label.rank = SeatRank(label, now)
 		end
 	end
+	for i = n + 1, table.getn(list) do list[i] = nil end
 	if n == 0 then
 		return
 	end
@@ -72,6 +74,7 @@ S.Spread = function(now, dt)
 			list[i].nudgeGoal = 0
 			list[i].crowd = 0
 		end
+		for i = 1, n do list[i] = nil end
 		return
 	end
 	table.sort(list, SeatOrder)
@@ -164,4 +167,5 @@ S.Spread = function(now, dt)
 			placedH[placed] = halfH
 		end
 	end
+	for i = 1, n do list[i] = nil end
 end

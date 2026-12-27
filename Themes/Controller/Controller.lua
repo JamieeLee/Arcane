@@ -968,7 +968,7 @@ local function Init()
     Build()
     BuildPetDock()
     local scaleDB = C.DB("controllerUX", {scale = 1})
-    dock:SetScale(C.Clamp(tonumber(scaleDB.scale) or 1, .5, 1.8))
+    C.SetPartScale(dock, C.Clamp(tonumber(scaleDB.scale) or 1, .5, 1.8))
     if controllerMover then C.ApplyPos(controllerMover) end
     EnsureProfiles()
     initialized = true
@@ -1002,7 +1002,7 @@ C.RegisterPart({
             local cfg = C.DB("controllerUX", {scale = 1})
             cfg.scale = value
             if dock then
-                dock:SetScale(value)
+                C.SetPartScale(dock, value)
                 if controllerMover then C.ApplyPos(controllerMover) end
             end
         else
@@ -1014,6 +1014,14 @@ C.RegisterPart({
             end
         end
     end,
+})
+
+-- The global UI multiplier is independent of the HUD and of profile-local sizes.
+C.RegisterPart({
+    key = "uiScale", name = "UI Scale", scaleOnly = true, profileIndependent = true,
+    note = "Scale all of Arcane UI together. Individual part sizes remain independent. Does not change the game's UI Scale.",
+    getScale = C.GetUIScale,
+    setScale = C.SetUIScale,
 })
 
 C.OnInit(function()

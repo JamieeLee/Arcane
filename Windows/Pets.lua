@@ -404,7 +404,7 @@ C.OnInit(function()
 	root:SetWidth(K.slot + 2 * K.pad)
 	root:SetHeight(K.slot + 2 * K.pad + K.under)
 	root:SetFrameStrata("MEDIUM")
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	-- No persistent gold-edged rectangle: the parent remains the one movable,
 	-- scalable frame, and C.Movable supplies its usual guide only in move mode.
 	C.Vis(root, false)
@@ -461,7 +461,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 		end
 	end,
 })

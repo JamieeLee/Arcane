@@ -1,7 +1,7 @@
 -- Arcane UI: a compact FPS readout using the same movable-frame system as every other part.
 -- The value comes from the game's FPS API; the readout itself lives inside Arcane's movable root.
 local C = Arcane
-local DEFAULTS = { enabled = false }
+local DEFAULTS = { enabled = false, scale = 1 }
 
 local WIDTH, HEIGHT = 144, 36
 local TEXT_WIDTH, TEXT_HEIGHT = 120, 20
@@ -72,6 +72,7 @@ C.OnInit(function()
 	-- The text is a child of this root. Arcane's mover therefore moves the box and
 	-- the FPS readout together, using the exact same path as the other movable parts.
 	frame = CreateFrame("Frame", "ArcaneFPSPanel", UIParent)
+	C.SetPartScale(frame, db.scale)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetWidth(WIDTH)
 	frame:SetHeight(HEIGHT)
@@ -127,4 +128,12 @@ C.RegisterPart({
 	note = "Show or hide the game's FPS readout with this checkbox. Ctrl+R is disabled while Arcane is loaded.",
 	get = function() return db and db.enabled end,
 	set = function(on) SetShown(on) end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v)
+		if db and frame then
+			db.scale = v
+			C.SetPartScale(frame, v)
+			if mover then C.ApplyPos(mover) end
+		end
+	end,
 })

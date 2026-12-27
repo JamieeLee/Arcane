@@ -115,11 +115,11 @@ def check_full_class_palette_propagation() -> None:
         if (("C.Pal()" not in code and "C.WindowPal()" not in code) or "C.palStamp" not in code):
             fail(f"{name} must consume and refresh from the shared active UI palette")
 
-    # The stored-level book uses the class aura, but the DEV pet strip has
-    # deliberately removed its panel, so there is no panel palette to refresh.
+    # The restored level-up box uses class rails and bronze corner jewels.
+    # The DEV pet strip has no permanent surround.
     code = source("Frames/LevelUps.lua")
-    if "C.Pal()" not in code or "S.stamp ~= C.palStamp" not in code or "Theme(pal)" not in code:
-        fail("the stored-level book must update with the active palette")
+    if "C.BasePal()" not in code or "S.stamp ~= C.palStamp" not in code or "Theme(pal)" not in code:
+        fail("the restored level-up box must update with the active palette")
     pets = source("Windows/Pets.lua")
     if "C.Panel(root, false)" in pets or "root.deco" in pets:
         fail("borderless DEV pet slots must not draw a permanent shared panel")
@@ -200,8 +200,10 @@ def main() -> None:
         fail("the DEV hub must not expose legacy style selectors")
     if "if C.UniversalUX then return UNIVERSAL end" not in styles:
         fail("only the universal mode should render while DEV is active")
-    if 'C.LText(hub.windowAccent.text, root.windowClassAccents' not in options:
-        fail("utility-window class/bronze accents must be a visual toggle")
+    if 'hub.windowAccent' in options or 'windowClassAccents' in options:
+        fail("the retired utility accent toggle must not be exposed")
+    if "return C.BarStyles.Palette()" not in source("Core/Theme.lua"):
+        fail("utility windows must always use the approved active class accents")
     if ".tga" in core or ".tga" in styles:
         fail("Runtime style artwork must use extensionless paths so BLP can load in browser clients")
     if 'panel.endLeft or {}' not in styles or 'PanelHybridArcane' not in styles:

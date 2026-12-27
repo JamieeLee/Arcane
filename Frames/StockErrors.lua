@@ -2,14 +2,17 @@
 -- Keep the native MessageFrame transparent and intact. Arcane owns its saved position,
 -- visibility switch, font treatment and the color used for each new message.
 local C = Arcane
-local DEFAULTS = { enabled = false }
-local db
+local DEFAULTS = { enabled = false, scale = 1 }
+local db, mover
 
 local function Apply()
 	if not db then return end
 	if db.enabled then
 		C.RestoreStock("UIErrorsFrame")
+		C.ScaleNativePart(getglobal("UIErrorsFrame"), true, db.scale)
+		if mover then C.ApplyPos(mover) end
 	else
+		C.ScaleNativePart(getglobal("UIErrorsFrame"), false)
 		C.HideStock("UIErrorsFrame")
 	end
 end
@@ -27,7 +30,7 @@ C.OnInit(function()
 	local frame = getglobal("UIErrorsFrame")
 	if type(frame) ~= "table" then return end
 
-	C.Movable(frame, "stockErrors", "Stock error messages", function(f)
+	mover = C.Movable(frame, "stockErrors", "Stock error messages", function(f)
 		f:ClearAllPoints()
 		-- Keep the default centered near the game's "Move to Begin" prompt.
 		-- The saved Arcane mover position takes over as soon as the user drags it.
@@ -70,4 +73,6 @@ C.RegisterPart({
 		db.enabled = on and true or false
 		Apply()
 	end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v) if db then db.scale = v; Apply() end end,
 })

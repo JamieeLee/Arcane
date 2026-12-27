@@ -4,7 +4,7 @@
 -- buttons go: the mouse wheel zooms. Turning this part off puts the game's minimap back as it was.
 
 local C = Arcane
-local DEFAULTS = { enabled = true, clock = true, scale = 1 }
+local DEFAULTS = { enabled = true, clock = true, scale = 1, clockScale = 1 }
 local RUN_PHASES = { playing = true, choosing = true, paused = true, dead = true, victory = true }
 local LINE = 14 -- the flourish each side of the zone's name
 local MOVE_BANDS = 40 -- lightweight static strips for a circular Move Frames tint
@@ -65,7 +65,8 @@ local function Build()
 	W.box = r
 	r:SetHeight(16)
 	r:SetWidth(44)
-	r:SetPoint("CENTER", f, "BOTTOM", 0, 5)
+	r:SetScale(db.clockScale)
+	r:SetPoint("CENTER", f, "BOTTOM", 0, 5 / db.clockScale)
 	W.boxBg = C.Tex(r, "BACKGROUND", C.FLAT)
 	W.boxBg:SetAllPoints(r)
 	W.boxBg:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.9, 0.09, 0.09, 0.11, 0.9)
@@ -167,7 +168,7 @@ local function Layout()
 	W.north:SetPoint("CENTER", f, "TOP", 0, -ring * 0.0375 - 0.5)
 	W.title:ClearAllPoints()
 	-- the zone's name steps down to leave the clock's box room; it slides in off the screen's edge
-	W.title:SetPoint("TOP", f, "BOTTOM", S.titleShift or 0, db.clock and -9 or -1)
+	W.title:SetPoint("TOP", f, "BOTTOM", S.titleShift or 0, db.clock and ( -9 - 8 * (db.clockScale - 1)) or -1)
 	W.titleBg:ClearAllPoints()
 	W.titleBg:SetPoint("CENTER", W.title, "CENTER", 0, 0)
 end
@@ -188,7 +189,7 @@ local function PlaceTitle()
 	if shift ~= (S.titleShift or 0) then
 		S.titleShift = shift
 		W.title:ClearAllPoints()
-		W.title:SetPoint("TOP", W.frame, "BOTTOM", shift, db.clock and -9 or -1)
+		W.title:SetPoint("TOP", W.frame, "BOTTOM", shift, db.clock and ( -9 - 8 * (db.clockScale - 1)) or -1)
 	end
 	C.Place(W.lineL, "RIGHT", W.title, "CENTER", -tw * 0.5 - 13, 0)
 	C.Place(W.lineR, "LEFT", W.title, "CENTER", tw * 0.5 + 13, 0)
@@ -242,7 +243,8 @@ local function Apply()
 				Minimap:SetScript("OnMouseWheel", Wheel)
 			end
 		end
-		Minimap:SetScale(S.nativeScale * C.Clamp(tonumber(db.scale) or 1, .5, 1.8))
+		C.SetPartScale(Minimap, S.nativeScale * C.Clamp(tonumber(db.scale) or 1, .5, 1.8))
+		C.RefreshScaleFrames()
 		if W.mover then
 			C.ApplyPos(W.mover)
 			if C.unlocked then W.mover.box:Show() end
@@ -265,7 +267,8 @@ local function Apply()
 		end
 		if W.frame then W.frame:Hide() end
 		if W.mover then W.mover.box:Hide() end
-		Minimap:SetScale(S.nativeScale)
+		C.UnscalePart(Minimap, S.nativeScale)
+		C.RefreshScaleFrames()
 		NativeAnchor(Minimap)
 		C.ReleaseHud("localClock")
 		S.hadClock = false
@@ -364,6 +367,7 @@ end)
 
 C.OnLogout(function()
 	if db then C.ReleaseHud("localClock") end
+	if S.applied then C.UnscalePart(Minimap, S.nativeScale) end
 end)
 
 C.RegisterPart({
@@ -381,7 +385,7 @@ C.RegisterPart({
 		if not db then return end
 		db.scale = C.Clamp(tonumber(value) or 1, .5, 1.8)
 		if W.frame and db.enabled then
-			Minimap:SetScale(S.nativeScale * db.scale)
+			C.SetPartScale(Minimap, S.nativeScale * db.scale)
 			if W.mover then C.ApplyPos(W.mover) end
 			Layout()
 			PlaceTitle()
@@ -398,6 +402,18 @@ C.RegisterPart({
 			db.clock = on and true or false
 			S.clockClock = 0
 			if W.frame then Layout() end
+		end
+	end,
+	getScale = function() return db and db.clockScale or 1 end,
+	setScale = function(v)
+		if db then
+			db.clockScale = v
+			if W.box then
+				W.box:SetScale(v)
+				W.box:ClearAllPoints()
+				W.box:SetPoint("CENTER", W.frame, "BOTTOM", 0, 5 / v)
+				Layout()
+			end
 		end
 	end,
 })

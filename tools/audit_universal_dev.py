@@ -9,50 +9,38 @@ style, opts, bar = (source(x) for x in ("SkillBar/Styles.lua","Core/Options.lua"
 test("if C.UniversalUX then return UNIVERSAL end" in style, "universal mode not forced")
 test("Universal UX (DEV)" in opts and "StyleChoice(C.BarStyles." not in opts, "old selector still exposed")
 test(all(x in style for x in ("CLASSIC", "HYBRID", "FULL_CLASS", "CONTROLLER")), "legacy renderer lost")
-test('function M.MedallionSide()' in style and 'function M.SetMedallionSide(side)' in style
-     and 'side ~= "OFF"' in style,
-     "medallion must support saved left/right/off choices")
-test('db.medallionSide = side' in style and 'panel.barStyleMedallionSide == medalSide' in style,
-     "medallion placement must persist and invalidate artwork layout")
-test('medalSide == "LEFT" and panel.endLeft or panel.endRight' in style and
-     'classSide == "LEFT" and 1 or 2' in style,
-     "moving A must exchange it with the class emblem and underlying endcap")
-test('o.medallionSide = C.Button(' in opts and 'C.BarStyles.SetMedallionSide(' in opts
-     and '"Arcane A: Off"' in opts and 'side == "RIGHT" and "OFF"' in opts,
-     "arcane left/right/off selection must be available in the DEV options hub")
+test('function M.MedallionSide()\n\treturn "OFF"\nend' in style
+     and 'function M.SetMedallionSide(' not in style,
+     "original paired class emblems are permanent in DEV")
+test('medalSide = mode == UNIVERSAL and "OFF" or "LEFT"' in style
+     and 'panel.barStyleMedallionSide == medalSide' in style,
+     "previous medallion preferences must not override the approved default")
+test('o.medallionSide = C.Button(' not in opts and 'C.BarStyles.SetMedallionSide(' not in opts,
+     "retired A selector must not reappear")
 test('medalSide == "OFF"' in style and 'C.Vis(panel.hybridArcane, false)' in style
      and 'C.Vis(panel.hybridGem, false)' in style
      and 'PlaceEmblem(panel.classEmblems[1], panel.frame, "LEFT", theme.emblem)' in style
      and 'PlaceEmblem(panel.classEmblems[2], panel.frame, "RIGHT", theme.emblem)' in style,
-     "Off must hide the Arcane medallion and restore two Full Class class ornaments")
+     "Universal must use both original class ornaments")
 test("C.ControllerUX = Theme" in source("Themes/Controller/Controller.lua"), "controller source lost")
 test(all(x in bar for x in ("NeckSlot","Finger0Slot","Finger1Slot","Trinket0Slot","Trinket1Slot")), "jewelry slot lost")
 level = source("Frames/LevelUps.lua")
-test(all(x in level for x in ('ART .. "TomeNatural"','ART .. "BookClassOrbit"','AZS_OpenStoredLevels','NativeStoring()')), "stored-level feature lost")
+test(all(x in level for x in ('C.Panel(root, false)', 'AZS_OpenStoredLevels', 'NativeStoring()', 'root.count', 'root.gem')), "restored stored-level box lost")
+test('TomeNatural' not in level and 'BookClassOrbit' not in level,
+     "the normal stored-level button must not return to the retired book")
 test('function M.BookClassSuffix()' in style and 'local theme = CurrentTheme()' in style,
-     "book class selector must reuse canonical Full Class resolution")
-test('C.BarStyles.BookClassSuffix()' in level and
-     'root.book:SetTexture(ART .. "TomeNatural" .. (suffix or ""))' in level,
-     "stored-level book must apply class texture only on palette changes")
-test("build_tome_classes.py" in source(".github/workflows/arcane-audit.yml") and
-     all("TomeNatural" + name + ".blp" in source(".github/workflows/arcane-audit.yml")
-         for name in ("Warrior", "Paladin", "Hunter", "Rogue", "Priest",
-                      "Shaman", "Mage", "Warlock", "Druid")),
-     "CI must generate and verify nine class-colored BLP2 books")
-test("StylesData.lua" in source("tools/build_tome_classes.py") and
-     "TomeNatural.tga" in source("tools/build_tome_classes.py"),
-     "nine variants must share the existing class colors and neutral art")
-test("build_tome_natural.py" in source(".github/workflows/arcane-audit.yml")
-     and "Tome.tga" in source("tools/build_tome_natural.py")
-     and "TomeNatural.tga" in source("tools/build_tome_natural.py"),
-     "new skin must be generated in CI from the intact original Controller book")
+     "level-up class rails must use the canonical class resolver")
+# The legacy Controller assets remain available; their use in the live DEV
+# box is no longer part of its UI contract.
+test((R / "Themes/Controller/Art/Tome.blp").is_file(), "legacy Controller tome missing")
 pets = source("Windows/Pets.lua")
 test(all(x in pets for x in ("CircleTexture", "CircleCooldown", "SkillRim", "SkillEmpty", "TogglePetAutocast", "CastPetAction")), "pet circle or actions lost")
 test('C.Panel(root, false)' not in pets and 'root.deco' not in pets,
      "the pet strip must have no always-visible outer panel")
-test('C.Movable(root, "pets", "Pet bar"' in pets and 'root:SetScale(db.scale)' in pets,
+test('C.Movable(root, "pets", "Pet bar"' in pets and 'C.SetPartScale(root, db.scale)' in pets,
      "pet icons must still move and scale together through the regular mover")
-test('f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 86, -7)' in pets,
-     "keep pet strip at existing position until player approves a new center")
+test('f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 26, -8)' in pets,
+     "keep approved pet strip beneath the player portrait")
 test(all("C.WindowPal()" in source(x) for x in ("Windows/Stats.lua","Windows/Meter.lua","Windows/Luck.lua")), "utility accent routing missing")
+test("if g > 1 and col > 0 then NewRow() end" in pets and "math.mod(row, 2)" in pets, "summons must remain in staggered groups")
 print("PASS: one universal DEV UX; all legacy source and active gameplay contracts retained")

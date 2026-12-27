@@ -239,7 +239,7 @@ local function ApplyPlayer()
 end
 
 local function Rescale(u, s)
-	u.root:SetScale(s)
+	C.SetPartScale(u.root, s)
 	C.ApplyPos(u.mover)
 end
 
@@ -278,7 +278,7 @@ C.OnInit(function()
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 14, -10)
 	end)
-	P.root:SetScale(db.playerScale)
+	C.SetPartScale(P.root, db.playerScale)
 	C.ApplyPos(P.mover)
 	C.OverCards(P.root)
 

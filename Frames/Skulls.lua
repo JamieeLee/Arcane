@@ -111,7 +111,7 @@ local function SizeOf(entry, ratio)
 	local scale = db.scale or 1
 	local px
 	if type(entry.uiUnitsPerYard) == "number" and entry.uiUnitsPerYard > 0 then
-		px = WIDTH_YARDS * entry.uiUnitsPerYard * ratio
+		px = WIDTH_YARDS * entry.uiUnitsPerYard * ratio * C.UIScaleFactor()
 	elseif type(entry.playerDistance) == "number" then
 		px = 40 * 20 / math.max(entry.playerDistance, 5)
 	else
@@ -353,6 +353,7 @@ end
 C.OnInit(function()
 	db = C.DB("skulls", DEFAULTS)
 	layer = CreateFrame("Frame", "ArcaneSkulls", WorldFrame)
+	C.SetPartScale(layer, 1)
 	layer:SetAllPoints(WorldFrame)
 	layer:SetFrameStrata("BACKGROUND")
 	layer:EnableMouse(false)

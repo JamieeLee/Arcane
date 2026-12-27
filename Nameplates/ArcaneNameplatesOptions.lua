@@ -203,6 +203,7 @@ local function BuildPanel(parent)
 	panel = CreateFrame("Frame", "ArcaneNameplatesOptions", parent or UIParent)
 	panel:SetWidth(310)
 	panel:SetHeight(430)
+	if not parent or parent == UIParent then C.SetPartScale(panel, 1, false, true) end
 	panel:SetPoint("TOPLEFT", parent or UIParent, "TOPLEFT", 324, -62)
 	panel:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
 	panel:SetBackdropColor(0.05, 0.05, 0.07, 0.98)

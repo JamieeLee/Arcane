@@ -100,6 +100,7 @@ end
 
 local function BuildMenu()
 	local m = CreateFrame("Frame", "ArcanePartyMenu", UIParent)
+	C.SetPartScale(m, 1)
 	menu = m
 	m:SetWidth(132)
 	m:SetHeight(104)
@@ -490,7 +491,7 @@ C.OnInit(function()
 	root:SetFrameStrata("LOW")
 	root:SetWidth(ROW_W)
 	root:SetHeight(4 * ROW_H + 3 * GAP)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:Hide()
 	for i = 1, 4 do rows[i] = NewRow(i) end
 	C.Movable(root, "party", "Party frames", Anchor)
@@ -543,7 +544,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

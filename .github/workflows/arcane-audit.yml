@@ -150,6 +150,9 @@ jobs:
       - name: Stress-test shared polling and combat-number hot paths
         run: python tools/audit_performance.py
 
+      - name: Exercise runtime UI and lifecycle regressions
+        run: python tools/audit_runtime_regressions.py
+
       - name: Verify combined co-op and performance beta integration
         run: python tools/audit_combined_integration.py
 
@@ -184,7 +187,7 @@ jobs:
             relative="${file#./}"
             mkdir -p "$addon/$(dirname "$relative")"
             cp "$file" "$addon/$relative"
-          done < <(find . -type f \( -name '*.lua' -o -name '*.toc' \) -not -path './.git/*' -print0)
+          done < <(find . -type f \( -name '*.lua' -o -name '*.toc' \) -not -path './.git/*' -not -path './tools/*' -print0)
           cp -R Art Fonts "$addon/"
           if [[ -d Themes ]]; then cp -R Themes "$addon/"; fi
           cp ATTRIBUTION.txt ArcaneNameplates-LICENSE.txt "$addon/"

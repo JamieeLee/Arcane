@@ -258,19 +258,20 @@ local function Animate(label, now, dt, ratio)
 	local push = (speed + C.SPRING * offset) * dt
 	label.nudgeSpeed = (speed - C.SPRING * push) * decay
 	label.nudge = label.nudgeGoal + (offset + push) * decay
-	local rise = N.Layout.Lift(label, now) + label.nudge + C.FADE_RISE * C.db.size * fadeP * fadeP
+	local size = C.db.size * AUI.UIScaleFactor()
+	local rise = N.Layout.Lift(label, now) + label.nudge + C.FADE_RISE * size * fadeP * fadeP
 	local sideways = 0
 	local age = now - label.born
 	if motion == "fountain" then
 		if not label.side then label.side = (math.mod(math.floor(label.born * 997), 2) == 0) and 1 or -1 end
-		sideways = label.side * 52 * C.db.size * (1 - math.exp(-age * 1.8))
-		rise = (C.BASE_RISE + 95 * age - 80 * age * age) * C.db.size + label.nudge
+		sideways = label.side * 52 * size * (1 - math.exp(-age * 1.8))
+		rise = (C.BASE_RISE + 95 * age - 80 * age * age) * size + label.nudge
 	elseif motion == "rise" then
-		rise = (C.BASE_RISE + 85 * age) * C.db.size + label.nudge + C.FADE_RISE * C.db.size * fadeP
+		rise = (C.BASE_RISE + 85 * age) * size + label.nudge + C.FADE_RISE * size * fadeP
 	elseif motion == "impact" then
-		rise = C.BASE_RISE * C.db.size + label.nudge
+		rise = C.BASE_RISE * size + label.nudge
 		if label.crit and shownAge < 0.3 then
-			sideways = math.sin(shownAge * 95) * 5 * C.db.size * (1 - shownAge / 0.3)
+			sideways = math.sin(shownAge * 95) * 5 * size * (1 - shownAge / 0.3)
 		end
 	end
 	local px = math.floor((label.x + sideways) * ratio * 10 + 0.5) / 10

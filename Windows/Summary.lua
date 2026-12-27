@@ -140,7 +140,7 @@ local function Build()
 	root:SetWidth(W)
 	root:SetHeight(HEAD_H + table.getn(ROWS) * ROW_H + 16)
 	root:SetFrameStrata("DIALOG")
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:EnableMouse(true)
 	root.deco = C.Panel(root, false)
 	C.PanelTheme(root.deco, C.Pal())
@@ -225,7 +225,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 		end
 	end,
 })

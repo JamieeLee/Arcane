@@ -7,7 +7,7 @@ TOC = (ROOT / "Arcane.toc").read_text(encoding="utf-8")
 CODE = (ROOT / "Frames/Framerate.lua").read_text(encoding="utf-8")
 
 assert "SkillBar/Bar.lua\nFrames/Framerate.lua" in TOC, "FPS module must load after the skill bar"
-assert 'local DEFAULTS = { enabled = false }' in CODE
+assert 'local DEFAULTS = { enabled = false, scale = 1 }' in CODE
 for token in (
     'local WIDTH, HEIGHT = 144, 36',
     'local function SuppressCtrlRToggle()',

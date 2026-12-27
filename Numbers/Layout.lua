@@ -30,10 +30,10 @@ S.BaseScale = function(label)
 	if (label.count or 1) > 1 and label.lastHit and label.born then
 		scale = scale * (1 + C.STACK.grow * AUI.Smooth((label.lastHit - label.born) / C.STACK.time))
 	end
-	return scale * C.STACK.shrink * C.db.size
+	return scale * C.STACK.shrink * C.db.size * AUI.UIScaleFactor()
 end
 
 S.Lift = function(label, now)
 	local age = now - label.born
-	return (C.BASE_RISE + C.DRIFT * (1 - math.exp(-age * 2.5))) * C.db.size
+	return (C.BASE_RISE + C.DRIFT * (1 - math.exp(-age * 2.5))) * C.db.size * AUI.UIScaleFactor()
 end

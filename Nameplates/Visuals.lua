@@ -36,6 +36,7 @@ local function UpdateShrunkNameLabel(frame)
 	local holder = frame.arcaneNameplatesShrunkLabelHolder
 	if not holder then
 		holder = CreateFrame("Frame", nil, frame)
+		C.SetPartScale(holder, 1)
 		holder:SetAllPoints(frame)
 		holder:SetFrameLevel(frame:GetFrameLevel() + 10)
 		local text = C.Text(holder, C.FONT, 10, "OUTLINE", "CENTER", 160)
@@ -293,6 +294,7 @@ local function CreatePlateOverlay(frame)
 	frame.arcaneNameplatesOverlayBaseWidth, frame.arcaneNameplatesOverlayBaseHeight = originalWidth, originalHeight
 	frame.arcaneNameplatesOverlayScale = visualScale
 	local overlay = frame.arcaneNameplatesOverlay
+	C.SetPartScale(overlay, 1)
 	overlay:ClearAllPoints()
 	overlay:SetPoint("CENTER", source, "CENTER", offsetX, offsetY)
 	return true

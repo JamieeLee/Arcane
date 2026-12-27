@@ -753,7 +753,7 @@ C.OnInit(function()
 	root = CreateFrame("Frame", "ArcaneBar", UIParent)
 	root:SetFrameStrata("LOW")
 	root:SetHeight(FOOT + RACIAL + 34)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	for i = 1, table.getn(ABILITY_SLOTS) do
 		local s = NewSlot("spell", SLOT)
 		s.action = ABILITY_SLOTS[i]
@@ -860,7 +860,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

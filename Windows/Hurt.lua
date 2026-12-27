@@ -148,13 +148,13 @@ C.OnInit(function()
 	root = CreateFrame("Frame", "ArcaneHurt", UIParent)
 	root:SetAllPoints(UIParent)
 	root:SetFrameStrata("LOW")
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	C.Vis(root, false)
 	-- where the numbers rise from: by the hero at first, and wherever it is dragged (frames unlocked)
 	root.spot = CreateFrame("Frame", "ArcaneHurtSpot", UIParent)
 	root.spot:SetWidth(-2 * K.x + 60)
 	root.spot:SetHeight(40)
-	root.spot:SetScale(db.scale)
+	C.SetPartScale(root.spot, db.scale)
 	C.Movable(root.spot, "hurt", "Damage taken", function(f)
 		f:ClearAllPoints()
 		f:SetPoint("CENTER", UIParent, "CENTER", 0, K.y)
@@ -191,8 +191,8 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
-			root.spot:SetScale(v)
+			C.SetPartScale(root, v)
+			C.SetPartScale(root.spot, v)
 		end
 	end,
 })
