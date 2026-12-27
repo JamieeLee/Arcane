@@ -82,6 +82,26 @@ for k,v in pairs(rows) do
 end
 C.ToggleHub()
 assert(ArcaneOptions:IsShown())
+-- Initialize the real skill bar and level-up frames, not just their
+-- module registrations. The hub above is deliberately usable pre-init.
+for _,init in ipairs(C.inits) do
+ local file=debug.getinfo(init,"S").source
+ if file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" then init() end
+end
+-- The actual dynamically extended skill-panel rail jewel, not a fake
+-- screen/ability-slot center, is the default anchor.
+assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
+assert(ArcaneLevelUps.point[3]=="CENTER" and ArcaneLevelUps.point[4]==0)
+local levelMover
+for _,m in ipairs(C.movers) do if m.key=="levelups" then levelMover=m end end
+assert(levelMover)
+local position=C.Root().pos or {};C.Root().pos=position
+position.levelups={x=200,y=400}
+C.ApplyPos(levelMover)
+assert(ArcaneLevelUps.point[2]==UIParent and ArcaneLevelUps.point[1]=="TOPLEFT")
+position.levelups=nil
+C.ApplyPos(levelMover)
+assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
 local scaleRow
 for _,row in ipairs(ArcaneOptions.rows) do if row.info.key=='uiScale' then scaleRow=row end end
 assert(scaleRow and scaleRow.less and scaleRow.more)
@@ -89,6 +109,7 @@ assert(scaleRow.size.text=='100%')
 assert(math.abs(ArcaneOptions:GetScale()-.8)<1e-6)
 scaleRow.more.scripts.OnClick()
 assert(scaleRow.size.text=='105%')
+assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
 assert(math.abs(ArcaneOptions:GetScale()-.84)<1e-6)
 assert(rows.hudSize.getScale()==1)
 scaleRow.less.scripts.OnClick()

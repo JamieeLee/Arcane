@@ -71,23 +71,23 @@ end
 
 local function Theme(pal)
 	C.PanelTheme(root.deco, pal)
-	-- Use the approved class metal color on the original frame rails only.
-	-- This existing selector returns the same class as the action-bar artwork.
+	-- Match the action panel: metallic gold rails, and its exact class gem
+	-- palette on the four corner diamonds (Hunter uses the muted dark green).
 	local styles = C.BarStyles
 	local suffix = styles and styles.BookClassSuffix and styles.BookClassSuffix()
 	local theme = suffix and C.BarStyleData and C.BarStyleData[string.lower(suffix)]
-	local bronze = { 0.95, 0.79, 0.44 }
-	local rail = theme and theme.metal or bronze
+	local bronze = { C.PanelMetal(pal) }
+	local jewel = theme and theme.gem or bronze
 	local metal = root.deco.metal
-	-- C.Panel(false) creates four straight rails, then four pairs of
-	-- corner rail segments and decorative diamonds. Tint all rail pieces;
-	-- keep the four separate corner diamonds in the original bronze.
+	-- The shared panel contains four straight rails, then four corner
+	-- segment/diamond pairs. Only the decorative diamonds get class tint;
+	-- the separate red stored-count gem below is not part of this array.
 	for i = 1, 4 do
-		metal[i]:SetVertexColor(rail[1], rail[2], rail[3], 1)
+		metal[i]:SetVertexColor(bronze[1], bronze[2], bronze[3], 1)
 	end
 	for i = 5, table.getn(metal), 2 do
-		metal[i]:SetVertexColor(rail[1], rail[2], rail[3], 1)
-		metal[i + 1]:SetVertexColor(bronze[1], bronze[2], bronze[3], 1)
+		metal[i]:SetVertexColor(bronze[1], bronze[2], bronze[3], 1)
+		metal[i + 1]:SetVertexColor(jewel[1], jewel[2], jewel[3], 1)
 	end
 	local g, t = pal.glow, pal.title
 	root.glow:SetVertexColor(g[1], g[2], g[3])
@@ -166,6 +166,13 @@ end
 
 C.OnInit(function()
 	db = C.DB("levelups", DEFAULTS)
+	-- One-time correction for the old screen/slot-centered position. Do
+	-- not reset the rest of the HUD or discard subsequent custom moves.
+	if db.anchorRevision ~= 2 then
+		local saved = C.Root()
+		if type(saved.pos) == "table" then saved.pos.levelups = nil end
+		db.anchorRevision = 2
+	end
 	local actual = NativeStoring()
 	if actual ~= nil then db.enabled = actual end
 	root = CreateFrame("Button", "ArcaneLevelUps", UIParent)
@@ -209,8 +216,14 @@ C.OnInit(function()
 	C.Vis(root, false)
 	C.Movable(root, "levelups", "Stored level-ups", function(f)
 		f:ClearAllPoints()
-		if ArcaneBar then
-			-- Center on the actual skill panel (its center gem), not the screen.
+		local jewel = ArcaneBar and ArcaneBar.deco and ArcaneBar.deco.classGems
+			and ArcaneBar.deco.classGems[1]
+		if jewel then
+			-- The decorative rail is asymmetric: the tally widens it to
+			-- the right and the emblem can inset its left edge. Follow the
+			-- actual top-center jewel through both layout changes.
+			f:SetPoint("BOTTOM", jewel, "CENTER", 0, 24)
+		elseif ArcaneBar then
 			f:SetPoint("BOTTOM", ArcaneBar, "TOP", 0, 22)
 		else
 			f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 118)

@@ -75,6 +75,8 @@ dofile("Core/Panels.lua")
 dofile("SkillBar/StylesData.lua")
 dofile("SkillBar/Styles.lua")
 ArcaneBar = region("ArcaneBar")
+ArcaneBar.deco = {classGems={region("actualTopRailJewel"),region("actualBottomRailJewel")}}
+ArcaneDB={pos={levelups={x=1,y=2},stats={x=345,y=678},bar={x=500,y=600}}}
 dofile("Frames/LevelUps.lua")
 for _,f in ipairs(C.inits) do f() end
 local root,driver=frames.ArcaneLevelUps,frames.ArcaneLevelUpsDriver
@@ -88,7 +90,9 @@ assert(root.label.text=="Level Up!")
 assert(root.gem.file=="Art/Gem" and root.gem.w==26 and root.gem.h==26)
 assert(root.gem.points[1][3]=="RIGHT" and root.gem.points[1][4]==-18)
 assert(root.count.points[1][3]=="RIGHT" and root.count.points[1][4]==-18)
-assert(root.points[1][2]==ArcaneBar and root.points[1][3]=="TOP" and root.points[1][4]==0 and root.points[1][5]==22)
+assert(root.points[1][2]==ArcaneBar.deco.classGems[1] and root.points[1][3]=="CENTER" and root.points[1][4]==0 and root.points[1][5]==24)
+assert(ArcaneDB.levelups.anchorRevision==2 and not ArcaneDB.pos.levelups)
+assert(ArcaneDB.pos.stats.x==345 and ArcaneDB.pos.bar.x==500)
 assert(root.label.points[1][4]==0)
 assert(root.keyHint.points[1][3]=="LEFT" and root.keyHint.text=="Press Y" and root.keyHint.visible)
 assignedKey="U";C.sync();assert(root.keyHint.text=="Press U")
@@ -100,8 +104,8 @@ assert(owned)
 for key,theme in pairs(C.BarStyleData) do
   cls=string.upper(key); C.palStamp=C.palStamp+1;tick()
   assert(root.visible==true)
-  for i=1,4 do color(root.deco.metal[i],theme.metal) end
-  for i=5,12,2 do color(root.deco.metal[i],theme.metal);color(root.deco.metal[i+1],{.95,.79,.44}) end
+  for i=1,4 do color(root.deco.metal[i],{.95,.79,.44}) end
+  for i=5,12,2 do color(root.deco.metal[i],{.95,.79,.44});color(root.deco.metal[i+1],theme.gem) end
   color(root.gem,{1,.3,.2})
   color(root.deco.fill,{.521,.485,.449})
   color(root.label,{.98,.85,.52})
@@ -116,4 +120,4 @@ stored=5;tick();assert(root.visible and root.count.text=="5")
 native=false;C.sync();assert(not owned and not root.visible and not C.part.get())
 C.part.set(true);assert(native and owned);tick();assert(root.visible and root.count.text=="5")
 for _,t in ipairs(root.textures) do assert(not t.file:find("Book") and not t.file:find("Tome")) end
-print("PASS count, native setting sync, click, zero-level visibility, skill-bar centered anchor, actual binding changes, unbound action, and geometry")
+print("PASS count, native setting sync, click, zero-level visibility, top jewel centered anchor and isolated saved-position migration, actual binding changes, unbound action, and geometry")

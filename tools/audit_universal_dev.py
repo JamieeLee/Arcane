@@ -29,7 +29,7 @@ test(all(x in level for x in ('C.Panel(root, false)', 'AZS_OpenStoredLevels', 'N
 test('TomeNatural' not in level and 'BookClassOrbit' not in level,
      "the normal stored-level button must not return to the retired book")
 test('function M.BookClassSuffix()' in style and 'local theme = CurrentTheme()' in style,
-     "level-up class rails must use the canonical class resolver")
+     "level-up class jewels must use the canonical class resolver")
 # The legacy Controller assets remain available; their use in the live DEV
 # box is no longer part of its UI contract.
 test((R / "Themes/Controller/Art/Tome.blp").is_file(), "legacy Controller tome missing")

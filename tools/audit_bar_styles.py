@@ -115,7 +115,7 @@ def check_full_class_palette_propagation() -> None:
         if (("C.Pal()" not in code and "C.WindowPal()" not in code) or "C.palStamp" not in code):
             fail(f"{name} must consume and refresh from the shared active UI palette")
 
-    # The restored level-up box uses class rails and bronze corner jewels.
+    # The restored level-up box uses gold rails and the action bar class jewels.
     # The DEV pet strip has no permanent surround.
     code = source("Frames/LevelUps.lua")
     if "C.BasePal()" not in code or "S.stamp ~= C.palStamp" not in code or "Theme(pal)" not in code:
