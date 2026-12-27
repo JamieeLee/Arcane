@@ -81,16 +81,17 @@ local function obj(kind,parent,w,h)
     function m:GetAlpha() return self.alpha end
     function m:SetAlpha(v) self.alpha=v end
     function m:GetScale() return self.scale end
-    function m:SetScale(v) self.scale=v end
+    function m:SetScale(v) call("scaleWrite");self.scale=v end
     function m:GetWidth() return self.w end
     function m:GetHeight() return self.h end
-    function m:SetWidth(v) self.w=v end
-    function m:SetHeight(v) self.h=v end
+    function m:SetWidth(v) self.w=v;self.widthWritten=true end
+    function m:SetHeight(v) self.h=v;self.heightWritten=true end
     function m:GetFrameLevel() return self.level end
     function m:SetFrameLevel(v) self.level=v end
     function m:SetText(v) self.text=v end
     function m:GetText() call("text");return self.text end
-    function m:SetFont(face,size,flags) self.font=size end
+    function m:SetFont(face,size,flags) self.face=face;self.font=size;self.flags=flags end
+    function m:GetFont() return self.face or "font",self.font or 10,self.flags or "" end
     function m:GetStringWidth() return string.len(tostring(self.text or ""))*(self.font or 10)*.5 end
     function m:GetValue() call("hp");return self.hp end
     function m:GetMinMaxValues() call("range");return 0,self.maxhp end
@@ -181,6 +182,94 @@ assert(regular.arcaneNameplatesOverlay:GetScale()==1)
 assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
 C.SetUIScale(1);scan();sync()
 assert(regular.arcaneNameplatesOverlay:GetWidth()==75)
+-- Late native level metadata can arrive after the first successful style.
+-- Crucially, do NOT invoke the slow health poll between these scans.
+regular:Hide(); regular:Show()
+regular.arcaneNameplatesLevelRegion.text=nil
+scan()
+assert(regular.arcaneNameplatesOverlay:IsShown())
+assert(not regular.arcaneNameplatesLevelBadge:IsShown(), "reused plate must clear old level")
+regular.arcaneNameplatesLevelRegion.text="12"
+now=now+.016;scan()
+assert(regular.arcaneNameplatesLevelBadge:IsShown() and regular.arcaneNameplatesLevelBadge.text.text=="12",
+       "late level must appear on the same frame, before the 100ms health poll")
+regular.arcaneNameplatesLevelRegion.text="13"
+now=now+.016;scan()
+assert(regular.arcaneNameplatesLevelBadge.text.text=="13", "changed level must not wait for health poll")
+-- A pooled plate that first has incomplete native health must retry on the
+-- next frame, not inherit a half-second failure cooldown.
+local native=regular.arcaneNameplatesNativeBar
+regular:Hide();regular:Show();native.maxhp=0
+scan()
+assert(native:IsShown() and native:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+native.maxhp=100
+now=now+.016;scan()
+assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0,
+       "newly ready pooled plate must take over on the very next frame")
+-- A genuinely unready plate cannot trigger expensive re-styling forever.
+regular:Hide();regular:Show();native.maxhp=0
+for i=1,4 do now=now+.016;scan() end
+assert(regular.arcaneNameplatesRetryAt>now)
+native.maxhp=100;now=now+.016;scan()
+assert(not regular.arcaneNameplatesOverlay:IsShown())
+now=now+.11;scan()
+assert(regular.arcaneNameplatesOverlay:IsShown())
+
+-- Exercise the default 80%-as-100% UI calibration against the native plate
+-- coordinate space. A game scale change is external; Arcane must not write
+-- any projected frame scale, nor multiply the 0.8 HUD baseline into plates.
+opts.showShrunkName=true;opts.showDebuffs=true
+AZS_UNITS[1].debuffs={{icon="spell",stacks=3,remaining=5},{icon="spell2",permanent=true}}
+local function near(a,b) assert(math.abs(a-b)<.000001, tostring(a).." ~= "..tostring(b)) end
+local errorsBefore=#errors
+reset()
+for _,gameScale in ipairs({.65,.8,1,1.2}) do
+    WorldFrame.scale=gameScale
+    UIParent.scale=gameScale
+    for _,userScale in ipairs({.5,.8,1,1.25,1.8,1}) do
+        C.SetUIScale(userScale);scan();sync();C.Poll.tasks["nameplates.debuffs"]()
+        near(C.UIScaleFactor(), .8*userScale)
+        near(WorldFrame:GetScale(),gameScale)
+        near(UIParent:GetScale(),gameScale)
+        near(regular:GetScale(),1)
+        near(native:GetScale(),1)
+        near(regular.arcaneNameplatesOverlay:GetScale(),1)
+        near(f.arcaneNameplatesOverlay:GetScale(),1)
+        near(regular.arcaneNameplatesOverlay:GetEffectiveScale(),gameScale)
+        near(regular.arcaneNameplatesOverlay:GetWidth(),75*userScale)
+        near(regular.arcaneNameplatesOverlay:GetHeight(),9*userScale)
+        near(f.arcaneNameplatesOverlay:GetWidth(),100*userScale)
+        near(f.arcaneNameplatesOverlay:GetHeight(),12*userScale)
+        near(native:GetWidth(),100);near(native:GetHeight(),12)
+        assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0)
+        assert(f.arcaneNameplatesOverlay:IsShown() and bar:GetAlpha()==0)
+        local badge=regular.arcaneNameplatesLevelBadge
+        near(badge:GetWidth(),18*userScale)
+        assert(badge.text.text=="13" and badge:IsShown())
+        assert(not badge.text.widthWritten and not badge.text.heightWritten)
+        assert(badge.text:GetStringWidth()<=badge:GetWidth()-2*userScale)
+        local rname=regular.arcaneNameplatesShrunkLabelHolder
+        assert(rname:IsShown())
+        near(rname.text.font,10*userScale)
+        near(f.arcaneNameplatesBossGuardianLabel.font,11*userScale)
+        near(regular.arcaneNameplatesHealthText.font,8*userScale)
+        near(f.arcaneNameplatesHealthText.font,10*userScale)
+        local row=f.arcaneNameplatesDebuffRow
+        assert(row and row:IsShown())
+        near(row:GetWidth(),34*userScale)
+        near(row:GetHeight(),16*userScale)
+        local icon=f.arcaneNameplatesDebuffIcons[1]
+        near(icon:GetWidth(),16*userScale)
+        near(icon.stacks.font,10*userScale)
+        near(icon.duration.font,8*userScale)
+        assert(icon.stacks.text==3 and icon.duration.text==5)
+    end
+end
+assert(counts.scaleWrite==nil, "native-relative nameplate scaling must never call SetScale")
+assert(#errors==errorsBefore, "scale matrix caused a runtime error")
+WorldFrame.scale=1; UIParent.scale=1; C.SetUIScale(1)
+opts.showShrunkName=false;opts.showDebuffs=false;scan();sync();C.Poll.tasks["nameplates.debuffs"]()
+print("PASS: 24 native/game and Arcane scale combinations, immediate late-level update and bounded ready retries")
 -- A shown replacement with no resolved screen position is not drawable.
 regular.arcaneNameplatesOverlay.badCenter=true
 now=now+.1;sync()

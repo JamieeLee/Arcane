@@ -143,7 +143,7 @@ local function RestoreNativeState(frame)
 	frame.arcaneNameplatesNativeRestored = true
 end
 
-local function FallbackNative(frame)
+local function FallbackNative(frame, delay)
 	RestoreNativeState(frame)
 	-- An initially hidden pooled plate may have been captured with its bar hidden.
 	-- The game owns the parent visibility (including V); only restore its health child.
@@ -160,7 +160,7 @@ local function FallbackNative(frame)
 	end
 	frame.arcaneNameplatesAppliedCategory = nil
 	frame.arcaneNameplatesStyleRevision = -1
-	frame.arcaneNameplatesRetryAt = GetTime() + 0.5
+	frame.arcaneNameplatesRetryAt = GetTime() + (delay or 0.5)
 end
 
 local function HideNameText(frame)
@@ -253,6 +253,7 @@ local function RegisterPlate(frame, knownPlates, orderedPlates)
 	local currentName = GetPlateName(frame)
 	local currentLevel = GetPlateLevel(frame)
 	local oldName = frame.arcaneNameplatesPlateName
+	local oldLevel = frame.arcaneNameplatesPlateLevel
 	local reactivated = frame.arcaneNameplatesPendingReuse or not frame.arcaneNameplatesWasShown
 	frame.arcaneNameplatesPendingReuse = nil
 	-- A reused plate may have no name for its first frame. Clearing the
@@ -272,8 +273,15 @@ local function RegisterPlate(frame, knownPlates, orderedPlates)
 		frame.arcaneNameplatesPlateLevel = nil
 	end
 	frame.arcaneNameplatesWasShown = true
+	if frame.arcaneNameplatesPlateLevel ~= oldLevel then
+		frame.arcaneNameplatesLevelChangedPending = true
+	end
 
 	if changed then
+		-- A newly activated/reassigned native plate must not inherit the
+		-- retry cooldown from its previous occupant.
+		frame.arcaneNameplatesRetryAt = nil
+		frame.arcaneNameplatesReadyRetries = nil
 		frame.arcaneNameplatesDebuffUnitID = nil
 		frame.arcaneNameplatesDebuffSignature = nil
 		frame.arcaneNameplatesAppliedCategory = nil

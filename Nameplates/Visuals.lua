@@ -384,6 +384,7 @@ local function SyncOverlayValues(orderedPlates, onError)
 	end
 end
 
+P.Visuals.UpdateLevelBadge = UpdatePlateLevelBadge
 P.Visuals.IsDrawable = IsDrawable
 P.Visuals.Apply = Apply
 P.Visuals.SyncOverlayValues = SyncOverlayValues

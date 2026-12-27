@@ -203,7 +203,10 @@ local function CreateDebuffIcon(row, index)
 	icon.stacks:SetShadowColor(0, 0, 0, 1)
 	icon.stacks:SetShadowOffset(1, -1)
 	local stackFont, stackHeight = icon.stacks:GetFont()
-	if stackFont and stackHeight then icon.stacks:SetFont(stackFont, stackHeight, "OUTLINE") end
+	if stackFont and stackHeight then
+		icon.stackFace, icon.stackSize = stackFont, stackHeight
+		icon.stacks:SetFont(stackFont, stackHeight, "OUTLINE")
+	end
 	icon.duration = icon.overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	icon.duration:SetPoint("TOPLEFT", icon, "TOPLEFT", 1, -1)
 	icon.duration:SetTextColor(1, 1, 1, 1)
@@ -211,7 +214,8 @@ local function CreateDebuffIcon(row, index)
 	icon.duration:SetShadowOffset(1, -1)
 	local durationFont, durationHeight = icon.duration:GetFont()
 	if durationFont and durationHeight then
-		icon.duration:SetFont(durationFont, durationHeight * 0.8, "OUTLINE")
+		icon.durationFace, icon.durationSize = durationFont, durationHeight * 0.8
+		icon.duration:SetFont(durationFont, icon.durationSize, "OUTLINE")
 	end
 	return icon
 end
@@ -327,6 +331,8 @@ local function UpdateBossGuardianDebuffs(frame)
 				icon.arcanePlateScale = scale
 				icon:SetWidth(DEBUFF_ICON_SIZE * scale)
 				icon:SetHeight(DEBUFF_ICON_SIZE * scale)
+				if icon.stackFace then icon.stacks:SetFont(icon.stackFace, icon.stackSize * scale, "OUTLINE") end
+				if icon.durationFace then icon.duration:SetFont(icon.durationFace, icon.durationSize * scale, "OUTLINE") end
 				icon:ClearAllPoints()
 				icon:SetPoint("LEFT", row, "LEFT", (visibleIndex - 1) * (DEBUFF_ICON_SIZE + DEBUFF_ICON_GAP) * scale, 0)
 			end

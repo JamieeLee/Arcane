@@ -63,6 +63,8 @@ local function ApplyKnownPlate(frame)
 	frame.arcaneNameplatesAppliedCategory = category
 	frame.arcaneNameplatesStyleRevision = styleRevision
 	frame.arcaneNameplatesRetryAt = nil
+	frame.arcaneNameplatesReadyRetries = nil
+	frame.arcaneNameplatesLevelChangedPending = nil
 	if not special and frame.arcaneNameplatesDebuffRow then
 		P.Special.HideDebuffs(frame)
 	end
@@ -175,12 +177,30 @@ local function ScanNameplates()
 					or frame.arcaneNameplatesStyleRevision ~= styleRevision then
 					if not frame.arcaneNameplatesRetryAt or now >= frame.arcaneNameplatesRetryAt then
 						local ok, applied = SafeCall("plate style", ApplyKnownPlate, frame)
-						if not ok or not applied then
+						if not ok then
 							SafeCall("native fallback", P.State.FallbackNative, frame)
+						elseif not applied then
+							-- Native frames may be visible one or two updates before
+							-- their projected geometry/health is ready. Retry those
+							-- short-lived entries immediately, then back off. Errors
+							-- still use the ordinary half-second cooldown.
+							local attempts = (frame.arcaneNameplatesReadyRetries or 0) + 1
+							frame.arcaneNameplatesReadyRetries = attempts
+							SafeCall("native fallback", P.State.FallbackNative, frame,
+								attempts <= 3 and 0 or 0.10)
 						end
 						frame.arcaneNameplatesNeedsStyle = nil
 						frame.arcaneNameplatesNameChangedPending = nil
 					end
+			end
+			-- A native level can arrive after the name/health. Apply that one
+			-- changed badge on this update, not on the slower health poll.
+			if frame.arcaneNameplatesLevelChangedPending and frame.arcaneNameplatesAppliedCategory then
+				if SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame) then
+					frame.arcaneNameplatesLevelChangedPending = nil
+				else
+					SafeCall("native fallback", P.State.FallbackNative, frame)
+				end
 			end
 			-- The native game updates level/skull/raid/hover regions after creating the pooled plate.
 			-- Re-hide only the cached native presentation after those writes each UI update.
