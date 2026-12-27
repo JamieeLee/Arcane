@@ -46,29 +46,27 @@ local function RegisterPlate(frame)
 end
 
 local function SyncOverlayValues()
-	SafeCall("health-bar update", P.Visuals.SyncOverlayValues, orderedPlates)
+	SafeCall("health-bar update", P.Visuals.SyncOverlayValues, orderedPlates, function(frame, err)
+		SafeCall("native fallback", P.State.FallbackNative, frame)
+		ReportError("individual plate health update", err)
+	end)
 end
 
 local function ApplyKnownPlate(frame)
-	if not frame or not frame.GetObjectType or frame:GetObjectType() ~= "Button" then return end
-	if not frame.IsVisible or not frame:IsVisible() then return end
+	if not frame or not frame.GetObjectType or frame:GetObjectType() ~= "Button" then return false end
+	if not frame.IsVisible or not frame:IsVisible() then return false end
 
 	local special = P.Special.IsBossOrGuardianPlate(frame)
 	local category = special and "boss" or "regular"
-	if frame.arcaneNameplatesAppliedCategory ~= category
-			or frame.arcaneNameplatesStyleRevision ~= styleRevision then
-		if P.Visuals.Apply(frame) then
-			frame.arcaneNameplatesAppliedCategory = category
-			frame.arcaneNameplatesStyleRevision = styleRevision
-		else
-			frame.arcaneNameplatesAppliedCategory = nil
-			frame.arcaneNameplatesStyleRevision = -1
-		end
-	end
-
+	if not P.Visuals.Apply(frame) then return false end
+	if not frame.arcaneNameplatesOverlay or not frame.arcaneNameplatesOverlay:IsVisible() then return false end
+	frame.arcaneNameplatesAppliedCategory = category
+	frame.arcaneNameplatesStyleRevision = styleRevision
+	frame.arcaneNameplatesRetryAt = nil
 	if not special and frame.arcaneNameplatesDebuffRow then
 		P.Special.HideDebuffs(frame)
 	end
+	return true
 end
 
 -- Only debuff metadata needs the slow polling bus; plate identity/reuse
@@ -77,7 +75,7 @@ local function RefreshDebuffs()
 	SafeCall("boss and guardian index", P.Special.RefreshNames, false, orderedPlates)
 	for i = 1, table.getn(orderedPlates) do
 		local frame = orderedPlates[i]
-		if frame.arcaneNameplatesBossGuardian and frame:IsVisible() then
+		if frame.arcaneNameplatesAppliedCategory == "boss" and frame:IsVisible() then
 			if P.Option("showDebuffs") then
 				SafeCall("boss debuff update", P.Special.UpdateDebuffs, frame)
 			else
@@ -142,7 +140,9 @@ local function ScanNameplates()
 		local frame = orderedPlates[i]
 		local ok, registered, identityChanged, nameWasChanged = SafeCall(
 			"plate lifecycle", RegisterPlate, frame)
-		if ok and registered and frame:IsVisible() then
+		if not ok or not registered then
+			SafeCall("native fallback", P.State.FallbackNative, frame)
+		elseif frame:IsVisible() then
 			if identityChanged or nameWasChanged or frame.arcaneNameplatesNeedsStyle
 					or frame.arcaneNameplatesStyleRevision ~= styleRevision then
 				anyIdentityChange = true
@@ -173,13 +173,23 @@ local function ScanNameplates()
 					or frame.arcaneNameplatesNameChangedPending
 					or frame.arcaneNameplatesAppliedCategory ~= category
 					or frame.arcaneNameplatesStyleRevision ~= styleRevision then
-					SafeCall("plate style", ApplyKnownPlate, frame)
-					frame.arcaneNameplatesNeedsStyle = nil
-					frame.arcaneNameplatesNameChangedPending = nil
+					if not frame.arcaneNameplatesRetryAt or now >= frame.arcaneNameplatesRetryAt then
+						local ok, applied = SafeCall("plate style", ApplyKnownPlate, frame)
+						if not ok or not applied then
+							SafeCall("native fallback", P.State.FallbackNative, frame)
+						end
+						frame.arcaneNameplatesNeedsStyle = nil
+						frame.arcaneNameplatesNameChangedPending = nil
+					end
 			end
 			-- The native game updates level/skull/raid/hover regions after creating the pooled plate.
 			-- Re-hide only the cached native presentation after those writes each UI update.
-			P.State.HideNativePresentation(frame)
+			if frame.arcaneNameplatesAppliedCategory and frame.arcaneNameplatesOverlay
+					and frame.arcaneNameplatesOverlay:IsVisible() then
+				P.State.HideNativePresentation(frame)
+			elseif frame.arcaneNameplatesAppliedCategory then
+				SafeCall("native fallback", P.State.FallbackNative, frame)
+			end
 		end
 	end
 end

@@ -4,24 +4,6 @@ C.Nameplates = C.Nameplates or {}
 local P = C.Nameplates
 P.Visuals = {}
 
-local function IsPlaceholderShrunk(frame)
-	local visual = frame.arcaneNameplatesStyledVisual
-	if visual and visual:IsShown() and frame.arcaneNameplatesStyledOriginalScale then
-		return visual:GetScale() < frame.arcaneNameplatesStyledOriginalScale * 0.99
-	end
-	local overlay = frame.arcaneNameplatesOverlay
-	if overlay and overlay:IsShown() and frame.arcaneNameplatesOverlayBaseWidth then
-		local expected = frame.arcaneNameplatesOverlayBaseWidth
-			* (frame.arcaneNameplatesOverlayScale or 1)
-		return overlay:GetWidth() < expected * 0.99
-	end
-	local source = frame.arcaneNameplatesSourceBar
-	if source and source:IsShown() and frame.arcaneNameplatesSourceOriginalWidth then
-		return source:GetWidth() < frame.arcaneNameplatesSourceOriginalWidth * 0.99
-	end
-	return false
-end
-
 local function HideShrunkNameLabel(frame)
 	if frame.arcaneNameplatesShrunkLabelHolder then frame.arcaneNameplatesShrunkLabelHolder:Hide() end
 end
@@ -55,8 +37,11 @@ end
 
 local function UpdateNamePlaceholder(frame)
 	local label = frame.arcaneNameplatesBossGuardianLabel
-	if IsPlaceholderShrunk(frame) then
+	if not frame.arcaneNameplatesBossGuardian then
 		if label then label:Hide() end
+		if frame.arcaneNameplatesBossGuardianLabelHolder then
+			frame.arcaneNameplatesBossGuardianLabelHolder:Hide()
+		end
 		UpdateShrunkNameLabel(frame)
 		return
 	end
@@ -237,7 +222,6 @@ local function ApplyPlateStyle(frame)
 		if frame.arcaneNameplatesBossGuardianLabel then frame.arcaneNameplatesBossGuardianLabel:Hide() end
 		if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	end
-	P.State.HideNameText(frame)
 	if frame.arcaneNameplatesStyledVisual then frame.arcaneNameplatesStyledVisual:Hide() end
 	local overlay = frame.arcaneNameplatesOverlay
 	local bar = frame.arcaneNameplatesHealthBar
@@ -256,11 +240,16 @@ local function ApplyPlateStyle(frame)
 	local stops = PlateColorStops(special and "boss" or "regular")
 	C.BarColors(bar, stops[1], stops[2], stops[3])
 	UpdatePlateHealthText(frame, source)
+	-- Draw the initial health before transferring ownership to the replacement.
+	local minimum, maximum = source:GetMinMaxValues()
+	local value = source:GetValue()
+	local range = (maximum or 0) - (minimum or 0)
+	if type(value) ~= "number" or range <= 0 then return false end
 	bar.snap = true
-	if not overlay:IsShown() then overlay:Show() end
-	P.State.HideNativePlate(frame, nil)
+	C.BarStep(bar, C.Clamp((value - minimum) / range, 0, 1), 0.1, GetTime())
 	UpdateNamePlaceholder(frame)
-	return true
+	if not overlay:IsShown() then overlay:Show() end
+	return overlay:IsVisible() and true or false
 end
 
 local function CreatePlateOverlay(frame)
@@ -285,6 +274,7 @@ local function CreatePlateOverlay(frame)
 		local bar = C.NewBar(frame, width, height, true)
 		frame.arcaneNameplatesHealthBar = bar
 		frame.arcaneNameplatesOverlay = bar.frame
+		bar.frame:Hide()
 	else
 		local bar = frame.arcaneNameplatesHealthBar
 		if bar.w ~= width or bar.h ~= height then C.BarLayout(bar, width, height) end
@@ -309,44 +299,40 @@ end
 
 local lastOverlaySyncTime
 
-local function SyncOverlayValues(orderedPlates)
+local function SyncOne(frame, dt, now)
+	local bar = frame.arcaneNameplatesHealthBar
+	local source = frame.arcaneNameplatesSourceBar
+	if not (bar and source and frame.arcaneNameplatesAppliedCategory and frame:IsVisible()
+			and frame.arcaneNameplatesOverlay and frame.arcaneNameplatesOverlay:IsShown()) then return end
+	local sourceWidth, sourceHeight = source:GetWidth(), source:GetHeight()
+	if math.abs(sourceWidth - (frame.arcaneNameplatesSourceOriginalWidth or 0)) > 0.5
+			or math.abs(sourceHeight - (frame.arcaneNameplatesSourceOriginalHeight or 0)) > 0.5 then
+		if not Apply(frame) then error("nameplate geometry unavailable") end
+	end
+	local minimum, maximum = source:GetMinMaxValues()
+	local range = (maximum or 0) - (minimum or 0)
+	local value = source:GetValue()
+	if type(value) ~= "number" or range <= 0 then error("nameplate health unavailable") end
+	C.BarStep(bar, C.Clamp((value - minimum) / range, 0, 1), dt, now)
+	UpdatePlateHealthText(frame, source)
+	UpdatePlateLevelBadge(frame)
+	if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
+		C.BarTheme(bar, C.Pal())
+		frame.arcaneNameplatesBarThemeStamp = C.palStamp
+	end
+end
+
+local function SyncOverlayValues(orderedPlates, onError)
 	local now = GetTime()
 	local dt = 0.1
-	if lastOverlaySyncTime then
-		dt = math.min(now - lastOverlaySyncTime, 0.2)
-	end
+	if lastOverlaySyncTime then dt = math.min(now - lastOverlaySyncTime, 0.2) end
 	if dt <= 0 then dt = 0.1 end
 	lastOverlaySyncTime = now
 	for i = 1, table.getn(orderedPlates) do
 		local frame = orderedPlates[i]
-		local bar = frame.arcaneNameplatesHealthBar
-		local source = frame.arcaneNameplatesSourceBar
-		if bar and source and frame:IsVisible() and frame.arcaneNameplatesOverlay
-				and frame.arcaneNameplatesOverlay:IsShown() then
-			local sourceWidth, sourceHeight = source:GetWidth(), source:GetHeight()
-			if math.abs(sourceWidth - (frame.arcaneNameplatesSourceOriginalWidth or 0)) > 0.5
-					or math.abs(sourceHeight - (frame.arcaneNameplatesSourceOriginalHeight or 0)) > 0.5 then
-				-- The game's plate geometry changes on viewport resize. Recompute the child bar
-				-- from the live native StatusBar dimensions instead of keeping stale geometry.
-				if Apply(frame) then
-					bar = frame.arcaneNameplatesHealthBar
-				else
-					bar = nil
-				end
-			end
-			if bar then
-				local minimum, maximum = source:GetMinMaxValues()
-				local range = (maximum or 0) - (minimum or 0)
-				local value = source:GetValue() or 0
-				local ratio = range > 0 and C.Clamp((value - minimum) / range, 0, 1) or 0
-				C.BarStep(bar, ratio, dt, now)
-				UpdatePlateHealthText(frame, source)
-				UpdatePlateLevelBadge(frame)
-				if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
-					C.BarTheme(bar, C.Pal())
-					frame.arcaneNameplatesBarThemeStamp = C.palStamp
-				end
-			end
+		if frame.arcaneNameplatesAppliedCategory and frame:IsVisible() then
+			local ok, err = pcall(SyncOne, frame, dt, now)
+			if not ok then onError(frame, err) end
 		end
 	end
 end

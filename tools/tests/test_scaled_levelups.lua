@@ -2,6 +2,8 @@ table.getn = function(t) return #t end -- legacy client compatibility in Lua 5.4
 local frames, inits, dbs = {}, {}, {}
 local native, stored, opened, owned, clock, cls = true, 3, 0, false, 0, "HUNTER"
 UIParent = {}
+local assignedKey, secondaryKey = "Y", nil
+function GetBindingKey(action) assert(action=="AZS_OPENLEVELS"); return assignedKey,secondaryKey end
 local function region(name)
   local f = {name=name, scripts={}, textures={}, points={}}
   function f:SetWidth(w) self.w=w end
@@ -9,6 +11,11 @@ local function region(name)
   function f:SetFrameStrata() end
   function f:SetScale(s) self.scale=s end
   function f:GetScale() return self.scale or 1 end
+  function f:GetStringWidth()
+    local max=0
+    for line in string.gmatch(self.text or "", "[^\n]+") do max=math.max(max,#line*(self.fontSize or 9)*.52) end
+    return max
+  end
   function f:EnableMouse() end
   function f:SetPoint(...) table.insert(self.points,{...}) end
   function f:ClearAllPoints() self.points={} end
@@ -42,7 +49,11 @@ function C.DB(key,defaults)
   return dbs[key]
 end
 function C.BasePal() return {trough={.07,.05,.03},glow={1,.80,.45},title={.98,.85,.52}} end
-function C.Call(f,...) return f(...) end
+function C.Call(f,...) if type(f)=="function" then return f(...) end end
+function C.SetFace(f,_,sz) f.fontSize=sz end
+function C.L(s) return s end
+function C.F(s,x) return (s:gsub("{1}",x)) end
+C.langStamp=0
 function C.Tex(parent,layer,file,blend) local t=region();t.file=file;table.insert(parent.textures,t);return t end
 function C.Text(parent,font,size,flags,justify,width) local t=region();t.w=width;return t end
 function C.LText(r,s) r.text=s end
@@ -63,6 +74,7 @@ dofile("Core/Storage.lua")
 dofile("Core/Panels.lua")
 dofile("SkillBar/StylesData.lua")
 dofile("SkillBar/Styles.lua")
+ArcaneBar = region("ArcaneBar")
 dofile("Frames/LevelUps.lua")
 for _,f in ipairs(C.inits) do f() end
 local root,driver=frames.ArcaneLevelUps,frames.ArcaneLevelUpsDriver
@@ -76,7 +88,14 @@ assert(root.label.text=="Level Up!")
 assert(root.gem.file=="Art/Gem" and root.gem.w==26 and root.gem.h==26)
 assert(root.gem.points[1][3]=="RIGHT" and root.gem.points[1][4]==-18)
 assert(root.count.points[1][3]=="RIGHT" and root.count.points[1][4]==-18)
-assert(root.points[1][5]==118)
+assert(root.points[1][2]==ArcaneBar and root.points[1][3]=="TOP" and root.points[1][4]==0 and root.points[1][5]==22)
+assert(root.label.points[1][4]==0)
+assert(root.keyHint.points[1][3]=="LEFT" and root.keyHint.text=="Press Y" and root.keyHint.visible)
+assignedKey="U";C.sync();assert(root.keyHint.text=="Press U")
+assignedKey="CTRL-SHIFT-F12";C.sync();assert(root.keyHint.text=="Press\nCTRL-SHIFT-F12" and root.keyHint:GetStringWidth()<=49)
+assignedKey=nil;secondaryKey="F";C.sync();assert(root.keyHint.text=="Press F")
+secondaryKey=nil;C.sync();assert(not root.keyHint.visible and root.keyHint.text=="")
+assignedKey="Y";C.sync();assert(root.keyHint.visible and root.keyHint.text=="Press Y")
 assert(owned)
 for key,theme in pairs(C.BarStyleData) do
   cls=string.upper(key); C.palStamp=C.palStamp+1;tick()
@@ -97,4 +116,4 @@ stored=5;tick();assert(root.visible and root.count.text=="5")
 native=false;C.sync();assert(not owned and not root.visible and not C.part.get())
 C.part.set(true);assert(native and owned);tick();assert(root.visible and root.count.text=="5")
 for _,t in ipairs(root.textures) do assert(not t.file:find("Book") and not t.file:find("Tome")) end
-print("PASS count, native setting sync, click, zero-level visibility, original position and geometry")
+print("PASS count, native setting sync, click, zero-level visibility, skill-bar centered anchor, actual binding changes, unbound action, and geometry")

@@ -143,6 +143,17 @@ local function RestoreNativeState(frame)
 	frame.arcaneNameplatesNativeRestored = true
 end
 
+local function FallbackNative(frame)
+	RestoreNativeState(frame)
+	-- An initially hidden pooled plate may have been captured with its bar hidden.
+	-- The game owns the parent visibility (including V); only restore its health child.
+	local source = frame.arcaneNameplatesNativeBar
+	if source and frame:IsVisible() then source:Show() end
+	frame.arcaneNameplatesAppliedCategory = nil
+	frame.arcaneNameplatesStyleRevision = -1
+	frame.arcaneNameplatesRetryAt = GetTime() + 0.5
+end
+
 local function HideNameText(frame)
 	local regions = frame.arcaneNameplatesNativeRegions
 	if not regions then return end
@@ -185,12 +196,12 @@ local function InstallLifecycleHooks(frame)
 	local oldOnHide = frame:GetScript("OnHide")
 	frame:SetScript("OnShow", function()
 		if oldOnShow then oldOnShow() end
-		-- The game reuses hidden pool entries. Suppress both the old overlay and the just-shown
-		-- native regions immediately; the same-frame driver below binds the new unit identity.
+		-- The game reuses hidden pool entries. Suppress the stale Arcane overlay,
+		-- but leave the native presentation available until the replacement succeeds.
 		frame.arcaneNameplatesPendingReuse = true
 		frame.arcaneNameplatesWasShown = false
 		HideArcanePresentation(frame)
-		HideNativePresentation(frame)
+		frame.arcaneNameplatesAppliedCategory = nil
 	end)
 	frame:SetScript("OnHide", function()
 		if oldOnHide then oldOnHide() end
@@ -272,6 +283,7 @@ P.State.IdentifyNameplate = IdentifyNameplate
 P.State.CacheNativeParts = CacheNativeParts
 P.State.CaptureNativeState = CaptureNativeState
 P.State.RestoreNativeState = RestoreNativeState
+P.State.FallbackNative = FallbackNative
 P.State.HideNameText = HideNameText
 P.State.HideNativePlate = HideNativePlate
 P.State.HideNativePresentation = HideNativePresentation

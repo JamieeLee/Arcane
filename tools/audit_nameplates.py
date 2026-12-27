@@ -130,6 +130,12 @@ require("SCAN_INTERVAL" not in CONTROLLER and "scanClock" not in CONTROLLER,
         "there must be no arbitrary half-second discovery delay")
 require("P.State.HideNativePresentation(frame)" in CONTROLLER,
         "late native level/skull/raid/glow writes must be suppressed after the game updates them")
+require("P.State.FallbackNative" in CONTROLLER and "local function FallbackNative(frame)" in STATE,
+        "a failed replacement must return ownership to the native bar")
+require("and frame.arcaneNameplatesOverlay:IsVisible() then" in CONTROLLER,
+        "only hide native visuals when a replacement is visible")
+require("pcall(SyncOne, frame, dt, now)" in VISUALS,
+        "health update failures must be isolated per nameplate")
 require("frame.arcaneNameplatesNeedsStyle" in CONTROLLER
         and "frame.arcaneNameplatesNameChangedPending" in CONTROLLER,
         "same-frame plate reuse must trigger replacement styling and boss identity refresh")

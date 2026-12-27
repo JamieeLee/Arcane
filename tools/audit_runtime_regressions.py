@@ -122,7 +122,8 @@ dofile("Core/Bars.lua")
 dofile("Core/Theme.lua")
 function C.SetFace(f,face,size,flags) f.csize=size;f:SetFont(face,size,flags) end
 function C.L(x) return x end
-function C.Print(msg) error(msg) end
+local errors={}
+function C.Print(msg) table.insert(errors,msg) end
 local opts={showHealthText=true, showLevelBadges=true, showShrunkName=false, hideBossName=false}
 function C.ArcaneNameplatesOption(k) return opts[k] end
 C.Poll={tasks={},Add=function(k,_,f) C.Poll.tasks[k]=f end,Kick=function() end}
@@ -175,6 +176,52 @@ assert(f.arcaneNameplatesOverlay:IsShown())
 assert(f.arcaneNameplatesHealthBar.value==.45)
 opts.showHealthText=false;opts.showLevelBadges=false;C.ArcaneNameplatesRefresh(true);scan()
 assert(not f.arcaneNameplatesHealthText:IsShown() and not f.arcaneNameplatesLevelBadge:IsShown())
+-- Existing regular-name option must show a label above ordinary enemies, not only bosses.
+opts.showShrunkName=true; C.ArcaneNameplatesRefresh(true);scan()
+assert(regular.arcaneNameplatesShrunkLabelHolder:IsShown())
+opts.showShrunkName=false; C.ArcaneNameplatesRefresh(true);scan()
+assert(not regular.arcaneNameplatesShrunkLabelHolder:IsShown())
+-- Simulate a failing renderer and a silent rejection, including pooled hidden-first entries.
+local apply=C.Nameplates.Visuals.Apply
+C.Nameplates.Visuals.Apply=function(frame)
+    if frame==f then error("renderer failure") end
+    if frame==regular then return false end
+    return apply(frame)
+end
+C.ArcaneNameplatesRefresh(true);scan()
+assert(bar:IsShown() and not f.arcaneNameplatesOverlay:IsShown())
+assert(regular.arcaneNameplatesNativeBar:IsShown() and not regular.arcaneNameplatesOverlay:IsShown())
+assert(f.arcaneNameplatesAppliedCategory==nil and regular.arcaneNameplatesAppliedCategory==nil)
+assert(#errors>=1)
+scan();assert(bar:IsShown()) -- no immediate re-hide during retry interval
+f:Hide();f:Show();assert(bar:IsShown()) -- pooled OnShow must not suppress native while replacement is unavailable
+C.Nameplates.Visuals.Apply=apply;now=now+.6;scan();sync()
+assert(f.arcaneNameplatesOverlay:IsShown() and not bar:IsShown())
+assert(regular.arcaneNameplatesOverlay:IsShown() and not regular.arcaneNameplatesNativeBar:IsShown())
+-- A single failed health read cannot stop subsequent plates from updating.
+local read=bar.GetValue
+bar.GetValue=function() error("health API failure") end
+regular.arcaneNameplatesNativeBar.hp=42;regular.arcaneNameplatesHealthBar.snap=true
+now=now+.1;sync()
+assert(bar:IsShown() and not f.arcaneNameplatesOverlay:IsShown())
+assert(regular.arcaneNameplatesHealthBar.value==.42)
+bar.GetValue=read;now=now+.6;scan();sync()
+assert(f.arcaneNameplatesOverlay:IsShown() and not bar:IsShown())
+-- Simulate a late resize into invalid geometry; do not hide both native and replacement.
+bar:SetWidth(0);now=now+.1;sync()
+assert(bar:IsShown() and not f.arcaneNameplatesOverlay:IsShown())
+bar:SetWidth(100);now=now+.6;scan();sync()
+assert(f.arcaneNameplatesOverlay:IsShown() and not bar:IsShown())
+-- Saved theme settings are read by the real options module and survive reload.
+dofile("Nameplates/ArcaneNameplatesOptions.lua")
+local db=C.DB("nameplates")
+db.bossBarColorOn=true;db.bossBarColor={.1,.2,.3}
+db.regularBarColorOn=true;db.regularBarColor={.4,.5,.6}
+assert(C.ArcaneNameplatesBarColor("boss")[2]==.2)
+assert(C.ArcaneNameplatesBarColor("regular")[3]==.6)
+C.ArcaneNameplatesRefresh(true);scan();sync()
+assert(f.arcaneNameplatesHealthBar.headB < regular.arcaneNameplatesHealthBar.headB)
+assert(f.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesOverlay:IsShown())
 ''')
 for test in ("test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
     subprocess.run([lua, str(ROOT / "tools" / "tests" / test)], cwd=ROOT, check=True)
