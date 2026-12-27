@@ -4,6 +4,35 @@ C.Nameplates = C.Nameplates or {}
 local P = C.Nameplates
 P.Visuals = {}
 
+-- The native plate and its source use the game's projected coordinate space.
+-- Resize our visual in that space; changing an anchored child's frame scale
+-- can displace its anchor in the legacy client. At 100% keep the original
+-- native-relative plate dimensions. (The game already scales the source.)
+local function PlateScale()
+	return C.GetUIScale and C.GetUIScale() or 1
+end
+
+local function IsDrawable(frame)
+	local overlay, source = frame.arcaneNameplatesOverlay, frame.arcaneNameplatesSourceBar
+	if not overlay or not source or not overlay:IsVisible() then return false end
+	-- IsVisible alone says nothing about whether the anchor has been resolved.
+	-- Check screen-space proximity to the live native health bar, when the
+	-- legacy client supplies GetCenter. An unresolved/offscreen replacement
+	-- must never be allowed to suppress the native presentation.
+	if overlay:GetWidth() <= 0 or overlay:GetHeight() <= 0 then return false end
+	if overlay.GetCenter and source.GetCenter then
+		local x, y = overlay:GetCenter()
+		local sx, sy = source:GetCenter()
+		if type(x) ~= "number" or type(y) ~= "number" or type(sx) ~= "number" or type(sy) ~= "number" then return false end
+		local scale = overlay.GetEffectiveScale and overlay:GetEffectiveScale() or 1
+		local sourceScale = source.GetEffectiveScale and source:GetEffectiveScale() or scale
+		if not scale or scale <= 0 or not sourceScale or sourceScale <= 0 then return false end
+		if math.abs(x * scale - sx * sourceScale) > (source:GetWidth() + 40) * sourceScale
+				or math.abs(y * scale - sy * sourceScale) > (source:GetHeight() + 40) * sourceScale then return false end
+	end
+	return true
+end
+
 local function HideShrunkNameLabel(frame)
 	if frame.arcaneNameplatesShrunkLabelHolder then frame.arcaneNameplatesShrunkLabelHolder:Hide() end
 end
@@ -18,7 +47,6 @@ local function UpdateShrunkNameLabel(frame)
 	local holder = frame.arcaneNameplatesShrunkLabelHolder
 	if not holder then
 		holder = CreateFrame("Frame", nil, frame)
-		C.SetPartScale(holder, 1)
 		holder:SetAllPoints(frame)
 		holder:SetFrameLevel(frame:GetFrameLevel() + 10)
 		local text = C.Text(holder, C.FONT, 10, "OUTLINE", "CENTER", 160)
@@ -29,7 +57,11 @@ local function UpdateShrunkNameLabel(frame)
 	end
 	local anchor = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesSourceBar or frame
 	holder.text:ClearAllPoints()
-	holder.text:SetPoint("BOTTOM", anchor, "TOP", 0, 2)
+	local scale = PlateScale()
+	holder.text:SetPoint("BOTTOM", anchor, "TOP", 0, 2 * scale)
+	C.SetFace(holder.text, C.FONT, 10 * scale, "OUTLINE")
+	holder.text:SetWidth(160 * scale)
+	holder.text:SetHeight(12 * scale)
 	holder.text:SetText(name)
 	holder.text:SetAlpha(1)
 	holder:Show()
@@ -122,8 +154,9 @@ local function UpdatePlateHealthText(frame, source)
 		end
 		return
 	end
-	local baseSize = frame.arcaneNameplatesBossGuardian and 10 or 8
-	local width = math.max(36, frame.arcaneNameplatesOverlayWidth - 8)
+	local scale = PlateScale()
+	local baseSize = (frame.arcaneNameplatesBossGuardian and 10 or 8) * scale
+	local width = math.max(36 * scale, frame.arcaneNameplatesOverlayWidth - 8 * scale)
 	if not frame.arcaneNameplatesHealthText then
 		local text = C.Text(frame.arcaneNameplatesHealthBar.top, C.FONT, baseSize, "OUTLINE",
 			"CENTER", width)
@@ -149,7 +182,8 @@ local function EnsureLevelBadge(frame)
 	local overlay = frame.arcaneNameplatesOverlay
 	if not overlay then return nil end
 
-	local size = math.max(16, math.min(20, frame.arcaneNameplatesOverlayHeight + 9))
+	local scale = PlateScale()
+	local size = math.max(16 * scale, math.min(20 * scale, frame.arcaneNameplatesOverlayHeight + 9 * scale))
 	local badge = CreateFrame("Frame", nil, overlay)
 	badge:SetWidth(size)
 	badge:SetHeight(size)
@@ -161,8 +195,10 @@ local function EnsureLevelBadge(frame)
 	badge.fill = C.Tex(badge, "BORDER", C.FLAT)
 	badge.fill:SetPoint("TOPLEFT", badge, "TOPLEFT", 1, -1)
 	badge.fill:SetPoint("BOTTOMRIGHT", badge, "BOTTOMRIGHT", -1, 1)
-	badge.text = C.Text(badge, C.FONT, 8, "OUTLINE", "CENTER", size - 2)
-	badge.text:SetHeight(size - 2)
+	-- Let the level FontString measure its natural width/height. A fixed
+	-- rectangle can make the legacy font renderer substitute "..." even
+	-- for a one-digit level at a fractional UI scale.
+	badge.text = C.Text(badge, C.FONT, 8 * scale, "OUTLINE", "CENTER")
 	badge.text:SetPoint("CENTER", badge, "CENTER", 0, 0)
 	badge.text:SetText("")
 
@@ -181,12 +217,11 @@ local function UpdatePlateLevelBadge(frame)
 	end
 	local badge = EnsureLevelBadge(frame)
 	if not badge then return end
-	local size = math.max(16, math.min(20, frame.arcaneNameplatesOverlayHeight + 9))
+	local scale = PlateScale()
+	local size = math.max(16 * scale, math.min(20 * scale, frame.arcaneNameplatesOverlayHeight + 9 * scale))
 	if frame.arcaneNameplatesLevelBadgeSize ~= size then
 		badge:SetWidth(size)
 		badge:SetHeight(size)
-		badge.text:SetWidth(size - 2)
-		badge.text:SetHeight(size - 2)
 		frame.arcaneNameplatesLevelBadgeSize = size
 	end
 	if frame.arcaneNameplatesLevelBadgeFrameLevel ~= frame.arcaneNameplatesOverlay:GetFrameLevel() + 5 then
@@ -203,6 +238,17 @@ local function UpdatePlateLevelBadge(frame)
 	if frame.arcaneNameplatesLevelBadgeText ~= levelText then
 		C.SetText(badge.text, levelText)
 		frame.arcaneNameplatesLevelBadgeText = levelText
+	end
+	if badge.fitText ~= levelText or badge.fitSize ~= size or badge.fitScale ~= scale then
+		local fontSize = 8 * scale
+		C.SetFace(badge.text, C.FONT, fontSize, "OUTLINE")
+		local measured = badge.text:GetStringWidth() or 0
+		while measured > size - 2 * scale and fontSize > 5 * scale do
+			fontSize = fontSize - 0.5 * scale
+			C.SetFace(badge.text, C.FONT, fontSize, "OUTLINE")
+			measured = badge.text:GetStringWidth() or 0
+		end
+		badge.fitText, badge.fitSize, badge.fitScale = levelText, size, scale
 	end
 
 	if frame.arcaneNameplatesLevelBadgeThemeStamp ~= C.palStamp then
@@ -249,7 +295,7 @@ local function ApplyPlateStyle(frame)
 	C.BarStep(bar, C.Clamp((value - minimum) / range, 0, 1), 0.1, GetTime())
 	UpdateNamePlaceholder(frame)
 	if not overlay:IsShown() then overlay:Show() end
-	return overlay:IsVisible() and true or false
+	return IsDrawable(frame)
 end
 
 local function CreatePlateOverlay(frame)
@@ -266,8 +312,9 @@ local function CreatePlateOverlay(frame)
 	frame.arcaneNameplatesSourceOriginalHeight = originalHeight
 
 	local visualScale = P.Special.IsBossOrGuardianPlate(frame) and 1 or 0.75
-	local width, height = originalWidth * visualScale, originalHeight * visualScale
-	local offsetX, offsetY = 10, 14
+	local scale = PlateScale()
+	local width, height = originalWidth * visualScale * scale, originalHeight * visualScale * scale
+	local offsetX, offsetY = 10 * scale, 14 * scale
 	if visualScale == 1 then offsetX, offsetY = 0, 0 end
 
 	if not frame.arcaneNameplatesHealthBar then
@@ -284,7 +331,6 @@ local function CreatePlateOverlay(frame)
 	frame.arcaneNameplatesOverlayBaseWidth, frame.arcaneNameplatesOverlayBaseHeight = originalWidth, originalHeight
 	frame.arcaneNameplatesOverlayScale = visualScale
 	local overlay = frame.arcaneNameplatesOverlay
-	C.SetPartScale(overlay, 1)
 	overlay:ClearAllPoints()
 	overlay:SetPoint("CENTER", source, "CENTER", offsetX, offsetY)
 	return true
@@ -304,6 +350,7 @@ local function SyncOne(frame, dt, now)
 	local source = frame.arcaneNameplatesSourceBar
 	if not (bar and source and frame.arcaneNameplatesAppliedCategory and frame:IsVisible()
 			and frame.arcaneNameplatesOverlay and frame.arcaneNameplatesOverlay:IsShown()) then return end
+	if not IsDrawable(frame) then error("nameplate anchor unavailable") end
 	local sourceWidth, sourceHeight = source:GetWidth(), source:GetHeight()
 	if math.abs(sourceWidth - (frame.arcaneNameplatesSourceOriginalWidth or 0)) > 0.5
 			or math.abs(sourceHeight - (frame.arcaneNameplatesSourceOriginalHeight or 0)) > 0.5 then
@@ -337,5 +384,6 @@ local function SyncOverlayValues(orderedPlates, onError)
 	end
 end
 
+P.Visuals.IsDrawable = IsDrawable
 P.Visuals.Apply = Apply
 P.Visuals.SyncOverlayValues = SyncOverlayValues

@@ -148,7 +148,16 @@ local function FallbackNative(frame)
 	-- An initially hidden pooled plate may have been captured with its bar hidden.
 	-- The game owns the parent visibility (including V); only restore its health child.
 	local source = frame.arcaneNameplatesNativeBar
-	if source and frame:IsVisible() then source:Show() end
+	if source and frame:IsVisible() then
+		source:Show()
+		-- Some pooled entries were first observed while hidden. Restore a
+		-- drawable native bar and current name/level, not its empty snapshot.
+		if source:GetAlpha() == 0 then source:SetAlpha(1) end
+		local name = frame.arcaneNameplatesNameRegion
+		local level = frame.arcaneNameplatesLevelRegion
+		if name and name:GetText() and name:GetText() ~= "" then name:Show(); name:SetAlpha(1) end
+		if level and level:GetText() and level:GetText() ~= "" then level:Show(); level:SetAlpha(1) end
+	end
 	frame.arcaneNameplatesAppliedCategory = nil
 	frame.arcaneNameplatesStyleRevision = -1
 	frame.arcaneNameplatesRetryAt = GetTime() + 0.5
@@ -174,7 +183,10 @@ local function HideNativePlate(frame, keep)
 		end
 	end
 	local bar = frame.arcaneNameplatesNativeBar
-	if bar and bar ~= keep and bar:IsShown() then bar:Hide() end
+	-- Keep the native source live: hiding a native StatusBar that is the
+	-- relative anchor can invalidate its projected geometry in the client.
+	-- Suppress its pixels only, never its visibility or health updates.
+	if bar and bar ~= keep and bar:GetAlpha() ~= 0 then bar:SetAlpha(0) end
 end
 
 local function HideArcanePresentation(frame)
@@ -200,8 +212,8 @@ local function InstallLifecycleHooks(frame)
 		-- but leave the native presentation available until the replacement succeeds.
 		frame.arcaneNameplatesPendingReuse = true
 		frame.arcaneNameplatesWasShown = false
-		HideArcanePresentation(frame)
-		frame.arcaneNameplatesAppliedCategory = nil
+		FallbackNative(frame)
+		frame.arcaneNameplatesRetryAt = nil
 	end)
 	frame:SetScript("OnHide", function()
 		if oldOnHide then oldOnHide() end

@@ -98,6 +98,20 @@ local function obj(kind,parent,w,h)
     function m:CreateFontString() local t=obj("FontString",self);table.insert(self.regions,t);return t end
     function m:SetPoint(...) self.point={...} end
     function m:GetPoint() return unpack(self.point or {}) end
+    function m:GetEffectiveScale() return self.scale * (self.p and self.p:GetEffectiveScale() or 1) end
+    -- Model projected native anchors becoming unavailable when a StatusBar is
+    -- hidden, and the legacy client's mixed-scale coordinate displacement.
+    function m:GetCenter()
+        if self.badCenter then return nil,nil end
+        if self.point and type(self.point[2])=="table" then
+            local rel=self.point[2]
+            if not rel:IsShown() or rel.badCenter then return nil,nil end
+            local x,y=rel:GetCenter()
+            if not x then return nil,nil end
+            return x+(self.point[4] or 0),y+(self.point[5] or 0)
+        end
+        return 600,400
+    end
     local noop=function() end
     return setmetatable(f,{__index=function(_,k)
         if m[k] then return m[k] end
@@ -152,17 +166,36 @@ local function sync() C.Poll.tasks["nameplates.overlay"]() end
 scan();sync()
 assert(f.arcaneNameplatesAppliedCategory=="boss")
 assert(f.arcaneNameplatesHealthBar.value==.8)
-assert(f.arcaneNameplatesBossGuardianLabel:IsShown() and not bar:IsShown())
+assert(f.arcaneNameplatesBossGuardianLabel:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
 local regular=WorldFrame.children[2]
 assert(regular.arcaneNameplatesAppliedCategory=="regular")
 assert(regular.arcaneNameplatesOverlay:IsShown())
 assert(regular.arcaneNameplatesOverlay:GetWidth()==75)
+assert(regular.arcaneNameplatesOverlay:GetScale()==1)
+assert(regular.arcaneNameplatesLevelBadge.text.text=="5")
+-- A live scale change must resize in native units, not change WorldFrame
+-- child coordinate scale. Check the same geometry and visible native anchor.
+C.SetUIScale(.8);scan();sync()
+assert(regular.arcaneNameplatesOverlay:GetWidth()==60)
+assert(regular.arcaneNameplatesOverlay:GetScale()==1)
+assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+C.SetUIScale(1);scan();sync()
+assert(regular.arcaneNameplatesOverlay:GetWidth()==75)
+-- A shown replacement with no resolved screen position is not drawable.
+regular.arcaneNameplatesOverlay.badCenter=true
+now=now+.1;sync()
+assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0)
+assert(regular.arcaneNameplatesLevelRegion:IsShown())
+assert(not regular.arcaneNameplatesOverlay:IsShown())
+regular.arcaneNameplatesOverlay.badCenter=false
+now=now+.6;scan();sync()
+assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
 reset()
 for i=1,100 do scan() end
 assert(counts.children==nil, "steady-state scans must not enumerate WorldFrame")
 assert(counts.text==8000, "visible identity checked every frame")
 f:Hide();f:Show();f.regions[3].text="Enemy";f.regions[4].text="7";bar.hp=13
-scan();now=.1;sync()
+scan();now=now+.1;sync()
 assert(f.arcaneNameplatesAppliedCategory=="regular")
 assert(f.arcaneNameplatesOverlay:IsShown())
 assert(f.arcaneNameplatesHealthBar.value==.13)
@@ -170,7 +203,7 @@ assert(f.arcaneNameplatesLevelBadge.text.text=="7")
 -- Native V hides the parent, therefore the replacement inherits its visibility.
 f:Hide();scan();assert(not f.arcaneNameplatesOverlay:IsShown())
 f:Show();f.regions[3].text="Boss";bar.hp=45
-scan();now=.2;sync()
+scan();now=now+.1;sync()
 assert(f.arcaneNameplatesAppliedCategory=="boss")
 assert(f.arcaneNameplatesOverlay:IsShown())
 assert(f.arcaneNameplatesHealthBar.value==.45)
@@ -189,29 +222,29 @@ C.Nameplates.Visuals.Apply=function(frame)
     return apply(frame)
 end
 C.ArcaneNameplatesRefresh(true);scan()
-assert(bar:IsShown() and not f.arcaneNameplatesOverlay:IsShown())
-assert(regular.arcaneNameplatesNativeBar:IsShown() and not regular.arcaneNameplatesOverlay:IsShown())
+assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
+assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
 assert(f.arcaneNameplatesAppliedCategory==nil and regular.arcaneNameplatesAppliedCategory==nil)
 assert(#errors>=1)
 scan();assert(bar:IsShown()) -- no immediate re-hide during retry interval
 f:Hide();f:Show();assert(bar:IsShown()) -- pooled OnShow must not suppress native while replacement is unavailable
 C.Nameplates.Visuals.Apply=apply;now=now+.6;scan();sync()
-assert(f.arcaneNameplatesOverlay:IsShown() and not bar:IsShown())
-assert(regular.arcaneNameplatesOverlay:IsShown() and not regular.arcaneNameplatesNativeBar:IsShown())
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
 -- A single failed health read cannot stop subsequent plates from updating.
 local read=bar.GetValue
 bar.GetValue=function() error("health API failure") end
 regular.arcaneNameplatesNativeBar.hp=42;regular.arcaneNameplatesHealthBar.snap=true
 now=now+.1;sync()
-assert(bar:IsShown() and not f.arcaneNameplatesOverlay:IsShown())
+assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
 assert(regular.arcaneNameplatesHealthBar.value==.42)
 bar.GetValue=read;now=now+.6;scan();sync()
-assert(f.arcaneNameplatesOverlay:IsShown() and not bar:IsShown())
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
 -- Simulate a late resize into invalid geometry; do not hide both native and replacement.
 bar:SetWidth(0);now=now+.1;sync()
-assert(bar:IsShown() and not f.arcaneNameplatesOverlay:IsShown())
+assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
 bar:SetWidth(100);now=now+.6;scan();sync()
-assert(f.arcaneNameplatesOverlay:IsShown() and not bar:IsShown())
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
 -- Saved theme settings are read by the real options module and survive reload.
 dofile("Nameplates/ArcaneNameplatesOptions.lua")
 local db=C.DB("nameplates")

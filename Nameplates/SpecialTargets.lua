@@ -126,7 +126,6 @@ local function UpdateBossGuardianLabel(frame)
 	end
 	if not holder then
 		holder = CreateFrame("Frame", nil, frame)
-		C.SetPartScale(holder, 1)
 		holder:SetAllPoints(frame)
 		holder:SetFrameLevel(frame:GetFrameLevel() + 12)
 		local label = C.Text(holder, C.FONT, 11, "OUTLINE", "CENTER", 180)
@@ -136,12 +135,15 @@ local function UpdateBossGuardianLabel(frame)
 		frame.arcaneNameplatesBossGuardianLabel = label
 	end
 	local label = frame.arcaneNameplatesBossGuardianLabel
+	local scale = C.GetUIScale and C.GetUIScale() or 1
+	label:SetWidth(180 * scale)
+	label:SetHeight(14 * scale)
 	local bar = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesSourceBar
 	label:ClearAllPoints()
 	if bar then
-		label:SetPoint("BOTTOM", bar, "TOP", 0, 3)
+		label:SetPoint("BOTTOM", bar, "TOP", 0, 3 * scale)
 	else
-		label:SetPoint("BOTTOM", frame, "TOP", 0, 3)
+		label:SetPoint("BOTTOM", frame, "TOP", 0, 3 * scale)
 	end
 	label:SetText(name)
 	label:SetAlpha(1)
@@ -151,7 +153,7 @@ end
 local function ApplyBossGuardianLabelFont(frame)
 	local label = frame.arcaneNameplatesBossGuardianLabel
 	if not label then return end
-	C.SetFace(label, C.FONT, 11, "OUTLINE")
+	C.SetFace(label, C.FONT, 11 * (C.GetUIScale and C.GetUIScale() or 1), "OUTLINE")
 	C.TextColor(label, 1, 0.86, 0.78)
 end
 
@@ -279,13 +281,18 @@ local function UpdateBossGuardianDebuffs(frame)
 	local row = frame.arcaneNameplatesDebuffRow
 	if not row then
 		row = CreateFrame("Frame", nil, frame)
-		C.SetPartScale(row, 1)
 		row:SetHeight(DEBUFF_ICON_SIZE)
 		row:SetFrameLevel(frame:GetFrameLevel() + 5)
 		frame.arcaneNameplatesDebuffRow = row
 	end
 
 	-- Build a dense signature even if the API ever returns a sparse debuff array.
+	local scale = C.GetUIScale and C.GetUIScale() or 1
+	local scaleChanged = row.arcanePlateScale ~= scale
+	if scaleChanged then
+		row.arcanePlateScale = scale
+		row:SetHeight(DEBUFF_ICON_SIZE * scale)
+	end
 	local signatureParts = {}
 	local count = math.min(table.getn(debuffs), MAX_DEBUFF_ICONS)
 	local iconIndex = 0
@@ -315,6 +322,13 @@ local function UpdateBossGuardianDebuffs(frame)
 				icon = CreateDebuffIcon(row, visibleIndex)
 				icons[visibleIndex] = icon
 				changed = true
+			end
+			if icon.arcanePlateScale ~= scale then
+				icon.arcanePlateScale = scale
+				icon:SetWidth(DEBUFF_ICON_SIZE * scale)
+				icon:SetHeight(DEBUFF_ICON_SIZE * scale)
+				icon:ClearAllPoints()
+				icon:SetPoint("LEFT", row, "LEFT", (visibleIndex - 1) * (DEBUFF_ICON_SIZE + DEBUFF_ICON_GAP) * scale, 0)
 			end
 			if changed then
 				local texture = debuff.icon
@@ -348,14 +362,14 @@ local function UpdateBossGuardianDebuffs(frame)
 		if icons[i]:IsShown() then icons[i]:Hide() end
 	end
 	if visibleIndex == 0 then row:Hide(); return end
-	local width = visibleIndex * DEBUFF_ICON_SIZE + (visibleIndex - 1) * DEBUFF_ICON_GAP
+	local width = (visibleIndex * DEBUFF_ICON_SIZE + (visibleIndex - 1) * DEBUFF_ICON_GAP) * scale
 	if row:GetWidth() ~= width then row:SetWidth(width) end
 	local bar = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesBossGuardianBar
 		or frame.arcaneNameplatesStyledVisual or frame
 	local point, relativeTo, relativePoint, x, y = row:GetPoint()
-	if point ~= "TOP" or relativeTo ~= bar or relativePoint ~= "BOTTOM" or x ~= 0 or y ~= -3 then
+	if point ~= "TOP" or relativeTo ~= bar or relativePoint ~= "BOTTOM" or x ~= 0 or y ~= -3 * scale then
 		row:ClearAllPoints()
-		row:SetPoint("TOP", bar, "BOTTOM", 0, -3)
+		row:SetPoint("TOP", bar, "BOTTOM", 0, -3 * scale)
 	end
 	if not row:IsShown() then row:Show() end
 end

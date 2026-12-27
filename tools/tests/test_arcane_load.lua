@@ -4,7 +4,7 @@ table.getn = function(t) return #t end
 math.mod = math.fmod
 getglobal=function(n)return _G[n]end
 getfenv=function()return _G end
-local frames={}
+local frames, created={},{}
 local function region(parent,name,kind)
  local f={p=parent,s=1,w=100,h=100,scripts={},visible=true,name=name,kind=kind}
  local functions={}
@@ -15,6 +15,10 @@ local function region(parent,name,kind)
  function functions:GetWidth()return self.w end
  function functions:GetHeight()return self.h end
  function functions:SetWidth(v)self.w=v end
+ function functions:SetPoint(...)self.point={...} end
+ function functions:SetChecked(v)self.checked=v end
+ function functions:GetChecked()return self.checked end
+ function functions:SetVertexColor(...)self.color={...} end
  function functions:SetHeight(v)self.h=v end
  function functions:SetScript(k,v)self.scripts[k]=v end
  function functions:GetScript(k)return self.scripts[k]end
@@ -47,6 +51,7 @@ local function region(parent,name,kind)
     if k:find('^Set') or k:find('^Enable') or k:find('^Register') or k:find('^Clear') or k:find('^Unregister') then return noop end
  end})
  if name then _G[name]=f;frames[name]=f end
+ table.insert(created,f)
  return f
 end
 UIParent=region(nil,'UIParent','Frame');UIParent.w=1600;UIParent.h=900
@@ -89,10 +94,95 @@ assert(rows.hudSize.getScale()==1)
 scaleRow.less.scripts.OnClick()
 assert(scaleRow.size.text=='100%')
 assert(rows.hudSize.getScale()==1)
--- Exercise the real nameplate settings panel entry point, not just its source.
-C.ArcaneNameplatesToggleOptions(ArcaneOptions)
+-- Exercise Creed's original nameplate option controls through the live hub button.
+local function click(f)
+ assert(f and f.scripts.OnClick,"missing clickable control")
+ this=f
+ f.scripts.OnClick()
+ this=nil
+end
+local function findButton(parent,label,y)
+ for _,f in ipairs(created) do
+  if f.p==parent and f.kind=="Button" and f.text and f.text.text==label
+     and (not y or (f.point and f.point[5]==y)) then return f end
+ end
+end
+local hubButton=findButton(ArcaneOptions,"Arcane Nameplate Settings")
+click(hubButton)
 assert(ArcaneNameplatesOptions and ArcaneNameplatesOptions:IsShown())
 assert(ArcaneNameplatesOptions:GetParent()==ArcaneOptions)
-C.ArcaneNameplatesToggleOptions(ArcaneOptions)
-assert(not ArcaneNameplatesOptions:IsShown())
+local panel=ArcaneNameplatesOptions
+local presets={{0,.64,1},{1,.69,0},{.37,.78,1},{1,.44,0},{1,.95,.28},{1,.59,.81}}
+local function eqColor(actual,expected)
+ assert(actual and #actual>=3,"missing color")
+ for j=1,3 do assert(math.abs(actual[j]-expected[j])<1e-8,"unexpected RGB channel "..j) end
+end
+local function swatchAt(x,y)
+ for _,f in ipairs(created) do
+  if f.p==panel and f.kind=="Button" and f.point and f.point[4]==x and f.point[5]==y and f.fill then return f end
+ end
+end
+local function checkbox(key)
+ for _,f in ipairs(created) do
+  if f.p==panel and f.arcaneNameplatesOptionKey==key then return f end
+ end
+end
+local db=C.DB("nameplates")
+assert(C.ArcaneNameplatesBarColor("boss")==nil and C.ArcaneNameplatesBarColor("regular")==nil)
+local titles={{"boss",-250},{"regular",-326}}
+local prior=C.ArcaneNameplatesRefresh
+local refreshes=0
+C.ArcaneNameplatesRefresh=function(force) assert(force);refreshes=refreshes+1;prior(force) end
+for _,row in ipairs(titles) do
+ local category,y=row[1],row[2]
+ local other=category=="boss" and "regular" or "boss"
+ local otherColor=C.ArcaneNameplatesBarColor(other)
+ for i,rgb in ipairs(presets) do
+  local f=swatchAt(18+(i-1)*21,y-43)
+  eqColor(f and f.fill.color,rgb)
+  local oldRefreshes=refreshes
+  click(f)
+  assert(refreshes==oldRefreshes+1 and db[category.."BarColorOn"]==true)
+  eqColor(db[category.."BarColor"],rgb)
+  eqColor(C.ArcaneNameplatesBarColor(category),rgb)
+  if otherColor then eqColor(C.ArcaneNameplatesBarColor(other),otherColor)
+  else assert(C.ArcaneNameplatesBarColor(other)==nil) end
+ end
+ -- Test the legacy ColorSelect widget's live preview and Cancel restore.
+ local picker=region(UIParent,"ArcaneTestColorPicker","Frame")
+ ColorPickerFrame=picker
+ function picker:SetColorRGB(r,g,b) self.rgb={r,g,b};if self.func then self.func() end end
+ function picker:GetColorRGB() return unpack(self.rgb) end
+ local primary=swatchAt(210,y-18)
+ click(primary)
+ assert(picker:IsShown())
+ eqColor(picker.rgb,presets[6])
+ picker:SetColorRGB(.21,.35,.67)
+ eqColor(C.ArcaneNameplatesBarColor(category),{.21,.35,.67})
+ picker.cancelFunc(picker.previousValues)
+ eqColor(C.ArcaneNameplatesBarColor(category),presets[6])
+ click(primary)
+ picker:SetColorRGB(.16,.28,.44)
+ eqColor(C.ArcaneNameplatesBarColor(category),{.16,.28,.44})
+ local toggle=checkbox(category.."BarColorOn")
+ toggle:SetChecked(nil);click(toggle)
+ assert(C.ArcaneNameplatesBarColor(category)==nil)
+ toggle:SetChecked(1);click(toggle)
+ eqColor(C.ArcaneNameplatesBarColor(category),{.16,.28,.44})
+ click(findButton(panel,"Reset",y-19))
+ assert(C.ArcaneNameplatesBarColor(category)==nil)
+end
+-- Make sure visibility/health options remain independent of the color choices.
+for _,key in ipairs({"showDebuffs","hideBossName","showShrunkName","showHealthText","showLevelBadges"}) do
+ local b=checkbox(key);assert(b)
+ local old=C.ArcaneNameplatesOption(key)
+ if old then b:SetChecked(nil) else b:SetChecked(1) end
+ click(b)
+ assert(C.ArcaneNameplatesOption(key)==not old)
+ b:SetChecked(old and 1 or nil);click(b)
+ assert(C.ArcaneNameplatesOption(key)==old)
+end
+click(hubButton)
+assert(not panel:IsShown())
+print("PASS: actual hub button, all 12 Creed color presets, independent boss/regular colors, custom ColorSelect apply/cancel, checkbox, Reset and display options")
 print('PASS: all '..n..' TOC Lua modules load; 28 hub rows; UI Scale live button click, HUD Size unchanged, and all part sizing controls present')

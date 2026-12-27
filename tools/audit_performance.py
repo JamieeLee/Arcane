@@ -331,6 +331,7 @@ assert(styled==5, "style revisions must still restyle existing plates")
 
 
 run_lua("reused native nameplate clears stale boss identity before next name", r'''
+function GetTime() return 0 end
 Arcane = {Nameplates={}}
 dofile("Nameplates/State.lua")
 local state=Arcane.Nameplates.State

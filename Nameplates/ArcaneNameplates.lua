@@ -218,6 +218,8 @@ C.ArcaneNameplatesRefresh = function(force)
 	if force then RefreshAll() else refreshPending = true end
 end
 
+if C.OnUIScale then C.OnUIScale(function() C.ArcaneNameplatesRefresh(true) end) end
+
 C.OnInit(function()
 	local d = C.DB("nameplates", {
 		showDebuffs = true, hideBossName = false,
