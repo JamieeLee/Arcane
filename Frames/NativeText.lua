@@ -10,7 +10,7 @@ local lastPalette = {}
 
 -- The vanilla warning feeds are anchored to UIErrorsFrame. When Arcane hides
 -- that optional stock frame, their default anchor is still tied to it, and
--- raid/boss messages can coincide with the game's red zone announcements.
+-- raid/boss messages can coincide with the game's native location and run announcements.
 -- Change only the warnings' positions, not message handling, fonts or fades.
 local function PositionWarnings()
 	local warning = getglobal("RaidWarningFrame")

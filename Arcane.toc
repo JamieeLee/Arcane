@@ -58,6 +58,7 @@ Frames/Party.lua
 Frames/Downed.lua
 Frames/StockErrors.lua
 Frames/NativeText.lua
+Frames/RunBanners.lua
 Frames/WorldTooltip.lua
 
 SkillBar/StylesData.lua

@@ -208,10 +208,14 @@ Arcane Nameplates does not own the `WorldFrame` plate root's dimensions, scale o
 
 `Frames/NativeText.lua` styles only the game's existing floating combat-text categories for positive spell/aura messages and healing. It uses the same `C.Pal()` title/accent mapping as the known-good reference build. Blizzard still creates each message, applies its own visibility flags and filters, chooses the message type, moves the text, and runs the original animation/fade. Arcane does not replace `CombatText_AddMessage`, `CombatText_OnEvent` or the client's update function.
 
-**Zone and subzone announcements remain entirely native.** Arcane does not reference or hook `ZoneTextString`, `SubZoneTextString`, `ZoneTextFrame`, `SubZoneTextFrame` or `SetZoneText`. The game owns their original wording, font, exact size, contextual fill color, position and fade. No outline, banner, trim, background or other Arcane decoration is added.
+**Zone and subzone announcements remain entirely native.** The run banner layout only reads their frame bounds to reserve space; Arcane does not change or hook `ZoneTextString`, `SubZoneTextString`, `ZoneTextFrame`, `SubZoneTextFrame` or `SetZoneText`. The game owns their original wording, font, exact size, contextual fill color, position and fade. No outline, banner, trim, background or other Arcane decoration is added.
 
 `Frames/StockErrors.lua` retains the known-good treatment for the game's separate `UIErrorsFrame` gameplay-notification feed: Arcane typography and the active `C.Pal().title` color. Lua script errors are separate from this gameplay-notification feed. Live-client testing remains necessary in Azeroth Survivors 1.12.1 / Lua 5.0.
 
+
+`Frames/RunBanners.lua` handles the separate, native Azeroth Survivors run-banner feed (including large red boss events) via the public `AZS_RegisterBannerHandler` / `AZS_UnregisterBannerHandler` and `AZS_SetHudShown("banners", ...)` API. The localized text goes into Arcane's native MessageFrame with the common gold text palette and outline, below the cream raid/boss warnings and native location text by default. Native wrapping, stacking and fade run in the client; no Lua animation driver, reconstructed messages or history replay. The **Run announcements** option has an independent scale and a saved Move frames position; it also follows UI Scale. Turning the option off restores stock banners. The native HUD is hidden only after successful subscription and usable font setup, with native fallback on unavailable APIs or renderer failure. The legacy cream warnings retain their original wording, timing and color.
+
+Source contract: [Azeroth Survivors addon API — banners](https://github.com/HejAsh/azeroth-survivors-addon-skill/blob/main/azeroth-survivors-addon/references/api.md); independent documentation of the two native display paths: [SurvivorsDragonUi run banners](https://github.com/migwynkriid13/SurvivorsDragonUi/blob/main/docs/RUN-BANNERS.md). No third-party code copied. The XP caption is horizontally and vertically centered on the actual XP trough, with its width following the trough.
 
 ### Nameplate sizing and level badge
 

@@ -33,7 +33,12 @@ local function region(parent,name,kind)
  function functions:CreateTexture()return region(self,nil,'Texture')end
  function functions:CreateFontString()return region(self,nil,'FontString')end
  function functions:GetObjectType()return self.kind end
- function functions:GetFont()return 'font',12,'' end
+ function functions:SetFont(face,size,flags) self.face,self.fontSize,self.flags=face,size,flags end
+ function functions:GetFont()return self.face or 'font',self.fontSize or 12,self.flags or '' end
+ function functions:SetJustifyH(v)self.justifyH=v end
+ function functions:SetJustifyV(v)self.justifyV=v end
+ function functions:AddMessage(...) self.messages=self.messages or {};table.insert(self.messages,{...}) end
+ function functions:Clear()self.messages={} end
  function functions:GetStringWidth()return 30 end
  function functions:GetStringHeight()return 12 end
  function functions:GetLeft()return 10 end
@@ -72,7 +77,23 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
-assert(#C.parts==28,'part count '..tostring(#C.parts))
+local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0
+local failRegistration, failHide=false,false
+function AZS_IsHudShown(part) if part=="banners" then return nativeBanners end end
+function AZS_SetHudShown(part,shown)
+ if part=="banners" and not (failHide and not shown) then nativeBanners=shown end
+end
+function AZS_RegisterBannerHandler(fn)
+ if failRegistration then return false end
+ assert(not bannerHandler); bannerHandler=fn; registrations=registrations+1
+end
+function AZS_UnregisterBannerHandler(fn)
+ assert(bannerHandler==fn); bannerHandler=nil; unregistrations=unregistrations+1
+end
+RaidBossEmoteFrame=region(UIParent,'RaidBossEmoteFrame','MessageFrame')
+ZoneTextFrame=region(UIParent,'ZoneTextFrame','Frame')
+function ZoneTextFrame:GetBottom()return 440 end
+assert(#C.parts==29,'part count '..tostring(#C.parts))
 local rows={}
 for _,part in ipairs(C.parts) do rows[part.key]=part end
 assert(rows.uiScale and rows.hudSize and rows.uiScale ~= rows.hudSize)
@@ -86,8 +107,63 @@ assert(ArcaneOptions:IsShown())
 -- module registrations. The hub above is deliberately usable pre-init.
 for _,init in ipairs(C.inits) do
  local file=debug.getinfo(init,"S").source
- if file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" then init() end
+ if file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/RunBanners.lua" then init() end
 end
+-- The XP caption is tied to the actual trough in both dimensions.
+local xpCaption
+for _,f in ipairs(created) do
+ if f.kind=="FontString" and f.p and f.p.p and f.p.p.p==ArcaneBar
+    and f.point and f.point[2]==f.p.p and f.csize==10 then xpCaption=f end
+end
+assert(xpCaption and xpCaption.justifyH=="CENTER")
+assert(xpCaption.point[1]=="CENTER" and xpCaption.point[3]=="CENTER")
+assert(xpCaption.point[4]==0 and xpCaption.point[5]==0)
+assert(xpCaption:GetWidth()==xpCaption.p.p:GetWidth())
+-- The run banner must not override a user's initially disabled native feed.
+local run=ArcaneRunBanners
+assert(run and run.kind=="MessageFrame" and not run:IsShown() and not bannerHandler)
+local runWorld
+for _,world in ipairs(C.worlds) do
+ if debug.getinfo(world,"S").source=="@Frames/RunBanners.lua" then runWorld=world end
+end
+assert(runWorld)
+local bannerRow
+for _,row in ipairs(ArcaneOptions.rows) do if row.info.key=="runBanners" then bannerRow=row end end
+assert(bannerRow and bannerRow.more and bannerRow.less)
+nativeBanners=true
+failRegistration=true;runWorld()
+assert(nativeBanners and not run:IsShown() and not bannerHandler)
+failRegistration=false;failHide=true;runWorld()
+assert(nativeBanners and not run:IsShown() and not bannerHandler)
+failHide=false;runWorld()
+assert(not nativeBanners and run:IsShown() and bannerHandler)
+assert(run.point[1]=="TOP" and run.point[2]==UIParent and run.point[3]=="TOP")
+assert(-run.point[5]*run:GetScale() >= UIParent:GetHeight()-ZoneTextFrame:GetBottom()+16)
+assert(run.justifyH=="CENTER" and run.justifyV=="TOP" and run.face==C.Face(C.FONT))
+local p=C.Pal().title
+bannerHandler({id=1,boss=true,text="|cffff0000Hogger is defeated!|r"})
+bannerHandler({id=2,boss=false,text="A new wave approaches!"})
+assert(#run.messages==2 and run.messages[1][1]=="Hogger is defeated!" and run.messages[2][1]=="A new wave approaches!")
+assert(run.messages[1][2]==p[1] and run.messages[1][3]==p[2] and run.messages[1][4]==p[3])
+local bannerMover
+for _,m in ipairs(C.movers) do if m.key=="runBanners" then bannerMover=m end end
+assert(bannerMover and bannerMover.active())
+C.SetUnlocked(true);assert(bannerMover.box:IsShown())
+C.SetUnlocked(false);assert(not bannerMover.box:IsShown())
+local previous=C.Root().pos or {}; C.Root().pos=previous
+previous.runBanners={x=266,y=422}; C.ApplyPos(bannerMover)
+assert(run.point[1]=="TOPLEFT" and run.point[2]==UIParent)
+bannerRow.more.scripts.OnClick()
+assert(math.abs(run:GetScale()-.84)<1e-6 and bannerRow.size.text=="105%")
+assert(math.abs(run.point[4]*run:GetScale()-266)<1e-6)
+bannerRow.less.scripts.OnClick()
+assert(math.abs(run:GetScale()-.8)<1e-6 and bannerRow.size.text=="100%")
+previous.runBanners=nil;C.ApplyPos(bannerMover)
+bannerRow.scripts.OnClick()
+assert(nativeBanners and not run:IsShown() and not bannerHandler and #run.messages==0)
+bannerRow.scripts.OnClick()
+assert(not nativeBanners and run:IsShown() and bannerHandler)
+runWorld();assert(registrations==3 and unregistrations==2 and #run.messages==0)
 -- The actual dynamically extended skill-panel rail jewel, not a fake
 -- screen/ability-slot center, is the default anchor.
 assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
@@ -111,6 +187,7 @@ scaleRow.more.scripts.OnClick()
 assert(scaleRow.size.text=='105%')
 assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
 assert(math.abs(ArcaneOptions:GetScale()-.84)<1e-6)
+assert(math.abs(run:GetScale()-.84)<1e-6)
 assert(rows.hudSize.getScale()==1)
 scaleRow.less.scripts.OnClick()
 assert(scaleRow.size.text=='100%')
@@ -206,4 +283,11 @@ end
 click(hubButton)
 assert(not panel:IsShown())
 print("PASS: actual hub button, all 12 Creed color presets, independent boss/regular colors, custom ColorSelect apply/cancel, checkbox, Reset and display options")
-print('PASS: all '..n..' TOC Lua modules load; 28 hub rows; UI Scale live button click, HUD Size unchanged, and all part sizing controls present')
+-- A native renderer failure restores stock immediately and detaches after dispatch.
+function run:AddMessage()error("render failure")end
+bannerHandler({id=3,text="test"})
+assert(nativeBanners and not run:IsShown() and bannerHandler)
+runWorld()
+assert(not bannerHandler and nativeBanners)
+print("PASS: XP actual trough alignment; run-banner registration, fail-open behavior, native text/color, lower lane, mover, local/global scale and cleanup")
+print('PASS: all '..n..' TOC Lua modules load; 29 hub rows; UI Scale live button click, HUD Size unchanged, and all part sizing controls present')

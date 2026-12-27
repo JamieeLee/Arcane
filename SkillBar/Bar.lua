@@ -161,7 +161,7 @@ local function Layout()
 	C.BarLayout(xp, x - 20, 8)
 	xp.frame:ClearAllPoints()
 	xp.frame:SetPoint("BOTTOM", root, "BOTTOMLEFT", left + x * 0.5, FOOT + RACIAL + 13)
-	xp.text:SetWidth(x)
+	xp.text:SetWidth(xp.w)
 	-- thin metal bars between the spells, the racial and the jewelry
 	local a = left + slots[6].x + SLOT * 0.5 + SEP * 0.5
 	local b = left + slots[7].x + RACIAL * 0.5 + SEP * 0.5
@@ -803,8 +803,8 @@ C.OnInit(function()
 	xp = C.NewBar(root, 400, 8, true)
 	C.BarColors(xp, XP_COLORS[1], XP_COLORS[2], XP_COLORS[3])
 	xp.text = C.Text(xp.top, C.FONT, 10, "OUTLINE", "CENTER", 400)
-	-- Font glyphs sit a touch low optically in this narrow capsule; lift them between the gold strokes.
-	xp.text:SetPoint("CENTER", xp.frame, "CENTER", 0, 2)
+	-- Align both axes to the actual XP trough, not a padded rail or a baseline offset.
+	xp.text:SetPoint("CENTER", xp.frame, "CENTER", 0, 0)
 	Layout()
 	Levels()
 	C.Movable(root, "bar", "Skill bar", function(f)
