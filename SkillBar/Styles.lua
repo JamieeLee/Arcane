@@ -6,6 +6,9 @@ local CLASSIC, HYBRID, FULL_CLASS, CONTROLLER, UNIVERSAL = 1, 2, 3, 4, 5
 local EMBLEM_U = 76 / 110 * 0.85
 local EMBLEM_W, EMBLEM_H = 512 * EMBLEM_U, 256 * EMBLEM_U
 local EMBLEM_L, EMBLEM_R, EMBLEM_IN = 220, 292, 24
+-- Approved Hunter visible-ring anchors; measured in panel-local units.
+local UNIVERSAL_RING_L, UNIVERSAL_RING_R, UNIVERSAL_RING_D = 36, -24, 140
+local UNIVERSAL_EDGE_L, UNIVERSAL_EDGE_R = 44, 24
 local RAIL_H, BASE_RAIL_H = 16 * 76 / 110, C.PANEL_RAIL or 8
 local PANEL_CORNER = C.PANEL_CORNER or 16
 local BASE_SIGIL = C.PANEL_SIGIL or 122
@@ -168,14 +171,23 @@ local function PlaceEmblem(texture, frame, side, emblem)
 	local left = side == "LEFT"
 	local middle = left and EMBLEM_L or EMBLEM_R
 	local x = left and (EMBLEM_IN - middle * EMBLEM_U) or (-EMBLEM_IN - middle * EMBLEM_U)
-	-- Move only Hunter's original LEFT bow inward to cover the exposed frame edge.
-	-- Do not move or resize the panel, rails, XP bar, sockets, or other emblems.
-	if left and emblem == "Hunter" then x = x + 12 end
+	local w, h, y = EMBLEM_W, EMBLEM_H, EMBLEM_H / 2
+	if Mode() == UNIVERSAL then
+		-- Equalize the visible ring, not the padded canvas. Uniform scaling
+		-- preserves the complete painting, including wings, weapons and antlers.
+		local bounds = THEMES[string.lower(emblem)].emblemBounds[left and 1 or 2]
+		local u = EMBLEM_U * UNIVERSAL_RING_D / bounds[3]
+		w, h = 512 * u, 256 * u
+		x = (left and UNIVERSAL_RING_L or UNIVERSAL_RING_R) - bounds[1] * u
+		y = bounds[2] * u
+	elseif left and emblem == "Hunter" then
+		x = x + 12 -- preserve the legacy Full Class Hunter placement
+	end
 	texture:SetTexture(C.ART .. "PanelEmblem" .. emblem .. (left and "L" or "R"))
-	texture:SetWidth(EMBLEM_W)
-	texture:SetHeight(EMBLEM_H)
+	texture:SetWidth(w)
+	texture:SetHeight(h)
 	texture:ClearAllPoints()
-	texture:SetPoint("TOPLEFT", frame, side, x, EMBLEM_H / 2)
+	texture:SetPoint("TOPLEFT", frame, side, x, y)
 	C.Vis(texture, true)
 end
 
@@ -228,6 +240,9 @@ local function RestoreBasePanel(panel)
 	panel.railB:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PANEL_CORNER, 0)
 	panel.railB:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PANEL_CORNER, 0)
 	panel.fill:SetTexture(panel.baseFill or (C.ART .. "PanelFill"))
+	panel.fill:ClearAllPoints()
+	panel.fill:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+	panel.fill:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
 	for i = 1, table.getn(panel.ends) do C.Vis(panel.ends[i], true) end
 	if panel.sigils then
 		for i, side in ipairs({ "LEFT", "RIGHT" }) do
@@ -307,23 +322,24 @@ function M.Apply(panel)
 		if mode == UNIVERSAL then
 			-- Full Class engraved rails with Hybrid bronze and whichever end ornaments are selected.
 			local y = RAIL_H / 2 - BASE_RAIL_H / 2
-			-- The class emblem overlays the left edge. Tuck only the backing and
-			-- the two rail beginnings underneath it; do not move the frame or art.
-			local leftEdgeInset = medalSide == "OFF" and 44 or 0
+			-- Both painted ends stop beneath their standardized rings. Keep the
+			-- frame, slots, rail center jewels and dock anchoring unchanged.
+			local leftEdgeInset = medalSide == "OFF" and UNIVERSAL_EDGE_L or 0
+			local rightEdgeInset = medalSide == "OFF" and UNIVERSAL_EDGE_R or 0
 			panel.railT:SetTexture(C.ART .. "PanelRail" .. theme.emblem .. "T")
 			panel.railB:SetTexture(C.ART .. "PanelRail" .. theme.emblem .. "B")
 			panel.railT:SetHeight(RAIL_H)
 			panel.railB:SetHeight(RAIL_H)
 			panel.railT:ClearAllPoints()
 			panel.railT:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", leftEdgeInset, y)
-			panel.railT:SetPoint("TOPRIGHT", panel.frame, "TOPRIGHT", 0, y)
+			panel.railT:SetPoint("TOPRIGHT", panel.frame, "TOPRIGHT", -rightEdgeInset, y)
 			panel.railB:ClearAllPoints()
 			panel.railB:SetPoint("BOTTOMLEFT", panel.frame, "BOTTOMLEFT", leftEdgeInset, -y)
-			panel.railB:SetPoint("BOTTOMRIGHT", panel.frame, "BOTTOMRIGHT", 0, -y)
-			if leftEdgeInset > 0 then
+			panel.railB:SetPoint("BOTTOMRIGHT", panel.frame, "BOTTOMRIGHT", -rightEdgeInset, -y)
+			if leftEdgeInset > 0 or rightEdgeInset > 0 then
 				panel.fill:ClearAllPoints()
 				panel.fill:SetPoint("TOPLEFT", panel.frame, "TOPLEFT", leftEdgeInset, -2)
-				panel.fill:SetPoint("BOTTOMRIGHT", panel.frame, "BOTTOMRIGHT", -2, 2)
+				panel.fill:SetPoint("BOTTOMRIGHT", panel.frame, "BOTTOMRIGHT", -math.max(2, rightEdgeInset), 2)
 			end
 		end
 		return

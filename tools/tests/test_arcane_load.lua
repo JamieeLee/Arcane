@@ -15,7 +15,13 @@ local function region(parent,name,kind)
  function functions:GetWidth()return self.w end
  function functions:GetHeight()return self.h end
  function functions:SetWidth(v)self.w=v end
- function functions:SetPoint(...)self.point={...} end
+ function functions:SetPoint(...)
+  self.point={...}
+  self.points=self.points or {}
+  self.points[self.point[1]]=self.point
+ end
+ function functions:ClearAllPoints()self.point=nil;self.points={} end
+ function functions:SetTexture(v)self.texture=v end
  function functions:SetChecked(v)self.checked=v end
  function functions:GetChecked()return self.checked end
  function functions:SetVertexColor(...)self.color={...} end
@@ -109,6 +115,71 @@ for _,init in ipairs(C.inits) do
  local file=debug.getinfo(init,"S").source
  if file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/RunBanners.lua" then init() end
 end
+-- Verify every original class asset against independent measured ring geometry.
+-- The mock records actual renderer anchors, sizes and texture references.
+local measurements={
+ hunter={{220,128,140},{292,128,140}},
+ warrior={{220,128,140},{292,131,140}},
+ paladin={{220,130,145},{292,130,143}},
+ mage={{226,123,168},{292,129,141}},
+ priest={{212,127,145},{291,137,130}},
+ rogue={{220,128,144},{293,130,140}},
+ shaman={{221,127,140},{293,127,140}},
+ warlock={{220,128,140},{291,125,130}},
+ druid={{220,129,142},{292,131,140}},
+}
+local baseU=76/110*.85
+local deco=ArcaneBar.deco
+local function almost(a,b) assert(math.abs(a-b)<1e-7,tostring(a).." ~= "..tostring(b)) end
+local function anchor(region,point,relative,x,y)
+ local a=region.points[point]
+ assert(a and a[1]==point and a[2]==deco.frame and a[3]==relative)
+ almost(a[4],x);almost(a[5],y)
+end
+local initialW,initialH=deco.frame:GetWidth(),deco.frame:GetHeight()
+local originalClass,originalScale=UnitClass,ArcaneBar:GetScale()
+local gem1,gem2=deco.classGems[1].point,deco.classGems[2].point
+for _,scale in ipairs({.64,.8,1.12}) do
+ ArcaneBar:SetScale(scale)
+ for _,width in ipairs({initialW,initialW+120}) do
+  deco.frame:SetWidth(width)
+  for class,metrics in pairs(measurements) do
+   UnitClass=function() return class,string.upper(class) end
+   C.BarStyles.Theme(deco,C.BarStyles.Palette())
+   for i,m in ipairs(metrics) do
+    local emblem=deco.classEmblems[i]
+    local u=emblem:GetWidth()/512
+    local side=i==1 and "LEFT" or "RIGHT"
+    local suffix=string.upper(string.sub(class,1,1))..string.sub(class,2)
+    assert(emblem:IsShown() and emblem.texture==C.ART.."PanelEmblem"..suffix..(i==1 and "L" or "R"))
+    almost(emblem:GetHeight()/256,u)
+    almost(u*m[3],baseU*140)
+    anchor(emblem,"TOPLEFT",side,(i==1 and 36 or -24)-m[1]*u,m[2]*u)
+    if class=="hunter" then almost(u,baseU) end
+   end
+   local railY=(16*76/110-(C.PANEL_RAIL or 8))/2
+   anchor(deco.railT,"TOPLEFT","TOPLEFT",44,railY)
+   anchor(deco.railT,"TOPRIGHT","TOPRIGHT",-24,railY)
+   anchor(deco.railB,"BOTTOMLEFT","BOTTOMLEFT",44,-railY)
+   anchor(deco.railB,"BOTTOMRIGHT","BOTTOMRIGHT",-24,-railY)
+   anchor(deco.fill,"TOPLEFT","TOPLEFT",44,-2)
+   anchor(deco.fill,"BOTTOMRIGHT","BOTTOMRIGHT",-24,2)
+   assert(deco.classGems[1].point==gem1 and deco.classGems[2].point==gem2)
+   assert(deco.frame:GetWidth()==width and deco.frame:GetHeight()==initialH)
+  end
+ end
+end
+-- Class switches must not leave the Universal backing in a legacy style.
+C.UniversalUX=false
+C.BarStyles.Apply(deco)
+anchor(deco.fill,"TOPLEFT","TOPLEFT",2,-2)
+anchor(deco.fill,"BOTTOMRIGHT","BOTTOMRIGHT",-2,2)
+C.UniversalUX=true
+UnitClass=originalClass
+ArcaneBar:SetScale(originalScale)
+deco.frame:SetWidth(initialW)
+C.BarStyles.Theme(deco,C.BarStyles.Palette())
+print("PASS: all 18 original class emblems, uniform ring diameter and anchors at three scales/two widths, both backing seams, unchanged gem anchors, and Classic restoration")
 -- The XP caption is tied to the actual trough in both dimensions.
 local xpCaption
 for _,f in ipairs(created) do
