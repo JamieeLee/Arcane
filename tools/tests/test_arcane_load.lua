@@ -5,6 +5,24 @@ math.mod = math.fmod
 getglobal=function(n)return _G[n]end
 getfenv=function()return _G end
 local frames, created={},{}
+-- Model natural, unwrapped glyph advances independently of the label's
+-- bounding rectangle. The old constant 30-unit measurement could never
+-- reproduce the long-name regression. Quantize at the effective scale to
+-- exercise font-size changes caused by pixel rounding as well.
+local bossLayoutTest=arg and arg[1]=="boss-layout"
+local function naturalWidth(f,size)
+ local visible=(f.text or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+ local units=0
+ for glyph in visible:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+  if glyph==" " then units=units+.33
+  elseif #glyph>1 then units=units+1
+  elseif glyph:match("%u") then units=units+.72
+  else units=units+.62 end
+ end
+ local scale=f:GetEffectiveScale()
+ local faceFactor=f.face and f.face:find("LettersCJK",1,true) and 1.12 or 1
+ return math.floor(units*(size or f.fontSize or 12)*scale*faceFactor+.5)/scale
+end
 local function region(parent,name,kind)
  local f={p=parent,s=1,w=100,h=100,scripts={},visible=true,name=name,kind=kind}
  local functions={}
@@ -59,13 +77,18 @@ local function region(parent,name,kind)
  function functions:CreateTexture()return region(self,nil,'Texture')end
  function functions:CreateFontString()return region(self,nil,'FontString')end
  function functions:GetObjectType()return self.kind end
- function functions:SetFont(face,size,flags) self.face,self.fontSize,self.flags=face,size,flags end
+ function functions:SetFont(face,size,flags) self.face,self.fontSize,self.flags=face,size,flags;self.fontWrites=(self.fontWrites or 0)+1 end
  function functions:GetFont()return self.face or 'font',self.fontSize or 12,self.flags or '' end
  function functions:SetJustifyH(v)self.justifyH=v end
  function functions:SetJustifyV(v)self.justifyV=v end
  function functions:AddMessage(...) self.messages=self.messages or {};table.insert(self.messages,{...}) end
  function functions:Clear()self.messages={} end
- function functions:GetStringWidth()return 30 end
+ function functions:GetStringWidth()
+  if not bossLayoutTest then return 30 end
+  self.measureReads=(self.measureReads or 0)+1
+  if (self.measureDelay or 0)>0 then self.measureDelay=self.measureDelay-1;return 0 end
+  return naturalWidth(self)
+ end
  function functions:GetStringHeight()return 12 end
  function functions:GetLeft()return 10 end
  function functions:GetTop()return 500 end
@@ -290,6 +313,25 @@ if arg and arg[1]=="boss-layout" then
   end
   return out
  end
+ local function rowLabels(f)
+  local name,value
+  for _,fs in ipairs(created) do
+   if fs.kind=="FontString" and fs.point and fs.point[2] and fs.point[2].p==f
+      and fs.point[2].point and fs.point[2].point[1]=="TOPLEFT" and fs.point[2].point[2]==f then
+    if fs.point[1]=="BOTTOMLEFT" then name=fs
+    elseif fs.point[1]=="BOTTOMRIGHT" or fs.point[1]=="CENTER" then value=fs end
+   end
+  end
+  assert(name and value,"boss row labels missing")
+  return name,value
+ end
+ local function labelFor(text)
+  for _,f in ipairs(active()) do
+   local name=rowLabels(f)
+   if name.text==text then return name,f end
+  end
+  error("missing complete name: "..text)
+ end
  local function checkRows(expected)
   local list=active()
   assert(#list==expected,"expected "..expected.." visible rows, got "..#list)
@@ -312,15 +354,16 @@ if arg and arg[1]=="boss-layout" then
    end
    -- Real name and value FontStrings occupy either different non-overlapping
    -- lanes above a boss or the name above/health inside a guardian.
-   local name,value
-   for _,fs in ipairs(created) do
-    if fs.kind=="FontString" and fs.point and fs.point[2] and fs.point[2].p==f
-       and fs.point[2].point and fs.point[2].point[1]=="TOPLEFT" then
-     if fs.point[1]=="BOTTOMLEFT" then name=fs
-     elseif fs.point[1]=="BOTTOMRIGHT" or fs.point[1]=="CENTER" then value=fs end
-    end
+   local name,value=rowLabels(f)
+   local base=value.point[1]=="BOTTOMRIGHT" and 12 or 11
+   assert(name.fontSize<=base and name.fontSize>=1)
+   assert(naturalWidth(name)<=name.w-2+.001,
+          "name would clip or show ellipses at width "..width..": "..tostring(name.text))
+   if naturalWidth(name,base)<=name.w-2 then
+    assert(name.fontSize==base,"short name was unnecessarily shrunk")
+   elseif name.fontSize<base then
+    assert(naturalWidth(name,name.fontSize+.5)>name.w-2-.001,"name did not use the largest fitting half-point size")
    end
-   assert(name and value,"boss row labels missing")
    if value.point[1]=="BOTTOMRIGHT" then
     assert(name.point[4]+name.w<=f.w-value.w,"boss name and HP lanes intersect")
    end
@@ -336,6 +379,12 @@ if arg and arg[1]=="boss-layout" then
  -- Every visible row has ten debuffs offered, including at the narrowest width.
  bosses={unit("B1",false,true),unit("B2",false,false)}
  guards={unit("G1",true),unit("G2",true),unit("G3",true),unit("G4",true)}
+ bosses[1].name="Hogger"
+ bosses[2].name="Risen Knight"
+ guards[1].name="Scholomance Dark Summoner"
+ guards[2].name="Spectral Tutor"
+ guards[3].name="Necrofiend"
+ guards[4].name="Risen Construct"
  step(.1);checkRows(6)
  -- The original entrance spring must actually move on screen, not just
  -- exist as a helper in source. It approaches the first slot smoothly.
@@ -349,6 +398,48 @@ if arg and arg[1]=="boss-layout" then
  assert(firstRow.alpha>entranceAlpha and firstRow.alpha<1,"entrance fade must progress during motion")
  for i=1,30 do step(.05);checkRows(6) end
  near(firstRow.point[5],0)
+ -- Full labels, independent of the actual nameplate string's ellipsis
+ -- behavior; the narrow test also exercises the colored ENRAGED suffix.
+ local longName=labelFor("Scholomance Dark Summoner")
+ bosses[1].name="High Inquisitor of the Crimson Cathedral";bosses[1].enraged=true
+ step(.11);checkRows(6)
+ local bossName=labelFor("High Inquisitor of the Crimson Cathedral  |cffff7a2aENRAGED|r")
+ local shortName=labelFor("Spectral Tutor")
+ assert(shortName.fontSize==11)
+ local reads,writes=longName.measureReads,longName.fontWrites
+ for i=1,20 do step(.05);checkRows(6) end
+ guards[1].hp=guards[1].hp-4000;step(.11);checkRows(6)
+ assert(longName.measureReads==reads and longName.fontWrites==writes,
+        "stable name was remeasured or refit during health updates")
+ -- Native, global and local scale changes use the same real fit path.
+ UIParent.s=.65;C.SetUIScale(1.25);parts.bosses.setScale(.75)
+ step(.1);checkRows(6)
+ assert(longName.measureReads>reads)
+ reads=longName.measureReads
+ C.SetLanguage("ja",false);step(.1);checkRows(6)
+ assert(longName.face==C.FACE_CJK and longName.measureReads>reads)
+ guards[2].name="闇の魔法を操るスコロマンスの召喚師";step(.11);checkRows(6)
+ assert(labelFor("闇の魔法を操るスコロマンスの召喚師")==shortName)
+ guards[2].name="Spectral Tutor";step(.11);checkRows(6)
+ C.SetLanguage("en",false);UIParent.s=1;C.SetUIScale(1);parts.bosses.setScale(1)
+ step(.1);checkRows(6)
+ -- An enrage state change triggers only its own name fit; shorter names
+ -- restore the default font immediately on the same row.
+ bosses[1].enraged=false;step(.11);checkRows(6)
+ assert(labelFor("High Inquisitor of the Crimson Cathedral")==bossName)
+ guards[1].name="Imp";step(.11);checkRows(6)
+ assert(labelFor("Imp")==longName and longName.fontSize==11)
+ -- The client may return zero until a new font is measured. A pending
+ -- fit must resume, not be permanently cached as fitting.
+ longName.measureDelay=2
+ guards[1].name="Scholomance Dark Summoner";step(.11);step(.05);step(.05)
+ checkRows(6);assert(labelFor("Scholomance Dark Summoner")==longName)
+ -- Same-kind width changes must invalidate the previous fitted size, too.
+ local newWidth=width<340 and width+1 or width-1
+ if newWidth==339 then newWidth=341 end
+ ArcaneDB.bosses.width=newWidth;step(.11);checkRows(6)
+ ArcaneDB.bosses.width=width;step(.11);checkRows(6)
+ for i=1,20 do step(.05);checkRows(6) end
  local firstHeight=root.h
  assert(firstHeight>2*44,"root must grow beyond two rows")
  -- Add/remove debuffs while units are already visible.
@@ -468,7 +559,7 @@ if arg and arg[1]=="boss-layout" then
  guards[2]=nil
  for i=1,120 do step(1/60);checkRows(#active()) end
  checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
- print("PASS: boss scale, fade-slide arrivals/departures, reserved debuffs and non-overlapping live rows at width "..width)
+ print("PASS: boss name fitting, full text, cached metrics, language/scale/enrage/reuse, fade-slide and non-overlapping live rows at width "..width)
  return
 end
 local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0

@@ -15,6 +15,7 @@ local GUARD_PAIR_MIN = 340 -- below this width, use one readable guardian per li
 local DATA_EVERY = 0.1
 local SLIDE_SPEED, FADE_IN = 20, 14 -- about a quarter-second to near-settled
 local ENTRANCE_SLIDE = 8
+local NAME_PAD, NAME_STEP, NAME_MIN = 2, 0.5, 1 -- fit measured text, including its outline
 local DB_SIZE, DB_GAP, DB_MAX, DB_ROW = 18, 4, 10, 22 -- the debuff icons under a bar
 -- Guardians keep the compact paired grid at readable widths. Their name sits ABOVE
 -- the bar and health/percent sit ON the bar instead of fighting for the same line.
@@ -203,8 +204,8 @@ end
 -- a row takes a boss's look or a guardian's (rows are reused, so this runs when its unit's kind changes)
 local function Look(r, guardian)
 	local L = guardian and (db.width < GUARD_PAIR_MIN and LOOKS.guardianSingle or LOOKS.guardian) or LOOKS.boss
-	if r.look == L then return end
-	r.look = L
+	if r.look == L and r.layoutWidth == db.width then return end
+	r.look, r.layoutWidth = L, db.width
 	-- Paired guardians leave room for the gems at the inner edge.
 	local w = L.half and math.floor((db.width - L.side) / 2) or math.floor(db.width * L.w + 0.5)
 	r.frame:SetWidth(w)
@@ -215,7 +216,7 @@ local function Look(r, guardian)
 	if guardian then
 		-- A name has nearly the entire bar width now. Health/percent have their own
 		-- line inside the bar, so long guardian names remain readable.
-		r.name:SetWidth(w - 22)
+		r.nameWidth = w - 22
 		r.value:SetWidth(w - 16)
 		r.value:ClearAllPoints()
 		r.value:SetPoint("CENTER", r.bar.frame, "CENTER", 0, 0)
@@ -225,18 +226,48 @@ local function Look(r, guardian)
 		-- widths, fit the health numbers rather than laying two strings
 		-- across each other.
 		local valueWidth = math.min(220, math.floor(w * 0.48 + 0.5))
-		r.name:SetWidth(w - 16 - 8 - valueWidth)
+		r.nameWidth = w - 16 - 8 - valueWidth
 		r.value:SetWidth(valueWidth)
 		r.value:ClearAllPoints()
 		r.value:SetPoint("BOTTOMRIGHT", r.bar.frame, "TOPRIGHT", 0, 4)
 	end
+	r.name:SetWidth(r.nameWidth)
 	r.name:SetHeight(L.font + 4) -- one line; no text wrapping into the bar
 	r.value:SetHeight((L.valueFont or L.font) + 3)
-	C.SetFace(r.name, C.FONT, L.font, "OUTLINE")
+	r.nameFitWidth = nil -- the new look must be measured again
 	C.SetFace(r.value, C.FONT, L.valueFont or L.font, "OUTLINE")
 	r.mark:SetWidth(L.gem)
 	r.mark:SetHeight(L.gem)
 	r.valueText = nil
+end
+
+-- The native FontString getter returns the natural, unwrapped width, not
+-- the bounded layout width. Keep the largest fitting half-point size and
+-- never insert ellipses or move a neighboring row. Measure only when
+-- identity, enrage, lane, language, or effective scale actually changes.
+local function FitName(r, name, scale)
+	local fs, base, width = r.name, r.look.font, r.nameWidth
+	if r.nameFitRaw ~= name or r.nameFitEnraged ~= r.enraged or r.nameFitWidth ~= width
+			or r.nameFitBase ~= base or r.nameFitLanguage ~= C.langStamp or r.nameFitScale ~= scale then
+		r.nameFitRaw, r.nameFitEnraged = name, r.enraged
+		r.nameFitWidth, r.nameFitBase = width, base
+		r.nameFitLanguage, r.nameFitScale = C.langStamp, scale
+		r.nameFitPending = true
+		C.SetText(fs, r.enraged and (name .. "  |cffff7a2aENRAGED|r") or name)
+		if fs.csize ~= base then C.SetFace(fs, C.FONT, base, "OUTLINE") end
+	end
+	if not r.nameFitPending then return end
+
+	local limit = width - NAME_PAD
+	local measured = fs:GetStringWidth() or 0
+	while measured > limit and fs.csize > NAME_MIN do
+		C.SetFace(fs, C.FONT, math.max(NAME_MIN, fs.csize - NAME_STEP), "OUTLINE")
+		measured = fs:GetStringWidth() or 0
+	end
+	-- A zero width can mean the renderer has not measured the new face yet.
+	-- Resume at the current size next frame instead of caching a false fit
+	-- or resetting the font and invalidating its pending measurement.
+	if measured > 0 or name == "" then r.nameFitPending = false end
 end
 
 ------------------------------------------------------------------------ reading the run
@@ -325,7 +356,7 @@ local SAMPLE = {
 }
 
 ------------------------------------------------------------------------ drawing
-local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
+local function StepRow(r, e, slotX, slotY, dt, now, pal, since, nameScale)
 	Look(r, r.kind == "guardian")
 	-- Reserve target geometry immediately, but keep an arriving row hidden
 	-- until the existing rows have made room for its fade-and-slide.
@@ -384,8 +415,7 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 
 	-- text: the name (and ENRAGED), then current / max and the percent
 	local name = r.unitName or e.name
-	local nameWant = (r.enraged and (name .. "  |cffff7a2aENRAGED|r")) or name
-	C.SetText(r.name, nameWant)
+	FitName(r, name, nameScale)
 	if r.kind == "guardian" then
 		C.TextColor(r.name, 1, 0.80, 0.42)
 	else
@@ -627,6 +657,7 @@ local function Step(dt)
 	local paired = db.width >= GUARD_PAIR_MIN
 	local half = (math.floor((db.width - LOOKS.guardian.side) / 2) + LOOKS.guardian.side) / 2
 	local pal = C.Pal()
+	local nameScale = root:GetEffectiveScale()
 	-- the run's clock (and the debuffs' with it) runs only while playing
 	local since = (phase == "playing" and S.readAt) and (now - S.readAt) or 0
 	for i = 1, table.getn(order) do
@@ -635,7 +666,7 @@ local function Step(dt)
 			k = k + 1
 			local x = 0
 			if paired and not (k == guards and col == 0) then x = (col == 0) and -half or half end
-			StepRow(r, r.entry or SAMPLE[1], x, y, dt, now, pal, since)
+			StepRow(r, r.entry or SAMPLE[1], x, y, dt, now, pal, since, nameScale)
 			local L = r.look
 			lineH = math.max(lineH, L.row + (r.dh or 0) + L.gap)
 			col = col + 1
@@ -643,7 +674,7 @@ local function Step(dt)
 				y, col, lineH = y + lineH, 0, 0
 			end
 		else
-			StepRow(r, r.entry or SAMPLE[1], 0, y, dt, now, pal, since)
+			StepRow(r, r.entry or SAMPLE[1], 0, y, dt, now, pal, since, nameScale)
 			local L = r.look or LOOKS.boss
 			y = y + L.row + (r.dh or 0) + L.gap
 		end
