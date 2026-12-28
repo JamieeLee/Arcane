@@ -1,6 +1,42 @@
 -- Main /Arcane command router.
 local C = Arcane
 
+-- Session-only frame-gap sampler. It measures the entire client, not Lua
+-- execution time; compare like-for-like runs with Arcane/native plates.
+-- Create the driver only on request and hide it when sampling is stopped.
+local hitchFrame, hitch
+local function PlateMode()
+	return C.Nameplates and C.Nameplates.nativeComparison and "native plates" or "Arcane plates"
+end
+
+local function Hitch()
+	if hitch then
+		hitchFrame:Hide()
+		local h = hitch
+		hitch = nil
+		C.Print(string.format("Frame-gap sample (%s): %.1fs, %d frames, %d >=50ms, %d >=100ms, %d >=250ms, worst %.1fms.",
+			h.mixed and "mixed plate modes" or h.mode, h.elapsed, h.frames, h.slow, h.hitch, h.severe, h.worst * 1000))
+		return
+	end
+	if not hitchFrame then
+		hitchFrame = CreateFrame("Frame", nil, UIParent)
+		hitchFrame:SetScript("OnUpdate", function()
+			local h, dt = hitch, arg1 or 0
+			if not h or dt <= 0 then return end
+			if h.first then h.first = nil; return end -- omit the partial start frame
+			if PlateMode() ~= h.mode then h.mixed = true end
+			h.frames, h.elapsed = h.frames + 1, h.elapsed + dt
+			if dt > h.worst then h.worst = dt end
+			if dt >= 0.050 then h.slow = h.slow + 1 end
+			if dt >= 0.100 then h.hitch = h.hitch + 1 end
+			if dt >= 0.250 then h.severe = h.severe + 1 end
+		end)
+	end
+	hitch = { first = true, mode = PlateMode(), frames = 0, elapsed = 0, slow = 0, hitch = 0, severe = 0, worst = 0 }
+	hitchFrame:Show()
+	C.Print("Frame-gap sampling started (" .. hitch.mode .. "). /arcane hitch to stop and report; avoid loading screens.")
+end
+
 ------------------------------------------------------------------------ /Arcane
 local function Slash(msg)
 	msg = msg or ""
@@ -16,6 +52,8 @@ local function Slash(msg)
 		if C.ToggleTalents then C.ToggleTalents() end
 	elseif cmd == "platecompare" then
 		if C.ArcaneNameplatesCompareNative then C.ArcaneNameplatesCompareNative() end
+	elseif cmd == "hitch" then
+		Hitch()
 	elseif cmd == "plateevents" then
 		if C.ArcaneNameplatesReportEvents then C.ArcaneNameplatesReportEvents() end
 	elseif cmd == "probe" then

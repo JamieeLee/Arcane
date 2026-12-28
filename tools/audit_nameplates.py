@@ -153,8 +153,8 @@ require("frame.arcaneNameplatesNeedsStyle" in CONTROLLER
 for token in (
     "frame.arcaneNameplatesNativeBar",
     "local originalWidth, originalHeight = source:GetWidth(), source:GetHeight()",
-    "local visualScale = P.Special.IsBossOrGuardianPlate(frame) and 1 or 0.75",
-    'overlay:SetPoint("CENTER", source, "CENTER", offsetX, offsetY)',
+    "local visualScale = special and 1 or 0.75",
+    'C.Place(overlay, "CENTER", source, "CENTER", offsetX, offsetY)',
     "frame.arcaneNameplatesSourceOriginalWidth",
 ):
     require(token in VISUALS, f"replacement bar geometry is missing {token!r}")
@@ -235,7 +235,7 @@ require('showLevelBadges = true' in CONTROLLER and 'showLevelBadges = true' in O
 require('Checkbox(panel, "showLevelBadges", "Show level badges"' in OPTIONS,
         "the level badge toggle must live in the existing Nameplates options")
 badge_update = VISUALS.split("local function UpdatePlateLevelBadge(frame)", 1)[1].split(
-    "local function ApplyPlateStyle(frame)", 1
+    "local function ApplyPlateStyle(frame, special)", 1
 )[0]
 require('if not P.Option("showLevelBadges") then' in badge_update,
         "badge visibility must honor the saved setting")

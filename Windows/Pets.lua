@@ -15,6 +15,8 @@ local DEFAULTS = { enabled = true, scale = 1 }
 local K = { slot = 30, face = 34, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
 	columns = 5, actions = 10, skills = 4, groups = 4 }
 local ART = C.ART
+local READ_EVERY = 0.10 -- data refresh, not animation cadence
+local EMPTY = {}
 local ROUND_STEPS = 20 -- same slice geometry as Controller's circular pet slots
 
 -- Each summon's own face, by a word in its name: the first that matches wins (the Spirit Wolf
@@ -77,7 +79,7 @@ local function SkillsOf(grp, seen)
 			break
 		end
 	end
-	seen = seen or {}
+	seen = seen or EMPTY
 	for k = 1, table.getn(seen) do
 		if not has[seen[k].name or ""] then
 			table.insert(out, { name = seen[k].name, icon = seen[k].icon, key = seen[k].key })
@@ -97,7 +99,7 @@ end
 
 local db
 local root
-local S = { slots = {}, alpha = 0, broken = false, mode = nil }
+local S = { slots = {}, alpha = 0, broken = false, n = 0, actions = 0, readAt = 0 }
 
 ------------------------------------------------------------------------ what there is
 -- the game's pet buttons: { index, name, icon, active, auto, autoAllowed } each, or nil for none
@@ -255,6 +257,7 @@ local function NewSlot(i)
 		elseif type(CastPetAction) == "function" then
 			C.Call(CastPetAction, s.index)
 		end
+		S.readAt = 0 -- reflect a clicked action on the next frame
 	end)
 	b:SetScript("OnEnter", function()
 		if not GameTooltip or C.unlocked then return end
@@ -294,11 +297,20 @@ local function Put(i, x, size, kind, row, rowHeight)
 	return s
 end
 
-local function Cooldown(s)
+local function ReadCooldown(s)
 	local start, dur, enable = 0, 0, 1
 	if type(GetPetActionCooldown) == "function" then start, dur, enable = GetPetActionCooldown(s.index) end
-	local left = (enable ~= 0 and (dur or 0) > 1.5) and (start + dur - GetTime()) or 0
-	CircleCooldown(s, left > 0 and left / dur or 0)
+	s.coolEnd = (enable ~= 0 and (dur or 0) > 1.5) and ((start or 0) + dur) or nil
+	s.coolDuration = dur
+end
+
+local function Cooldown(s, now)
+	if s.coolEnd and s.coolEnd > now then
+		CircleCooldown(s, (s.coolEnd - now) / s.coolDuration)
+	else
+		if s.lastCutoff ~= ROUND_STEPS then CircleCooldown(s, 0) end
+		s.coolEnd = nil
+	end
 end
 
 ------------------------------------------------------------------------ each frame
@@ -308,8 +320,16 @@ local function EmptySize()
 	C.Size(root, K.slot + 2 * K.pad, K.slot + 2 * K.pad + K.under)
 end
 
-local function Step(dt, now)
+local function ReadPets()
 	local actions = Actions()
+	local groups = not actions and Groups()
+	if not actions and not groups then
+		if S.n > 0 then
+			for i = 1, S.n do C.Vis(S.slots[i].button, false) end
+		end
+		S.n, S.actions = 0, 0
+		return
+	end
 	local rowHeight = actions and K.slot or K.face
 	local n, col, row = 0, 0, 0
 	local stagger = math.floor((K.slot + K.gap) / 2)
@@ -336,14 +356,13 @@ local function Step(dt, now)
 			local s = Put(n, at, K.slot, "action", line, rowHeight)
 			s.index, s.name = a.index, a.name
 			CircleTexture(s, a.icon)
-			Cooldown(s)
+			ReadCooldown(s)
 			C.Vis(s.glow, (a.auto or a.active) and true or false)
 			C.SetText(s.count, "")
 			C.SetText(s.time, "")
 		end
 	else
-		local groups = Groups() or {}
-		local skills = C.petSkills or {}
+		local skills = C.petSkills or EMPTY
 		for g = 1, math.min(table.getn(groups), K.groups) do
 			-- The next pet begins on the next staggered row, even when the
 			-- previous pet used fewer than five icons.
@@ -389,25 +408,39 @@ local function Step(dt, now)
 		end
 	end
 	for i = n + 1, table.getn(S.slots) do C.Vis(S.slots[i].button, false) end
-	local want = (n > 0) and (1 - C.cardsFade) or 0
-	S.alpha = C.Toward(S.alpha, want, 8, dt)
-	if S.alpha < 0.01 then
-		if n == 0 then EmptySize() end
-		C.Vis(root, false)
-		return
-	end
+	S.n, S.actions = n, actions and n or 0
 	-- The mover guide is SetAllPoints(root), so follow the real occupied rows.
 	-- This gives the party's default anchor the correct bottom edge as well.
 	if n > 0 then
 		C.Size(root, math.max(right + K.pad, rowHeight + 2 * K.pad),
 			2 * K.pad + (row + 1) * (rowHeight + K.under) + row * K.rowGap)
 	end
+end
+
+local function Step(dt, now)
+	-- Summon/action reads rebuild the layout and skill lists. Read at 10 Hz
+	-- rather than doing that work at render FPS.
+	-- Cooldown sweep and card fade still follow every render update.
+	if now >= S.readAt then
+		S.readAt = now + READ_EVERY
+		ReadPets()
+	end
+	for i = 1, S.actions do Cooldown(S.slots[i], now) end
+	local want = (S.n > 0) and (1 - C.cardsFade) or 0
+	S.alpha = C.Toward(S.alpha, want, 8, dt)
+	if S.alpha < 0.01 then
+		if S.n == 0 then EmptySize() end
+		C.Vis(root, false)
+		return
+	end
 	C.Alpha(root, S.alpha)
 	C.Vis(root, true)
 end
 
 local function Apply()
+	S.readAt = 0
 	if not db.enabled then
+		S.n, S.actions = 0, 0
 		EmptySize()
 		C.Vis(root, false)
 		S.alpha = 0
@@ -460,6 +493,8 @@ C.OnInit(function()
 	end)
 	Apply()
 end)
+
+C.OnWorld(function() S.readAt = 0 end)
 
 C.RegisterPart({
 	key = "pets", name = "Pet bar",

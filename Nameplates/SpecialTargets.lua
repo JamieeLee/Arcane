@@ -50,6 +50,12 @@ local function ClearPlateFlags(orderedPlates)
 	end
 end
 
+local function NamesChanged(previous, current)
+	for name in pairs(previous) do if not current[name] then return true end end
+	for name in pairs(current) do if not previous[name] then return true end end
+	return false
+end
+
 local function RefreshBossGuardianNames(force, orderedPlates)
 	local phase
 	if type(AZS_GetPhase) == "function" then
@@ -69,11 +75,12 @@ local function RefreshBossGuardianNames(force, orderedPlates)
 		ClearPlateFlags(orderedPlates)
 	end
 	local retryCache = phase ~= "ready" and GetTime() - lastSpecialRefreshTime >= 1
-	local rebuilt = false
+	local changed = false
 	if phase ~= "ready" and (force or retryCache or phase ~= lastSpecialPhase
 			or unitsUpdate ~= lastSpecialUnitsUpdate
 			or debuffsUpdate ~= lastSpecialDebuffsUpdate or newRun) then
 		-- Rebuild both indexes together so names from an earlier data snapshot do not linger.
+		local previous = bossGuardianNames
 		bossGuardianNames = {}
 		bossGuardianUnitsByName = {}
 		AddBossGuardianNames(AZS_UNITS, true)
@@ -86,12 +93,14 @@ local function RefreshBossGuardianNames(force, orderedPlates)
 			if ok then AddBossGuardianNames(units, false) end
 		end
 		lastSpecialRefreshTime = GetTime()
-		rebuilt = true
+		-- Unit/debuff snapshots can change without changing membership. Only
+		-- invalidate the entire visible plate classification when names change.
+		changed = NamesChanged(previous, bossGuardianNames)
 	end
 	lastSpecialPhase = phase
 	lastSpecialUnitsUpdate = unitsUpdate
 	lastSpecialDebuffsUpdate = debuffsUpdate
-	return rebuilt or resetNames
+	return changed or resetNames
 end
 
 local function IsBossOrGuardianName(name)

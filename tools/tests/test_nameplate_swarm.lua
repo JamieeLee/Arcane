@@ -453,6 +453,21 @@ event="CHAT_MSG_ADDON";arg1="AZSUNITS";driver.scripts.OnEvent()
 now=now+.25;debuffs();scan()
 assert(fresh.arcaneNameplatesAppliedCategory=="boss")
 assert(fresh.arcaneNameplatesOverlay:GetWidth()==100 and freshSource:GetAlpha()==0)
+-- A debuff-only revision keeps the lookup data fresh without reclassifying
+-- every visible enemy. Adding or removing an actual special name still does.
+local classifications=0
+local classify=C.Nameplates.Special.IsBossOrGuardianPlate
+C.Nameplates.Special.IsBossOrGuardianPlate=function(plate) classifications=classifications+1;return classify(plate) end
+AZS_DEBUFFS_UPDATED=1
+now=now+.25;debuffs();scan()
+assert(classifications==0,"unchanged boss names must not invalidate all active plate classifications")
+-- Reusing a regular overlay at the same scale must not re-anchor it.
+local saved=regular.arcaneNameplatesOverlay.point
+regular:Hide();regular.regions[3].text="New regular";regular:Show();scan()
+assert(regular.arcaneNameplatesAppliedCategory=="regular" and regular.arcaneNameplatesOverlay.point==saved,
+       "pooled plate should retain its unchanged anchor")
+C.Nameplates.Special.IsBossOrGuardianPlate=classify
+
 -- All plates are direct by default, including recognized special targets.
 local defaultSpecial=fresh.arcaneNameplatesHealthBar
 freshSource:SetValue(39);now=now+.1;sync();now=now+.05;animate()

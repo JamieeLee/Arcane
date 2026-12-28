@@ -86,13 +86,12 @@ local function AnimatePlates(now)
 	if not P.nativeComparison then SafeCall("health-bar animation", P.Visuals.AnimationTick, now or GetTime(), PlateUpdateError) end
 end
 
-local function ApplyKnownPlate(frame)
+local function ApplyKnownPlate(frame, category)
 	if not frame or not frame.GetObjectType or frame:GetObjectType() ~= "Button" then return false end
 	if not frame.IsVisible or not frame:IsVisible() then return false end
 
-	local special = P.Special.IsBossOrGuardianPlate(frame)
-	local category = special and "boss" or "regular"
-	if not P.Visuals.Apply(frame) then return false end
+	local special = category == "boss"
+	if not P.Visuals.Apply(frame, special) then return false end
 	if not frame.arcaneNameplatesOverlay or not frame.arcaneNameplatesOverlay:IsVisible() then return false end
 	frame.arcaneNameplatesAppliedCategory = category
 	frame.arcaneNameplatesStyleRevision = styleRevision
@@ -225,7 +224,7 @@ local function ScanNameplates()
 				or frame.arcaneNameplatesAppliedCategory ~= category
 				or frame.arcaneNameplatesStyleRevision ~= styleRevision then
 				if not frame.arcaneNameplatesRetryAt or now >= frame.arcaneNameplatesRetryAt then
-					local ok, applied = SafeCall("plate style", ApplyKnownPlate, frame)
+					local ok, applied = SafeCall("plate style", ApplyKnownPlate, frame, category)
 					if not ok then
 						SafeCall("native fallback", P.State.FallbackNative, frame)
 					elseif not applied then

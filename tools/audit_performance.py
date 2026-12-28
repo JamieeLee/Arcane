@@ -389,3 +389,31 @@ assert(registered and changed and root.arcaneNameplatesPlateName=="Totem"
 ''')
 
 print("PASS: performance-specific static and Lua 5.1 behavior guardrails")
+
+run_lua("opt-in hitch sampler counts real frame intervals and stops cleanly", r'''
+Arcane={Nameplates={},Print=function(msg) table.insert(Arcane.messages,msg) end,messages={}}
+SlashCmdList={}
+local frame
+function CreateFrame()
+  frame={shown=false}
+  function frame:SetScript(k,fn) self[k]=fn end
+  function frame:Show() self.shown=true end
+  function frame:Hide() self.shown=false end
+  return frame
+end
+dofile("Core/Commands.lua")
+assert(frame==nil,"diagnostics must allocate nothing unless requested")
+local slash=SlashCmdList.ARCANE
+slash("hitch")
+assert(frame.shown and string.find(Arcane.messages[1],"Arcane plates",1,true))
+for _,dt in ipairs({.7,.016,.055,.13,.3}) do arg1=dt;frame.OnUpdate() end
+slash("hitch")
+local report=Arcane.messages[2]
+assert(not frame.shown and report:find("4 frames",1,true) and report:find("3 >=50ms",1,true)
+  and report:find("2 >=100ms",1,true) and report:find("1 >=250ms",1,true)
+  and report:find("300.0ms",1,true))
+Arcane.Nameplates.nativeComparison=true
+slash("hitch");arg1=.016;frame.OnUpdate();frame.OnUpdate()
+slash("hitch")
+assert(Arcane.messages[4]:find("native plates",1,true) and Arcane.messages[4]:find("1 frames",1,true))
+''')

@@ -117,9 +117,15 @@ local function CaptureNativeState(frame)
 	if frame.arcaneNameplatesNativeCaptured then return end
 	if not CacheNativeParts(frame) then return end
 	local states = {}
-	SaveObjectState(frame, states)
+	-- Discovery already verified and cached the native root regions and bar.
+	-- Capture their original state without enumerating the root a second time.
+	for i = 1, 6 do SaveObjectState(frame.arcaneNameplatesNativeRegions[i], states, frame) end
+	SaveObjectState(frame.arcaneNameplatesNativeBar, states, frame)
 	frame.arcaneNameplatesNativeState = states
 	frame.arcaneNameplatesNativeCaptured = true
+	-- Nothing has changed yet; the first identity read need not restore
+	-- the snapshot we just took.
+	frame.arcaneNameplatesNativeRestored = true
 end
 
 local function RestoreNativeState(frame)

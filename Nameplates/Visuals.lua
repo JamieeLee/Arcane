@@ -93,14 +93,21 @@ local function BarColor(category)
 	return nil
 end
 
+local colorStops = {}
 local function PlateColorStops(category)
 	local color = BarColor(category)
 	if not color then return PLATE_ENEMY_COLORS end
-	return {
+	local cached = colorStops[category]
+	if cached and cached.r == color[1] and cached.g == color[2] and cached.b == color[3] then
+		return cached
+	end
+	local stops = { r = color[1], g = color[2], b = color[3],
 		{ color[1] * 0.32, color[2] * 0.32, color[3] * 0.32 },
 		{ color[1] * 0.86, color[2] * 0.86, color[3] * 0.86 },
 		{ C.Clamp(color[1] * 1.08, 0, 1), C.Clamp(color[2] * 1.08, 0, 1), C.Clamp(color[3] * 1.08, 0, 1) },
 	}
+	colorStops[category] = stops
+	return stops
 end
 
 local function PlateHealthText(value, maximum)
@@ -181,7 +188,9 @@ local function EnsureLevelBadge(frame)
 	badge:SetWidth(size)
 	badge:SetHeight(size)
 	badge:SetPoint("LEFT", overlay, "RIGHT", -1, 0)
-	badge:SetFrameLevel(overlay:GetFrameLevel() + 5)
+	local badgeLevel = overlay:GetFrameLevel() + 5
+	badge:SetFrameLevel(badgeLevel)
+	frame.arcaneNameplatesLevelBadgeFrameLevel = badgeLevel
 
 	badge.edge = C.Tex(badge, "BACKGROUND", C.FLAT)
 	badge.edge:SetAllPoints(badge)
@@ -223,9 +232,10 @@ local function UpdatePlateLevelBadge(frame)
 		badge:SetHeight(size)
 		frame.arcaneNameplatesLevelBadgeSize = size
 	end
-	if frame.arcaneNameplatesLevelBadgeFrameLevel ~= frame.arcaneNameplatesOverlay:GetFrameLevel() + 5 then
-		badge:SetFrameLevel(frame.arcaneNameplatesOverlay:GetFrameLevel() + 5)
-		frame.arcaneNameplatesLevelBadgeFrameLevel = frame.arcaneNameplatesOverlay:GetFrameLevel() + 5
+	local badgeLevel = frame.arcaneNameplatesOverlay:GetFrameLevel() + 5
+	if frame.arcaneNameplatesLevelBadgeFrameLevel ~= badgeLevel then
+		badge:SetFrameLevel(badgeLevel)
+		frame.arcaneNameplatesLevelBadgeFrameLevel = badgeLevel
 	end
 	local levelText = tostring(math.floor(level))
 	if frame.arcaneNameplatesLevelBadgeText ~= levelText then
@@ -432,10 +442,9 @@ local function HealthEventReport()
 		healthEvents.samples, healthEvents.changes, dirtyCount
 end
 
-local function ApplyPlateStyle(frame)
+local function ApplyPlateStyle(frame, special)
 	CancelHealth(frame)
 	StopAnimation(frame)
-	local special = P.Special.IsBossOrGuardianPlate(frame)
 	frame.arcaneNameplatesNativeRestored = nil
 	if not special then
 		if frame.arcaneNameplatesBossGuardianLabel then frame.arcaneNameplatesBossGuardianLabel:Hide() end
@@ -448,7 +457,8 @@ local function ApplyPlateStyle(frame)
 	local width = frame.arcaneNameplatesOverlayWidth
 	local height = frame.arcaneNameplatesOverlayHeight
 	if bar.w ~= width or bar.h ~= height then C.BarLayout(bar, width, height) end
-	overlay:SetFrameLevel(math.max(frame:GetFrameLevel() + 2, source:GetFrameLevel() + 1))
+	local level = math.max(frame:GetFrameLevel() + 2, source:GetFrameLevel() + 1)
+	if overlay:GetFrameLevel() ~= level then overlay:SetFrameLevel(level) end
 	UpdatePlateLevelBadge(frame)
 	if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
 		C.BarTheme(bar, C.Pal())
@@ -471,7 +481,7 @@ local function ApplyPlateStyle(frame)
 	return IsDrawable(frame)
 end
 
-local function CreatePlateOverlay(frame)
+local function CreatePlateOverlay(frame, special)
 	-- The native StatusBar is the one direct StatusBar child of the exact WorldFrame plate.
 	-- Center the replacement on that bar; do not reuse its BOTTOMLEFT point with a center offset.
 	local source = frame.arcaneNameplatesSourceBar or frame.arcaneNameplatesNativeBar
@@ -484,7 +494,7 @@ local function CreatePlateOverlay(frame)
 	frame.arcaneNameplatesSourceOriginalWidth = originalWidth
 	frame.arcaneNameplatesSourceOriginalHeight = originalHeight
 
-	local visualScale = P.Special.IsBossOrGuardianPlate(frame) and 1 or 0.75
+	local visualScale = special and 1 or 0.75
 	local scale = PlateScale()
 	local width, height = originalWidth * visualScale * scale, originalHeight * visualScale * scale
 	local offsetX, offsetY = 10 * scale, 14 * scale
@@ -502,16 +512,16 @@ local function CreatePlateOverlay(frame)
 
 	frame.arcaneNameplatesOverlayWidth, frame.arcaneNameplatesOverlayHeight = width, height
 	local overlay = frame.arcaneNameplatesOverlay
-	overlay:ClearAllPoints()
-	overlay:SetPoint("CENTER", source, "CENTER", offsetX, offsetY)
+	C.Place(overlay, "CENTER", source, "CENTER", offsetX, offsetY)
 	return true
 end
 
-local function Apply(frame)
+local function Apply(frame, special)
 	-- V remains the game's native visibility control. The Arcane bar is parented to
 	-- this same pooled plate, so the game hides and shows the replacement with it.
-	if not CreatePlateOverlay(frame) then return false end
-	return ApplyPlateStyle(frame)
+	if special == nil then special = P.Special.IsBossOrGuardianPlate(frame) end
+	if not CreatePlateOverlay(frame, special) then return false end
+	return ApplyPlateStyle(frame, special)
 end
 
 -- Geometry, palette and visibility are independent from HP. This function

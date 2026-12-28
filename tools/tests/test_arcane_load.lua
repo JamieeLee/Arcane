@@ -154,11 +154,13 @@ if arg and arg[1]=="pet-layout" then
  assert(pet.point[2]==ArcanePlayer and pet.point[4]==26 and pet.point[5]==-8)
  assert(pet.h==53)
  local groups={{key="wolf",name="Wolf",count=2,remaining=13},{key="raptor",name="Raptor",count=1}}
- AZS_GetSummonGroups=function() return groups end
+ local clock,groupReads=1,0
+ GetTime=function() return clock end
+ AZS_GetSummonGroups=function() groupReads=groupReads+1;return groups end
  C.hitValues={Bite={last=456},["Kill Command"]={last=360},["Raptor Strike"]={last=380},["Bestial Wrath"]={last=1400}}
  local function step(n)
   for i=1,(n or 1) do
-   arg1=.1;driver()
+   clock=clock+.11;arg1=.1;driver()
    assert(not st.broken,"pet driver stopped")
   end
  end
@@ -179,6 +181,13 @@ if arg and arg[1]=="pet-layout" then
  assert(slots[2].circleParts[1].visible and not slots[2].coolParts[1].visible)
  local count=#created
  step(8);assert(#created==count,"settled pet strip allocated extra regions")
+ local reads=groupReads
+ for i=1,120 do clock=clock+1/60;arg1=1/60;driver() end
+ assert(groupReads-reads>=17 and groupReads-reads<=21,"pet data reads must be bounded to about 10 Hz at 60 FPS")
+ assert(#created==count and pet.h==112 and slots[2].time.text=="456")
+ C.hitValues.Bite.last=999
+ step();assert(slots[2].time.text=="999","latest hit data must still refresh")
+ C.hitValues.Bite.last=456
  -- Add/delete rows; the default party anchor stays linked to the changing bottom.
  local defaultPoint=party.point
  table.insert(groups,{key="imp",name="Imp",count=1})
@@ -191,21 +200,30 @@ if arg and arg[1]=="pet-layout" then
  groups={};step(15);assert(not pet.visible and pet.h==53 and party.point==saved)
  C.Root().pos.party=nil;C.ApplyPos(partyMover);assert(party.point[2]==pet)
  -- Real controllable pet actions retain the old 30-unit slots and row pitch.
+ local actionReads,cooldownReads=0,0
  GetPetActionInfo=function(i)
+  actionReads=actionReads+1
   if i<=6 then return "Action "..i,nil,"Interface\\Icons\\INV_Misc_QuestionMark",false,i==1,true,i==2 end
  end
  PetHasActionBar=function() return true end
- GetPetActionCooldown=function(i) if i==1 then return 0,2,1 end return 0,0,0 end
+ local cdStart=clock
+ GetPetActionCooldown=function(i) cooldownReads=cooldownReads+1;if i==1 then return cdStart,2,1 end return 0,0,0 end
  local cast,auto
  CastPetAction=function(i) cast=i end
  TogglePetAutocast=function(i) auto=i end
  step()
  assert(pet.h==104 and slots[1].button.w==30 and slots[6].button.point[5]==-58)
  assert(slots[1].glow.visible and slots[2].glow.visible and slots[1].coolParts[20].visible)
+ local oldReads,oldCD=actionReads,cooldownReads
+ local before=slots[1].lastCutoff
+ clock=clock+.09;arg1=.09;driver()
+ assert(actionReads==oldReads and cooldownReads==oldCD,"render must not fetch action/cooldown data between reads")
+ assert(slots[1].lastCutoff>before,"cooldown sweep must animate between data reads")
  arg1="LeftButton";slots[1].button.scripts.OnClick();assert(cast==1)
  arg1="RightButton";slots[2].button.scripts.OnClick();assert(auto==2)
  petPart.setScale(1.25);assert(math.abs(pet:GetScale()-1)<1e-6 and party.point[2]==pet)
  petPart.set(false);assert(pet.h==53 and not pet.visible and party.point[2]==pet)
+ local disabledReads=actionReads;step(10);assert(actionReads==disabledReads,"disabled pets should not query native action data")
  petPart.set(true);step();assert(pet.h==104 and pet.visible)
  print("PASS: pet portrait/ability/action sizes, matching bronze ring, row geometry, cooldown/clicks, pool reuse, independent scale, and default/custom party anchors")
  return
