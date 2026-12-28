@@ -209,22 +209,51 @@ if arg and arg[1]=="boss-layout" then
  bosses={unit("B1",false,true),unit("B2",false,false)}
  guards={unit("G1",true),unit("G2",true),unit("G3",true),unit("G4",true)}
  step(.1);checkRows(6)
+ -- The original entrance spring must actually move on screen, not just
+ -- exist as a helper in source. It approaches the first slot smoothly.
+ local firstRow=active()[1]
+ local entrance=firstRow.point[5]
+ assert(entrance>0 and entrance<10,"boss entrance animation was removed")
+ step(.05);checkRows(6)
+ assert(firstRow.point[5]>0 and firstRow.point[5]<entrance,"boss entrance did not glide")
+ for i=1,30 do step(.05);checkRows(6) end
+ near(firstRow.point[5],0)
  local firstHeight=root.h
  assert(firstHeight>2*44,"root must grow beyond two rows")
  -- Add/remove debuffs while units are already visible.
+ local secondRow=active()[2]
+ local oldY=secondRow.point[5]
  bosses[1].debuffs=nil;step(.1);checkRows(6)
+ assert(secondRow.point[5]>oldY and secondRow.point[5]<oldY+22,"debuff collapse must glide")
+ for i=1,30 do step(.05);checkRows(6) end
  assert(root.h<firstHeight)
+ near(secondRow.point[5],oldY+22)
  bosses[1].debuffs=debuffs;step(.1);checkRows(6);near(root.h,firstHeight)
  -- Preserve an entire fading row's physical space until the fade completes.
  table.remove(bosses,1);step(.1);checkRows(6)
- for i=1,150 do step(.05) end
+ for i=1,150 do step(.05);checkRows(#active()) end
  checkRows(5);assert(root.h<firstHeight)
- -- The guardian pair changes on the same frame, including insertion of a boss.
+ -- Guardian re-pairing must keep the horizontal spring, including
+ -- a lone former left-hand guardian gliding toward the center.
+ local thirdGuardian=active()[4]
+ local gx=thirdGuardian.point[4]
  guards={guards[1],guards[2],guards[3]};step(.1);checkRows(5)
- for i=1,150 do step(.05) end
+ local crossed=false
+ for i=1,150 do
+  step(.05);checkRows(#active())
+  local x=thirdGuardian.point[4]
+  if gx<0 and x>gx and x<0 then crossed=true end
+ end
  checkRows(4)
- table.insert(bosses,unit("B3",false,true));step(.1);checkRows(5)
- print("PASS: animated boss scale matrix and non-overlapping live/debuff/fading rows at width "..width)
+ if width>=340 then assert(gx<0 and crossed and thirdGuardian.point[4]==0,"guardian re-pair slide was removed") end
+ -- Reinsert the missing guardian, including the intermediate crossing.
+ guards[4]=unit("G5",true)
+ step(.1);checkRows(5)
+ for i=1,40 do step(.05);checkRows(5) end
+ if width>=340 then near(thirdGuardian.point[4],gx) end
+ table.insert(bosses,unit("B3",false,true));step(.1);checkRows(6)
+ for i=1,40 do step(.05);checkRows(6) end
+ print("PASS: animated boss scale matrix, spring transitions and non-overlapping live/debuff/fading rows at width "..width)
  return
 end
 local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0

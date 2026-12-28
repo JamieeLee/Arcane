@@ -282,7 +282,7 @@ For every new beta or release, increment the version beyond the last stable tag;
 
 - Compact static enemy nameplates preserve art, names, health and levels while eliminating unused HUD animation layers, duplicate health reads, hidden-pool work and per-spawn boss-index rebuilding.
 - Fix animated HUD boss and mini-boss bars at the same calibrated scale as the rest of Arcane (remove the obsolete 1.2 multiplier). The independent boss size control still works; timer-relative clearance follows either slider.
-- Reserve complete debuff rows immediately, keep fading rows in non-intersecting slots and update the mover to the actual stack height. Boss name and HP use separate text lanes, even at narrow saved widths; keep the animated HP fill, glow, gem, fade and death-drain effects.
+- Reserve complete debuff rows immediately, keep fading rows in non-intersecting slots and update the mover to the actual stack height. Boss name and HP use separate text lanes, even at narrow saved widths; keep the spring-based row transitions, animated HP fill, glow, gem, fade and death-drain effects. Constrain moving rows only when their bounds would overlap.
 - Add live-module layout tests at five widths and varied game, universal, timer and boss scales, with six units, debuff changes, death fades, guardian pairing and saved positions. The simulated swarm and layout tests supplement, not replace, live FPS and visual verification.
 
 ### v0.8.1 — December 27, 2026

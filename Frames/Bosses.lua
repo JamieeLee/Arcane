@@ -312,10 +312,13 @@ local SAMPLE = {
 ------------------------------------------------------------------------ drawing
 local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	Look(r, r.kind == "guardian")
-	-- Snap the layout, not the health animation. Interpolating positions
-	-- independently lets new rows, re-paired guardians and fading rows
-	-- travel through each other's visible text/debuffs.
-	C.Place(r.frame, "TOP", root, "TOP", slotX, -slotY)
+	-- Preserve the original spring transition, both vertically and as
+	-- guardians pair up again. PlaceRow below protects the visible bounds.
+	if not r.y then r.y, r.x = slotY - 10, slotX end
+	r.y, r.yv = C.Spring(r.y, r.yv, slotY, 13, dt)
+	if math.abs(r.y - slotY) < 0.05 and math.abs(r.yv) < 0.05 then r.y, r.yv = slotY, 0 end
+	r.x, r.xv = C.Spring(r.x or slotX, r.xv or 0, slotX, 13, dt)
+	if math.abs(r.x - slotX) < 0.05 and math.abs(r.xv) < 0.05 then r.x, r.xv = slotX, 0 end
 
 	local want = r.gone and 0 or 1
 	r.alpha = C.Toward(r.alpha, want, want > r.alpha and 7 or 5, dt)
@@ -389,6 +392,35 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	end
 end
 
+-- Keep the spring motion whenever space permits. If two animated rows
+-- would intersect, reserve the earlier row's actual height (including
+-- debuffs) before placing the next. Paired guardians can still glide
+-- horizontally; a crossing row enters the shared line when it fits.
+local function PlaceRow(r, order, i)
+	local x = math.floor(r.x + 0.5)
+	local y = r.y
+	local width = r.frame:GetWidth()
+	-- Keep the original short entrance glide, but never cross the
+	-- timer's clearance when the two independent scale sliders differ.
+	local entrance = 10
+	if C.timerRoot then
+		entrance = math.min(entrance, TIMER_GAP * C.timerRoot:GetEffectiveScale() / root:GetEffectiveScale() / 2)
+	end
+	y = math.max(y, -entrance)
+	for j = 1, i - 1 do
+		local prev = order[j]
+		-- Include room for the gem sockets between paired guardians.
+		if math.abs(x - prev.drawX) < (width + prev.frame:GetWidth()) / 2 + 16 then
+			y = math.max(y, prev.drawBottom)
+		end
+	end
+	if y > r.y then r.y, r.yv = y, 0 end
+	r.drawX = x
+	r.drawBottom = y + r.look.row + (r.dh or 0) + r.look.gap
+	C.Place(r.frame, "TOP", root, "TOP", x, -y)
+	return r.drawBottom
+end
+
 local function SetLevels()
 	local base = root:GetFrameLevel()
 	for i = 1, table.getn(rows) do RowLevels(rows[i], base + 1 + (i - 1) * 6) end
@@ -436,7 +468,8 @@ local function Step(dt)
 				SetLevels()
 			end
 			if r then
-				r.key, r.alpha, r.gone, r.drain, r.dh = e.key, 0, false, false, 0
+				r.key, r.y, r.yv, r.alpha, r.gone, r.drain, r.dh = e.key, nil, 0, 0, false, false, 0
+				r.x, r.xv = nil, 0
 				r.bar.snap = true
 				r.rage, r.colorsFor, r.palStamp, r.valueText = 0, nil, nil, nil
 				byKey[e.key] = r
@@ -479,7 +512,7 @@ local function Step(dt)
 		if ga ~= gb then return gb end
 		return (a.order or 99) < (b.order or 99)
 	end)
-	local y, any = 0, false
+	local y, any, animatedBottom = 0, false, 0
 	local col, lineH, k = 0, 0, 0
 	local paired = db.width >= GUARD_PAIR_MIN
 	local half = (math.floor((db.width - LOOKS.guardian.side) / 2) + LOOKS.guardian.side) / 2
@@ -504,13 +537,14 @@ local function Step(dt)
 			local L = r.look or LOOKS.boss
 			y = y + L.row + (r.dh or 0) + L.gap
 		end
+		animatedBottom = math.max(animatedBottom, PlaceRow(r, order, i))
 		any = true
 	end
 
 	-- The root is the actual stack bounds, including complete debuff rows.
 	-- Keep full slots for fading rows until they are released, so a visible
 	-- departing boss cannot collapse into the one below it.
-	C.Size(root, db.width + 48, any and y or 2 * (ROW_H + ROW_GAP))
+	C.Size(root, db.width + 48, any and math.max(y, animatedBottom) or 2 * (ROW_H + ROW_GAP))
 	local want = (any and db.enabled and not C.cardsUp) and 1 or 0 -- away while the cards are up
 	S.alpha = C.Toward(S.alpha, want, want > S.alpha and 6 or 4, dt)
 	if want == 1 and S.alpha > 0.997 then S.alpha = 1 end
