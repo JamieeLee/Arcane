@@ -121,7 +121,7 @@ require("WorldFrame:GetNumChildren()" in CONTROLLER
         and "now >= nextPoolProbe" in CONTROLLER
         and CONTROLLER.count("WorldFrame:GetChildren()") == 1,
         "full WorldFrame child discovery must be triggered by pool growth or fallback probe")
-require('C.Poll.Add("nameplates.overlay"' in CONTROLLER
+require('C.Poll.Add("nameplates.geometry"' in CONTROLLER
         and 'C.Poll.Add("nameplates.debuffs"' in CONTROLLER
         and "overlayClock" not in CONTROLLER and "debuffClock" not in CONTROLLER,
         "nameplate data polling must use Arcane's shared bus")
@@ -176,7 +176,7 @@ require(plate_effects.count("C.Tex(") == 3 and "CreateFrame(" not in plate_effec
         and "GetMinMaxValues(" not in plate_effects,
         "animated regular plates must only use three lazy effect regions and cached health")
 require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
-        and "local HEALTH_SWARM, ANIMATION_SWARM = 64, 40" in VISUALS
+        and "local GEOMETRY_SWARM, ANIMATION_SWARM = 64, 40" in VISUALS
         and "local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48" in VISUALS
         and "SliceBudget" in VISUALS and "P.Visuals.SwarmTick" in CONTROLLER
         and "P.OnPlateVisibilityChanged" in STATE and "nextVisibilityProbe" in CONTROLLER
@@ -185,11 +185,18 @@ require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
         and 'P.Option("animateRegularHealth")' in VISUALS
         and '"animateRegularHealth"' in OPTIONS,
         "nameplate animation must be active-only, crowd-budgeted and independently switchable")
+geometry = VISUALS.split("local function CheckGeometry(frame)", 1)[1].split("local function SyncOne(frame, now)", 1)[0]
+require("GetValue(" not in geometry and "GetMinMaxValues(" not in geometry
+        and 'pcall(source.SetScript, source, "OnValueChanged", Changed)' in VISUALS
+        and "local function DrainHealth(now, onError)" in VISUALS
+        and "DrainHealth(now, onError)" in VISUALS
+        and "SyncOverlayValues" not in VISUALS and "nameplates.overlay" not in CONTROLLER,
+        "strict native-event health test must not silently fall back to periodic health polls")
 require("C.BarStep(" not in VISUALS and "C.PlateBarStep(" in VISUALS
         and "UpdatePlateHealthText(frame, value, maximum)" in VISUALS,
         "nameplate health draws must use the compact bar and share the native health read")
 require("local activePlates = {}" in CONTROLLER
-        and "P.Visuals.SyncOverlayValues, activePlates" in CONTROLLER
+        and "P.Visuals.SyncGeometry, activePlates" in CONTROLLER
         and "P.State.RefreshIdentity, frame" in CONTROLLER,
         "hidden pooled plates must be excluded from identity and health jobs")
 require("C.SetPartScale(overlay" not in VISUALS and "P.Visuals.IsDrawable" in VISUALS,

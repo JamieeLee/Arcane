@@ -61,7 +61,8 @@ subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "be
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated"], cwd=ROOT, check=True)
 for fps in ("40", "30"):
     subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", fps, "250"], cwd=ROOT, check=True)
-print("PASS: production nameplate lifecycle and bounded static/animated swarm cost regression")
+subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", "40", "250", "15"], cwd=ROOT, check=True)
+print("PASS: event-only health lifecycle and bounded dense/sparse static/animated swarm regression")
 
 for test in ("test_hud_bar_render.lua", "test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
     subprocess.run([lua, str(ROOT / "tools" / "tests" / test)], cwd=ROOT, check=True)

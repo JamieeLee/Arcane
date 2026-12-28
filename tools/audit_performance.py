@@ -41,7 +41,7 @@ check('scanFrame:SetScript("OnUpdate"' in plate and 'ScanNameplates()' in plate,
       "pooled plate reuse must remain same-frame")
 check("WorldFrame:GetNumChildren()" in plate and plate.count("WorldFrame:GetChildren()") == 1,
       "WorldFrame enumeration is not cached by child count")
-check('C.Poll.Add("nameplates.overlay"' in plate and 'C.Poll.Add("nameplates.debuffs"' in plate,
+check('C.Poll.Add("nameplates.geometry"' in plate and 'C.Poll.Add("nameplates.debuffs"' in plate,
       "nameplate low-frequency reads must use shared polling")
 check('AUI.Poll.Add("numbers.boss_names"' in numbers_lifecycle
       and 'AUI.Poll.Add("numbers.housekeeping"' in numbers_lifecycle,
@@ -296,7 +296,9 @@ P.Visuals.Apply=function(frame)
   frame.arcaneNameplatesOverlay={IsVisible=function() return true end}
   return true
 end
-P.Visuals.SyncOverlayValues=function() end
+P.Visuals.SyncGeometry=function() end
+P.Visuals.InstallHealthHook=function() end
+P.Visuals.CancelHealth=function() end
 P.Visuals.SwarmTick=function() end
 local driver = {}
 function driver:RegisterEvent() end
@@ -313,7 +315,7 @@ local function plate()
 end
 dofile("Nameplates/ArcaneNameplates.lua")
 C.init()
-assert(C.Poll.tasks["nameplates.overlay"] and C.Poll.tasks["nameplates.debuffs"])
+assert(C.Poll.tasks["nameplates.geometry"] and C.Poll.tasks["nameplates.debuffs"])
 world.children[1]=plate()
 driver.OnUpdate()
 assert(enumerated==1 and styled==1 and hidden==1, "first plate not styled immediately")

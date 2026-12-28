@@ -23,6 +23,7 @@ local function SetActive(frame, shown)
 		index = table.getn(activePlates) + 1
 		activePlates[index], activeIndex[frame] = frame, index
 	elseif index then
+		P.Visuals.CancelHealth(frame)
 		local last = table.getn(activePlates)
 		local tail = activePlates[last]
 		activePlates[index] = tail
@@ -35,7 +36,7 @@ end
 -- reconciliation also covers clients that change visibility without scripts.
 P.OnPlateVisibilityChanged = SetActive
 local checkedWorldChildren = {}
-local OVERLAY_INTERVAL = 0.10
+local GEOMETRY_INTERVAL = 0.25
 local DEBUFF_INTERVAL = 0.25
 local refreshPending = true
 local specialDirty = false
@@ -65,7 +66,10 @@ end
 
 local function RegisterPlate(frame)
 	local registered = P.State.RegisterPlate(frame, knownPlates, orderedPlates)
-	if registered and frame:IsVisible() then SetActive(frame, true) end
+	if registered then
+		P.Visuals.InstallHealthHook(frame)
+		if frame:IsVisible() then SetActive(frame, true) end
+	end
 	return registered
 end
 
@@ -74,8 +78,8 @@ local function PlateUpdateError(frame, err)
 	ReportError("individual plate health update", err)
 end
 
-local function SyncOverlayValues()
-	if not P.nativeComparison then SafeCall("health-bar update", P.Visuals.SyncOverlayValues, activePlates, PlateUpdateError) end
+local function SyncGeometry()
+	if not P.nativeComparison then SafeCall("plate geometry", P.Visuals.SyncGeometry, activePlates, PlateUpdateError) end
 end
 
 local function AnimatePlates(now)
@@ -256,8 +260,8 @@ local function ScanNameplates()
 			SafeCall("native fallback", P.State.FallbackNative, frame)
 		end
 	end
-	-- The high-frequency loop draws only a bounded slice of a crowded
-	-- health/animation queue, rather than synchronizing every plate at once.
+	-- Drain changed plates after the lifecycle scan; geometry and animation
+	-- remain independently budgeted. There is no periodic health read.
 	P.Visuals.SwarmTick(activePlates, now, PlateUpdateError)
 end
 
@@ -266,8 +270,10 @@ local function RefreshAll()
 end
 
 local function RestoreAll(nativeCompare)
+	P.Visuals.ClearHealthQueue()
 	for i = 1, table.getn(orderedPlates) do
 		local frame = orderedPlates[i]
+		P.Visuals.DetachHealthHook(frame)
 		if nativeCompare and frame:IsVisible() then
 			SafeCall("native plate restoration", P.State.FallbackNative, frame)
 		else
@@ -290,11 +296,21 @@ C.ArcaneNameplatesCompareNative = function()
 			frame.arcaneNameplatesWasShown = false
 			frame.arcaneNameplatesPendingReuse = true
 			frame.arcaneNameplatesRetryAt = nil
+			P.Visuals.InstallHealthHook(frame)
 		end
 		nextVisibilityProbe, nextPoolProbe = 0, 0
 		refreshPending = true
 		C.Print("Nameplate comparison: Arcane plates restored.")
 	end
+end
+
+-- Manual, read-only diagnostics: reveal unsupported/silent native events
+-- without switching renderers or doing extra health samples.
+C.ArcaneNameplatesReportEvents = function()
+	local hooked, rejected, callbacks, samples, changes, pending = P.Visuals.HealthEventReport()
+	C.Print("Plate events (session): " .. hooked .. "/" .. table.getn(orderedPlates)
+		.. " hooks, " .. rejected .. " rejected; " .. callbacks .. " callbacks, "
+		.. samples .. " HP samples, " .. changes .. " changes, " .. pending .. " pending. No HP polling.")
 end
 
 C.ArcaneNameplatesRefresh = function()
@@ -325,9 +341,9 @@ C.OnInit(function()
 		end
 		RefreshAll()
 	end)
-	-- Keep native health/debuff reads on their existing shared intervals.
+	-- Geometry/debuffs use the shared bus. Native HP events alone enqueue health.
 	-- Animation is a separate cached-value job, with no work at rest.
-	C.Poll.Add("nameplates.overlay", OVERLAY_INTERVAL, SyncOverlayValues, true)
+	C.Poll.Add("nameplates.geometry", GEOMETRY_INTERVAL, SyncGeometry, true)
 	C.Poll.Add("nameplates.debuffs", DEBUFF_INTERVAL, RefreshDebuffs, true)
 	C.Poll.Add("nameplates.animation", 0.05, AnimatePlates, true)
 	scanFrame:SetScript("OnUpdate", function()
@@ -342,7 +358,7 @@ C.OnWorld(function()
 		RefreshAll()
 		worldChildCount, nextPoolProbe, nextVisibilityProbe = -1, 0, 0
 		scanFrame:Show()
-		C.Poll.Kick("nameplates.overlay")
+		C.Poll.Kick("nameplates.geometry")
 		C.Poll.Kick("nameplates.debuffs")
 	end
 end)

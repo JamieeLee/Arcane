@@ -26,6 +26,21 @@ local function obj(kind,parent,w,h)
     function m:GetNumChildren() return table.getn(self.children) end
     function m:GetRegions() return unpack(self.regions) end
     function m:GetScript(k) return self.scripts[k] end
+    function m:HasScript(k) return self.kind=="StatusBar" and k=="OnValueChanged" and not self.noValueEvent end
+    function m:SetValue(v)
+        local changed=self.hp~=v
+        self.hp=v
+        if changed and self.scripts.OnValueChanged then
+            call("callback");self.scripts.OnValueChanged(self,v)
+        end
+    end
+    function m:SetMinMaxValues(lo,hi)
+        local changed=self.maxhp~=hi
+        self.maxhp=hi
+        if changed and self.scripts.OnValueChanged then
+            call("callback");self.scripts.OnValueChanged(self,self.hp)
+        end
+    end
     function m:SetScript(k,v) self.scripts[k]=v end
     function m:Hide() call("hideWrite");local old=self.shown; self.shown=false; if old and self.scripts.OnHide then self.scripts.OnHide() end end
     function m:Show() call("showWrite");local old=self.shown; self.shown=true; if not old and self.scripts.OnShow then self.scripts.OnShow() end end
@@ -118,7 +133,13 @@ local function make(name,visible)
 end
 local driver=drivers.ArcaneNameplatesDriver
 local function scan() driver.scripts.OnUpdate() end
-local function sync() C.Poll.tasks["nameplates.overlay"]() end
+local function sync()
+    if baseline then C.Poll.tasks["nameplates.overlay"]()
+    else
+        C.Poll.tasks["nameplates.geometry"]()
+        if not (arg and arg[2]=="benchmark") then scan() end
+    end
+end
 local function debuffs() C.Poll.tasks["nameplates.debuffs"]() end
 local function animate() if C.Poll.tasks["nameplates.animation"] then C.Poll.tasks["nameplates.animation"](now) end end
 local function n(k) return counts[k] or 0 end
@@ -127,6 +148,7 @@ local function benchmark()
     -- second. Same constant native data in both revisions; no game FPS claim.
     local active,hidden=tonumber(arg and arg[6]) or 150,500
     local fps=tonumber(arg and arg[5]) or 120
+    local affected=math.min(active, tonumber(arg and arg[7]) or active)
     local healthEvery=math.floor(fps/10+.5)
     local animationEvery=math.max(1,math.floor(fps/20+.5))
     opts.showShrunkName=arg and arg[3]=="names" or false
@@ -159,9 +181,9 @@ local function benchmark()
             local hpBefore,uvBefore=n("hp"),n("texCoordWrite")
             now=now+1/fps
             if phase==2 and math.mod(tick-1,healthEvery)==0 then
-                for i=1,active do
+                for i=1,affected do
                     local source=WorldFrame.children[i].arcaneNameplatesNativeBar
-                    source.hp=80-math.floor((tick-1)/healthEvery)*3
+                    source:SetValue(80-math.floor((tick-1)/healthEvery)*3)
                 end
             elseif phase==3 then
                 local f=WorldFrame.children[math.mod(tick-1,active)+1]
@@ -179,7 +201,7 @@ local function benchmark()
                     and f.arcaneNameplatesLevelBadge.text.text=="14",
                     "swarm late level must be same-frame")
             end
-            if math.mod(tick,healthEvery)==0 then sync() end
+            if math.mod(tick,baseline and healthEvery or math.max(1,math.floor(fps/4+.5)))==0 then sync() end
             if math.mod(tick,math.max(1,math.floor(fps/4+.5)))==0 then debuffs() end
             if math.mod(tick,animationEvery)==0 then animate() end
             peakHP=math.max(peakHP,n("hp")-hpBefore)
@@ -200,24 +222,25 @@ local function benchmark()
             end
         else spawn=collect() end
     end
-    print("swarm names="..tostring(opts.showShrunkName).." animated="..tostring(opts.animateRegularHealth).." frames="..frames.." textures="..textures)
+    print("swarm active="..active.." hit="..affected.." fps="..fps.." names="..tostring(opts.showShrunkName).." animated="..tostring(opts.animateRegularHealth).." frames="..frames.." textures="..textures)
     report("stationary",stationary);report("combat",changed);report("reuse",spawn)
     if not baseline then
         -- Two frames/plate (bar + level badge); nine textures (seven bar
         -- regions plus badge border/background). No absent-name widgets.
         assert(frames==active*2 and textures==active*9)
-        assert(stationary.type==0 and stationary.health<=1200 and stationary.health>=math.min(active*10,1200)-60
+        assert(stationary.type==0 and stationary.health==0
             and stationary.range==stationary.health and stationary.flow==0
             and stationary.font==0 and stationary.measure==0 and stationary.width==0)
         assert(stationary.peakHP<=48 and changed.peakHP<=48, "swarm health burst exceeded budget")
         assert(stationary.visible<=fps*active*2+(hidden+active)*12+active*20+100,
             "hidden pool repeated visibility or full discovery work")
-        assert(changed.health<=1200 and changed.health>=math.min(active*10,1200)-60 and changed.range==changed.health)
+        assert(changed.health>0 and changed.health<=math.min(1248,affected*math.ceil(fps/healthEvery)) and changed.range==changed.health, "only changed native bars may be sampled")
+        if affected<active then assert(changed.health==affected*(math.ceil(fps/healthEvery)-1), "sparse events must not sample untouched plates") end
         assert(changed.frames==0, "animation must not allocate additional frames")
         if opts.animateRegularHealth then
             assert(changed.flow>0 and changed.flow<=1200, "crowded animation must budget UV writes")
             assert(changed.peakUV<=87, "swarm animation burst exceeded budget")
-            assert(changed.textures==active*3, "only three lazily allocated regions per struck plate")
+            assert(changed.textures==affected*3, "only three lazily allocated regions per struck plate")
             -- After the combat animation settles, all 150 plates must return
             -- to the released renderer's zero idle visual writes.
             for i=1,40 do now=now+.05;animate() end
@@ -396,7 +419,7 @@ assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNat
 -- A single failed health read cannot stop subsequent plates from updating.
 local read=bar.GetValue
 bar.GetValue=function() error("health API failure") end
-regular.arcaneNameplatesNativeBar.hp=42
+bar:SetValue(44);regular.arcaneNameplatesNativeBar:SetValue(42)
 now=now+.1;sync()
 assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
 assert(math.abs(regular.arcaneNameplatesHealthBar.fillA:GetWidth()+regular.arcaneNameplatesHealthBar.fillB:GetWidth()-75*.42)<.000001)
@@ -444,10 +467,10 @@ C.ArcaneNameplatesRefresh(true);scan();sync()
 local rb=regular.arcaneNameplatesHealthBar
 local native=regular.arcaneNameplatesNativeBar
 local function drawWidth() return rb.fillA:GetWidth()+rb.fillB:GetWidth() end
-native.hp=100;now=now+.1;sync()
+native:SetValue(100);now=now+.1;sync()
 for i=1,25 do now=now+.05;animate() end
 near(drawWidth(),75)
-native.hp=35;now=now+.1;sync()
+native:SetValue(35);now=now+.1;sync()
 assert(regular.arcaneNameplatesHealthText.text=="35/100", "numeric HP must update immediately")
 near(drawWidth(),75)
 reset()
@@ -457,7 +480,7 @@ assert(rb.plateEcho:IsShown() and rb.plateFlow:IsShown() and rb.plateSpark:IsSho
 assert(n("hp")==0 and n("range")==0, "animation may not re-read the game")
 -- Subsequent hit during the transition never jumps back to the old target.
 local before=drawWidth()
-native.hp=20;now=now+.05;sync();near(drawWidth(),before)
+native:SetValue(20);now=now+.05;sync();near(drawWidth(),before)
 now=now+.05;animate();assert(drawWidth()<=before)
 -- Calm mode stops only the moving light; damage still animates.
 ArcaneDB.calm=true
@@ -470,7 +493,7 @@ assert(not rb.plateEcho:IsShown() and not rb.plateFlow:IsShown() and not rb.plat
 reset(); for i=1,20 do now=now+.05;animate() end
 assert(n("widthWrite")==0 and n("visible")==0 and n("texCoordWrite")==0, "settled plate must leave active queue")
 -- Reuse while mid-animation must never transfer the previous enemy's trail.
-native.hp=90;now=now+.1;sync();now=now+.05;animate()
+native:SetValue(90);now=now+.1;sync();now=now+.05;animate()
 regular:Hide();reset();now=now+.05;animate()
 assert(n("widthWrite")==0 and n("texCoordWrite")==0, "hidden pooled plate must leave animation queue")
 regular.regions[3].text="Fresh enemy";regular.regions[4].text="16";native.hp=55;regular:Show();scan();sync()
@@ -478,19 +501,19 @@ near(drawWidth(),75*.55)
 assert(not rb.plateEcho:IsShown() and not rb.plateSpark:IsShown() and not rb.plateFlow:IsShown())
 -- Switch off while animating: latest observed health snaps, using the
 -- released static path. Re-enable without reload; special plates stay static.
-native.hp=20;now=now+.1;sync();now=now+.05;animate()
+native:SetValue(20);now=now+.1;sync();now=now+.05;animate()
 db.animateRegularHealth=false;C.ArcaneNameplatesRefresh(true);scan();sync()
 near(drawWidth(),15)
-native.hp=60;now=now+.1;sync();near(drawWidth(),45)
+native:SetValue(60);now=now+.1;sync();near(drawWidth(),45)
 assert(not rb.plateFlow:IsShown() and not rb.plateEcho:IsShown())
 db.animateRegularHealth=true;C.ArcaneNameplatesRefresh(true);scan();sync()
 -- Poll order at swarm cadence: new health first, animation second.
 for i=1,5 do
     local last=drawWidth()
-    native.hp=60-i*3;now=now+.1;sync();animate()
+    native:SetValue(60-i*3);now=now+.1;sync();animate()
     if i>1 then assert(drawWidth()<last, "continuous 10Hz hits must not freeze the bar") end
 end
-native.hp=30;now=now+.1;sync();now=now+.05;animate()
+native:SetValue(30);now=now+.1;sync();now=now+.05;animate()
 -- A failed effect draw must restore native presentation and isolate the error.
 local original=C.PlateBarAnimate
 C.PlateBarAnimate=function(b,t,calm) if b==rb then error("effect failure") end return original(b,t,calm) end
@@ -500,12 +523,12 @@ C.PlateBarAnimate=original;now=now+.6;scan();sync()
 assert(native:GetAlpha()==0 and regular.arcaneNameplatesOverlay:IsShown())
 near(drawWidth(),75*.30)
 -- Existing world boss/guardian plates retain the released static path.
-freshSource.hp=37;now=now+.10;sync();animate()
+freshSource:SetValue(37);now=now+.10;sync();animate()
 local specialBar=fresh.arcaneNameplatesHealthBar
 near(specialBar.fillA:GetWidth()+specialBar.fillB:GetWidth(),37)
 assert(not specialBar.plateEcho, "regular-only animation must not allocate boss effect art")
 -- Scale changes mid-animation must snap to current health in native units.
-native.hp=70;now=now+.1;sync();now=now+.05;animate()
+native:SetValue(70);now=now+.1;sync();now=now+.05;animate()
 C.SetUIScale(.8);scan();sync();near(drawWidth(),60*.70)
 assert(not rb.plateEcho:IsShown() and not rb.plateFlow:IsShown())
 C.SetUIScale(1);scan();sync();near(drawWidth(),75*.70)
@@ -535,5 +558,51 @@ compareNew.shown=true
 now=now+.11;scan()
 assert(compareNew.arcaneNameplatesOverlay:IsShown())
 assert(compareNew.arcaneNameplatesLevelBadge.text.text=="31")
+-- A strict callback-only test deliberately does not heal a silent health
+-- change via geometry or other polls. A subsequent real callback catches up.
+local ev=C.Nameplates.Visuals
+local hpText=regular.arcaneNameplatesHealthText.text
+native.hp=33
+reset()
+for i=1,20 do now=now+.10;scan();sync();animate() end
+assert(n("hp")==0 and regular.arcaneNameplatesHealthText.text==hpText,
+    "silent callback must be exposed, never masked by hidden health polling")
+native:SetValue(32);native:SetValue(31);native:SetValue(30)
+reset();scan()
+assert(n("hp")==1 and regular.arcaneNameplatesHealthText.text=="30/100",
+    "coalesce hits before drawing a single native HP sample")
+native:SetMinMaxValues(0,120)
+scan()
+assert(regular.arcaneNameplatesHealthText.text=="30/120", "maximum-only change must be delivered")
+-- An original handler must survive attachment, native-only mode and restore.
+local old=0
+local other,otherBar=make("Existing hook",true)
+local before=function() old=old+1 end
+otherBar:SetScript("OnValueChanged",before)
+scan()
+otherBar:SetValue(40);scan()
+assert(old==1 and other.arcaneNameplatesHealthText.text=="40/100")
+C.ArcaneNameplatesCompareNative()
+assert(otherBar:GetScript("OnValueChanged")==before)
+otherBar:SetValue(37)
+assert(old==2)
+C.ArcaneNameplatesCompareNative();scan()
+otherBar:SetValue(35);scan()
+assert(old==3 and other.arcaneNameplatesHealthText.text=="35/100")
+-- Missing handler type: initial style is still visible, but no hidden polling.
+local silent,silentBar=make("Unsupported events",true)
+silentBar.noValueEvent=true
+scan()
+local _,rejected=ev.HealthEventReport()
+assert(rejected>=1)
+silentBar:SetValue(19)
+reset();for i=1,10 do now=now+.25;scan();sync();animate() end
+assert(n("hp")==0 and silent.arcaneNameplatesHealthText.text=="80/100")
+-- Queued HP must never leak across reuse or hidden frames.
+otherBar:SetValue(7);other:Hide();other.regions[3].text="Another";otherBar.hp=64;other:Show()
+scan();assert(other.arcaneNameplatesHealthText.text=="64/100")
+otherBar:SetValue(12);other:Hide();reset();scan()
+assert(n("hp")==0,"hidden queued health may not be sampled")
+print("PASS: event-only health, missing callback stays stale, maximum-only changes, coalescing, preserved native handler and reuse")
 print("PASS: session-only native comparison, no Arcane work while bypassed, visibility recovery")
 print("PASS: nameplate reuse, native fallback, theme options and late boss metadata")

@@ -280,15 +280,15 @@ end
 -- Bound the aggregate work in a swarm and spread it across render
 -- frames. Do not accumulate a backlog after a hitch. Initial/new/reused
 -- plates still draw synchronously; settled small groups keep their cadence.
-local HEALTH_SWARM, ANIMATION_SWARM = 64, 40
+local GEOMETRY_SWARM, ANIMATION_SWARM = 64, 40
 local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48
-local healthSlice = { cursor = 1, credit = 0 }
+local geometrySlice = { cursor = 1, credit = 0 }
 local animationSlice = { cursor = 1, credit = 0 }
 
-local function SliceBudget(slice, count, now)
+local function SliceBudget(slice, count, now, perPlate)
 	local dt = slice.at and math.max(0, math.min(0.05, now - slice.at)) or 0
 	slice.at = now
-	local rate = math.min(count * 10, SWARM_RATE)
+	local rate = math.min(count * (perPlate or 10), SWARM_RATE)
 	slice.credit = math.min(SWARM_FRAME_CAP, slice.credit + dt * rate)
 	local budget = math.min(count, math.floor(slice.credit + 0.00001))
 	slice.credit = math.max(0, slice.credit - budget)
@@ -346,7 +346,94 @@ local function SwarmAnimationTick(now, onError)
 	end
 end
 
+-- Experimental native-health event queue. A callback only marks its pooled
+-- frame; the controller drains after identity/style updates have completed.
+-- No polling substitute: this development build must expose missing events.
+local queued, nextDirty = {}, {}
+local dirtyHead, dirtyTail, dirtyCount = nil, nil, 0
+local dirtyAt, dirtyCredit = nil, SWARM_FRAME_CAP
+local healthEvents = { hooked = 0, rejected = 0, callbacks = 0, samples = 0, changes = 0 }
+
+local function QueueHealth(frame)
+	if P.nativeComparison then return end
+	healthEvents.callbacks = healthEvents.callbacks + 1
+	if not frame.arcaneNameplatesAppliedCategory or not frame.arcaneNameplatesWasShown then return end
+	if queued[frame] == nil then
+		if dirtyTail then nextDirty[dirtyTail] = frame else dirtyHead = frame end
+		dirtyTail, dirtyCount = frame, dirtyCount + 1
+	end
+	queued[frame] = true
+end
+
+local function CancelHealth(frame)
+	if queued[frame] ~= nil then queued[frame] = false end
+end
+
+local function ClearHealthQueue()
+	while dirtyHead do
+		local frame = dirtyHead
+		dirtyHead = nextDirty[frame]
+		nextDirty[frame], queued[frame] = nil, nil
+	end
+	dirtyTail, dirtyCount = nil, 0
+	dirtyAt, dirtyCredit = nil, SWARM_FRAME_CAP
+end
+
+local function InstallHealthHook(frame)
+	if frame.arcaneNameplatesHealthHook then return end
+	local source = frame.arcaneNameplatesNativeBar
+	local hook = {}
+	frame.arcaneNameplatesHealthHook = hook
+	if not source or type(source.GetScript) ~= "function" or type(source.SetScript) ~= "function" then
+		healthEvents.rejected = healthEvents.rejected + 1
+		return
+	end
+	if type(source.HasScript) == "function" then
+		local ok, supported = pcall(source.HasScript, source, "OnValueChanged")
+		if not ok or not supported or supported == 0 then
+			healthEvents.rejected = healthEvents.rejected + 1
+			return
+		end
+	end
+	local ok, previous = pcall(source.GetScript, source, "OnValueChanged")
+	if not ok then
+		healthEvents.rejected = healthEvents.rejected + 1
+		return
+	end
+	-- Keep any native/addon callback, including the legacy this/arg globals.
+	local function Changed(first, second, third)
+		if type(previous) == "function" then previous(first, second, third) end
+		QueueHealth(frame)
+	end
+	ok = pcall(source.SetScript, source, "OnValueChanged", Changed)
+	if not ok then
+		healthEvents.rejected = healthEvents.rejected + 1
+		return
+	end
+	hook.source, hook.previous, hook.callback = source, previous, Changed
+	healthEvents.hooked = healthEvents.hooked + 1
+end
+
+local function DetachHealthHook(frame)
+	local hook = frame.arcaneNameplatesHealthHook
+	if not hook or not hook.source then return end
+	local ok, current = pcall(hook.source.GetScript, hook.source, "OnValueChanged")
+	-- Don't overwrite a third party's later wrapper.
+	if not ok or current ~= hook.callback then return end
+	ok = pcall(hook.source.SetScript, hook.source, "OnValueChanged", hook.previous)
+	if ok then
+		frame.arcaneNameplatesHealthHook = nil
+		healthEvents.hooked = healthEvents.hooked - 1
+	end
+end
+
+local function HealthEventReport()
+	return healthEvents.hooked, healthEvents.rejected, healthEvents.callbacks,
+		healthEvents.samples, healthEvents.changes, dirtyCount
+end
+
 local function ApplyPlateStyle(frame)
+	CancelHealth(frame)
 	StopAnimation(frame)
 	local special = P.Special.IsBossOrGuardianPlate(frame)
 	frame.arcaneNameplatesNativeRestored = nil
@@ -379,7 +466,6 @@ local function ApplyPlateStyle(frame)
 	frame.arcaneNameplatesLastValue = value
 	frame.arcaneNameplatesLastMaximum = maximum
 	frame.arcaneNameplatesLastMinimum = minimum
-	frame.arcaneNameplatesValidateAt = nil
 	UpdateNamePlaceholder(frame)
 	if not overlay:IsShown() then overlay:Show() end
 	return IsDrawable(frame)
@@ -428,24 +514,31 @@ local function Apply(frame)
 	return ApplyPlateStyle(frame)
 end
 
-local function SyncOne(frame, now, crowded)
-	local bar = frame.arcaneNameplatesHealthBar
+-- Geometry, palette and visibility are independent from HP. This function
+-- never samples health on a settled plate, unless its actual size changed
+-- and the overlay needs to be recreated/reinitialized.
+local function CheckGeometry(frame)
 	local source = frame.arcaneNameplatesSourceBar
-	if not (bar and source and frame.arcaneNameplatesOverlay) then return end
-	-- Projection is initially checked before native pixels are suppressed.
-	-- In crowds revalidate periodically rather than re-reading the complete
-	-- projected geometry on every health sample. Small groups retain the
-	-- original immediate check.
-	if not crowded or not frame.arcaneNameplatesValidateAt or now >= frame.arcaneNameplatesValidateAt then
-		if not IsDrawable(frame) then error("nameplate anchor unavailable") end
-		frame.arcaneNameplatesValidateAt = now + 0.25
-	end
+	if not (source and frame.arcaneNameplatesHealthBar and frame.arcaneNameplatesOverlay) then return end
+	if not IsDrawable(frame) then error("nameplate anchor unavailable") end
 	local sourceWidth, sourceHeight = source:GetWidth(), source:GetHeight()
 	if math.abs(sourceWidth - (frame.arcaneNameplatesSourceOriginalWidth or 0)) > 0.5
 			or math.abs(sourceHeight - (frame.arcaneNameplatesSourceOriginalHeight or 0)) > 0.5 then
 		if not Apply(frame) then error("nameplate geometry unavailable") end
-		return -- Apply already drew the current health and labels.
+		return
 	end
+	if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
+		C.BarTheme(frame.arcaneNameplatesHealthBar, C.Pal())
+		frame.arcaneNameplatesBarThemeStamp = C.palStamp
+		UpdatePlateLevelBadge(frame)
+	end
+end
+
+local function SyncOne(frame, now)
+	local bar = frame.arcaneNameplatesHealthBar
+	local source = frame.arcaneNameplatesSourceBar
+	if not (bar and source and frame.arcaneNameplatesOverlay) then return end
+	healthEvents.samples = healthEvents.samples + 1
 	local minimum, maximum = source:GetMinMaxValues()
 	local range = (maximum or 0) - (minimum or 0)
 	local value = source:GetValue()
@@ -453,6 +546,7 @@ local function SyncOne(frame, now, crowded)
 	if value ~= frame.arcaneNameplatesLastValue
 			or maximum ~= frame.arcaneNameplatesLastMaximum
 			or minimum ~= frame.arcaneNameplatesLastMinimum then
+		healthEvents.changes = healthEvents.changes + 1
 		local target = (value - minimum) / range
 		if frame.arcaneNameplatesAppliedCategory == "regular" and P.Option("animateRegularHealth")
 				and maximum == frame.arcaneNameplatesLastMaximum and minimum == frame.arcaneNameplatesLastMinimum then
@@ -470,19 +564,25 @@ local function SyncOne(frame, now, crowded)
 		frame.arcaneNameplatesLastMaximum = maximum
 		frame.arcaneNameplatesLastMinimum = minimum
 	end
-	if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
-		C.BarTheme(bar, C.Pal())
-		frame.arcaneNameplatesBarThemeStamp = C.palStamp
-		UpdatePlateLevelBadge(frame)
-	end
 end
 
-local function SyncOverlayValues(activePlates, onError)
-	local now = GetTime()
-	local crowded = table.getn(activePlates) >= HEALTH_SWARM
-	for i = 1, table.getn(activePlates) do
-		local frame = activePlates[i]
-		if frame.arcaneNameplatesAppliedCategory and (not crowded or frame.arcaneNameplatesAppliedCategory == "boss")
+local function DrainHealth(now, onError)
+	-- FIFO, one pending entry per native bar, bounded per render. Multiple
+	-- hits on the same enemy before its turn sample only the latest value.
+	local dt = dirtyAt and math.max(0, math.min(0.05, now - dirtyAt)) or 0
+	dirtyAt = now
+	dirtyCredit = math.min(SWARM_FRAME_CAP, dirtyCredit + dt * SWARM_RATE)
+	local budget = math.min(dirtyCount, math.floor(dirtyCredit + 0.00001))
+	dirtyCredit = math.max(0, dirtyCredit - budget)
+	for i = 1, budget do
+		local frame = dirtyHead
+		if not frame then break end
+		local pending = queued[frame]
+		dirtyHead = nextDirty[frame]
+		nextDirty[frame], queued[frame] = nil, nil
+		dirtyCount = dirtyCount - 1
+		if not dirtyHead then dirtyTail = nil end
+		if pending and frame.arcaneNameplatesAppliedCategory and frame.arcaneNameplatesWasShown
 				and frame:IsVisible() then
 			local ok, err = pcall(SyncOne, frame, now)
 			if not ok then onError(frame, err) end
@@ -490,20 +590,29 @@ local function SyncOverlayValues(activePlates, onError)
 	end
 end
 
+local function GeometryOne(frame, onError)
+	if frame.arcaneNameplatesAppliedCategory and frame:IsVisible() then
+		local ok, err = pcall(CheckGeometry, frame)
+		if not ok then onError(frame, err) end
+	end
+end
+
+local function SyncGeometry(activePlates, onError)
+	if table.getn(activePlates) >= GEOMETRY_SWARM then return end
+	for i = 1, table.getn(activePlates) do GeometryOne(activePlates[i], onError) end
+end
+
 local function SwarmTick(activePlates, now, onError)
+	DrainHealth(now, onError)
 	local count = table.getn(activePlates)
-	if count < HEALTH_SWARM then
-		ResetSlice(healthSlice)
+	if count < GEOMETRY_SWARM then
+		ResetSlice(geometrySlice)
 	else
-		local budget = SliceBudget(healthSlice, count, now)
+		local budget = SliceBudget(geometrySlice, count, now, 3)
 		for i = 1, budget do
-			if healthSlice.cursor > count then healthSlice.cursor = 1 end
-			local frame = activePlates[healthSlice.cursor]
-			healthSlice.cursor = healthSlice.cursor + 1
-			if frame.arcaneNameplatesAppliedCategory == "regular" then
-				local ok, err = pcall(SyncOne, frame, now, true)
-				if not ok then onError(frame, err) end
-			end
+			if geometrySlice.cursor > count then geometrySlice.cursor = 1 end
+			GeometryOne(activePlates[geometrySlice.cursor], onError)
+			geometrySlice.cursor = geometrySlice.cursor + 1
 		end
 	end
 	SwarmAnimationTick(now, onError)
@@ -514,5 +623,10 @@ P.Visuals.AnimationTick = AnimationTick
 P.Visuals.UpdateLevelBadge = UpdatePlateLevelBadge
 P.Visuals.IsDrawable = IsDrawable
 P.Visuals.Apply = Apply
-P.Visuals.SyncOverlayValues = SyncOverlayValues
+P.Visuals.SyncGeometry = SyncGeometry
+P.Visuals.InstallHealthHook = InstallHealthHook
+P.Visuals.DetachHealthHook = DetachHealthHook
+P.Visuals.CancelHealth = CancelHealth
+P.Visuals.ClearHealthQueue = ClearHealthQueue
+P.Visuals.HealthEventReport = HealthEventReport
 P.Visuals.SwarmTick = SwarmTick
