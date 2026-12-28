@@ -121,8 +121,7 @@ local function FitHealthText(frame, width, baseSize)
 	end
 	if frame.arcaneNameplatesHealthTextBaseSize == baseSize
 			and frame.arcaneNameplatesHealthTextFitWidth == width
-			and frame.arcaneNameplatesHealthTextFitValue == frame.arcaneNameplatesHealthTextValue
-			and frame.arcaneNameplatesHealthTextFitMaximum == frame.arcaneNameplatesHealthTextMaximum then
+			and frame.arcaneNameplatesHealthTextFitText == text.mt then
 		return
 	end
 
@@ -140,8 +139,7 @@ local function FitHealthText(frame, width, baseSize)
 	end
 	frame.arcaneNameplatesHealthTextBaseSize = baseSize
 	frame.arcaneNameplatesHealthTextFitWidth = width
-	frame.arcaneNameplatesHealthTextFitValue = frame.arcaneNameplatesHealthTextValue
-	frame.arcaneNameplatesHealthTextFitMaximum = frame.arcaneNameplatesHealthTextMaximum
+	frame.arcaneNameplatesHealthTextFitText = text.mt
 end
 
 local function UpdatePlateHealthText(frame, value, maximum)
@@ -279,30 +277,71 @@ local function StartAnimation(frame)
 	animating[index], animationIndex[frame] = frame, index
 end
 
+-- Bound the aggregate work in a swarm and spread it across render
+-- frames. Do not accumulate a backlog after a hitch. Initial/new/reused
+-- plates still draw synchronously; settled small groups keep their cadence.
+local HEALTH_SWARM, ANIMATION_SWARM = 64, 40
+local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48
+local healthSlice = { cursor = 1, credit = 0 }
+local animationSlice = { cursor = 1, credit = 0 }
+
+local function SliceBudget(slice, count, now)
+	local dt = slice.at and math.max(0, math.min(0.05, now - slice.at)) or 0
+	slice.at = now
+	local rate = math.min(count * 10, SWARM_RATE)
+	slice.credit = math.min(SWARM_FRAME_CAP, slice.credit + dt * rate)
+	local budget = math.min(count, math.floor(slice.credit + 0.00001))
+	slice.credit = math.max(0, slice.credit - budget)
+	return budget
+end
+
+local function ResetSlice(slice)
+	slice.at, slice.credit, slice.cursor = nil, 0, 1
+end
+
+local function AnimateOne(frame, now, calm, onError)
+	if frame.arcaneNameplatesAppliedCategory ~= "regular" or not frame:IsVisible()
+			or not frame.arcaneNameplatesOverlay:IsShown() then
+		StopAnimation(frame)
+		return false
+	end
+	local bar = frame.arcaneNameplatesHealthBar
+	local ok, active = pcall(C.PlateBarAnimate, bar, now, calm)
+	if not ok then
+		StopAnimation(frame)
+		onError(frame, active)
+		return false
+	elseif not active then
+		StopAnimation(frame)
+		return false
+	end
+	return true
+end
+
 local function AnimationTick(now, onError)
 	local count = table.getn(animating)
-	if count == 0 or now < animationNext then return end
-	-- 20 Hz for ordinary fights; keep the old 10 Hz ceiling in a swarm.
-	-- Native health retains its independent 10 Hz read and never runs here.
-	animationNext = now + (count >= 40 and 0.10 or 0.05) - 0.00001
+	if count == 0 then return end
+	if count >= ANIMATION_SWARM or now < animationNext then return end
+	animationNext = now + 0.05 - 0.00001
 	local calm = ArcaneDB and ArcaneDB.calm
 	local i = 1
 	while i <= table.getn(animating) do
-		local frame = animating[i]
-		if frame.arcaneNameplatesAppliedCategory ~= "regular" or not frame:IsVisible()
-				or not frame.arcaneNameplatesOverlay:IsShown() then
-			StopAnimation(frame)
-		else
-			local bar = frame.arcaneNameplatesHealthBar
-			local ok, active = pcall(C.PlateBarAnimate, bar, now, calm)
-			if not ok then
-				StopAnimation(frame)
-				onError(frame, active)
-			elseif not active then
-				StopAnimation(frame)
-			else
-				i = i + 1
-			end
+		if AnimateOne(animating[i], now, calm, onError) then i = i + 1 end
+	end
+end
+
+local function SwarmAnimationTick(now, onError)
+	local count = table.getn(animating)
+	if count < ANIMATION_SWARM then ResetSlice(animationSlice); return end
+	local budget = SliceBudget(animationSlice, count, now)
+	local calm = ArcaneDB and ArcaneDB.calm
+	for i = 1, budget do
+		local n = table.getn(animating)
+		if n == 0 then break end
+		if animationSlice.cursor > n then animationSlice.cursor = 1 end
+		local frame = animating[animationSlice.cursor]
+		if AnimateOne(frame, now, calm, onError) then
+			animationSlice.cursor = animationSlice.cursor + 1
 		end
 	end
 end
@@ -315,7 +354,6 @@ local function ApplyPlateStyle(frame)
 		if frame.arcaneNameplatesBossGuardianLabel then frame.arcaneNameplatesBossGuardianLabel:Hide() end
 		if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	end
-	if frame.arcaneNameplatesStyledVisual then frame.arcaneNameplatesStyledVisual:Hide() end
 	local overlay = frame.arcaneNameplatesOverlay
 	local bar = frame.arcaneNameplatesHealthBar
 	local source = frame.arcaneNameplatesSourceBar
@@ -341,6 +379,7 @@ local function ApplyPlateStyle(frame)
 	frame.arcaneNameplatesLastValue = value
 	frame.arcaneNameplatesLastMaximum = maximum
 	frame.arcaneNameplatesLastMinimum = minimum
+	frame.arcaneNameplatesValidateAt = nil
 	UpdateNamePlaceholder(frame)
 	if not overlay:IsShown() then overlay:Show() end
 	return IsDrawable(frame)
@@ -376,8 +415,6 @@ local function CreatePlateOverlay(frame)
 	end
 
 	frame.arcaneNameplatesOverlayWidth, frame.arcaneNameplatesOverlayHeight = width, height
-	frame.arcaneNameplatesOverlayBaseWidth, frame.arcaneNameplatesOverlayBaseHeight = originalWidth, originalHeight
-	frame.arcaneNameplatesOverlayScale = visualScale
 	local overlay = frame.arcaneNameplatesOverlay
 	overlay:ClearAllPoints()
 	overlay:SetPoint("CENTER", source, "CENTER", offsetX, offsetY)
@@ -391,11 +428,18 @@ local function Apply(frame)
 	return ApplyPlateStyle(frame)
 end
 
-local function SyncOne(frame, now)
+local function SyncOne(frame, now, crowded)
 	local bar = frame.arcaneNameplatesHealthBar
 	local source = frame.arcaneNameplatesSourceBar
 	if not (bar and source and frame.arcaneNameplatesOverlay) then return end
-	if not IsDrawable(frame) then error("nameplate anchor unavailable") end
+	-- Projection is initially checked before native pixels are suppressed.
+	-- In crowds revalidate periodically rather than re-reading the complete
+	-- projected geometry on every health sample. Small groups retain the
+	-- original immediate check.
+	if not crowded or not frame.arcaneNameplatesValidateAt or now >= frame.arcaneNameplatesValidateAt then
+		if not IsDrawable(frame) then error("nameplate anchor unavailable") end
+		frame.arcaneNameplatesValidateAt = now + 0.25
+	end
 	local sourceWidth, sourceHeight = source:GetWidth(), source:GetHeight()
 	if math.abs(sourceWidth - (frame.arcaneNameplatesSourceOriginalWidth or 0)) > 0.5
 			or math.abs(sourceHeight - (frame.arcaneNameplatesSourceOriginalHeight or 0)) > 0.5 then
@@ -435,13 +479,34 @@ end
 
 local function SyncOverlayValues(activePlates, onError)
 	local now = GetTime()
+	local crowded = table.getn(activePlates) >= HEALTH_SWARM
 	for i = 1, table.getn(activePlates) do
 		local frame = activePlates[i]
-		if frame.arcaneNameplatesAppliedCategory and frame:IsVisible() then
+		if frame.arcaneNameplatesAppliedCategory and (not crowded or frame.arcaneNameplatesAppliedCategory == "boss")
+				and frame:IsVisible() then
 			local ok, err = pcall(SyncOne, frame, now)
 			if not ok then onError(frame, err) end
 		end
 	end
+end
+
+local function SwarmTick(activePlates, now, onError)
+	local count = table.getn(activePlates)
+	if count < HEALTH_SWARM then
+		ResetSlice(healthSlice)
+	else
+		local budget = SliceBudget(healthSlice, count, now)
+		for i = 1, budget do
+			if healthSlice.cursor > count then healthSlice.cursor = 1 end
+			local frame = activePlates[healthSlice.cursor]
+			healthSlice.cursor = healthSlice.cursor + 1
+			if frame.arcaneNameplatesAppliedCategory == "regular" then
+				local ok, err = pcall(SyncOne, frame, now, true)
+				if not ok then onError(frame, err) end
+			end
+		end
+	end
+	SwarmAnimationTick(now, onError)
 end
 
 P.Visuals.StopAnimation = StopAnimation
@@ -450,3 +515,4 @@ P.Visuals.UpdateLevelBadge = UpdatePlateLevelBadge
 P.Visuals.IsDrawable = IsDrawable
 P.Visuals.Apply = Apply
 P.Visuals.SyncOverlayValues = SyncOverlayValues
+P.Visuals.SwarmTick = SwarmTick

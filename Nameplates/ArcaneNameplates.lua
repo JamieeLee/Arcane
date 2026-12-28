@@ -13,6 +13,27 @@ end
 local knownPlates = {}
 local orderedPlates = {}
 local activePlates = {}
+local activeIndex = {}
+local nextVisibilityProbe = 0
+local specialRevision = 0
+local function SetActive(frame, shown)
+	local index = activeIndex[frame]
+	if shown then
+		if index then return end
+		index = table.getn(activePlates) + 1
+		activePlates[index], activeIndex[frame] = frame, index
+	elseif index then
+		local last = table.getn(activePlates)
+		local tail = activePlates[last]
+		activePlates[index] = tail
+		activePlates[last] = nil
+		activeIndex[frame] = nil
+		if index ~= last then activeIndex[tail] = index end
+	end
+end
+-- Native show/hide scripts notify the controller immediately. A periodic
+-- reconciliation also covers clients that change visibility without scripts.
+P.OnPlateVisibilityChanged = SetActive
 local checkedWorldChildren = {}
 local OVERLAY_INTERVAL = 0.10
 local DEBUFF_INTERVAL = 0.25
@@ -20,7 +41,6 @@ local refreshPending = true
 local specialDirty = false
 local worldChildCount = -1
 local nextPoolProbe = 0
-local retryUnreadyChildren = false
 local styleRevision = 0
 local scanFrame
 
@@ -44,7 +64,9 @@ local function SafeCall(scope, callback, first, second)
 end
 
 local function RegisterPlate(frame)
-	return P.State.RegisterPlate(frame, knownPlates, orderedPlates)
+	local registered = P.State.RegisterPlate(frame, knownPlates, orderedPlates)
+	if registered and frame:IsVisible() then SetActive(frame, true) end
+	return registered
 end
 
 local function PlateUpdateError(frame, err)
@@ -53,11 +75,11 @@ local function PlateUpdateError(frame, err)
 end
 
 local function SyncOverlayValues()
-	SafeCall("health-bar update", P.Visuals.SyncOverlayValues, activePlates, PlateUpdateError)
+	if not P.nativeComparison then SafeCall("health-bar update", P.Visuals.SyncOverlayValues, activePlates, PlateUpdateError) end
 end
 
 local function AnimatePlates(now)
-	SafeCall("health-bar animation", P.Visuals.AnimationTick, now or GetTime(), PlateUpdateError)
+	if not P.nativeComparison then SafeCall("health-bar animation", P.Visuals.AnimationTick, now or GetTime(), PlateUpdateError) end
 end
 
 local function ApplyKnownPlate(frame)
@@ -82,8 +104,11 @@ end
 -- Only debuff metadata needs the slow polling bus; plate identity/reuse
 -- remains same-frame to avoid showing the previous enemy on a pooled plate.
 local function RefreshDebuffs()
-	if SafeCall("boss and guardian index", P.Special.RefreshNames, specialDirty, orderedPlates) then
+	if P.nativeComparison then return end
+	local ok, changed = SafeCall("boss and guardian index", P.Special.RefreshNames, specialDirty, orderedPlates)
+	if ok then
 		specialDirty = false
+		if changed then specialRevision = specialRevision + 1 end
 	end
 	for i = 1, table.getn(activePlates) do
 		local frame = activePlates[i]
@@ -141,44 +166,56 @@ local function ScanNameplates()
 	-- clients lacking GetNumChildren, without allocating an array every frame.
 	if childCount ~= worldChildCount or now >= nextPoolProbe then
 		local children = { WorldFrame:GetChildren() }
-		retryUnreadyChildren = DiscoverNativePool(children)
+		local retryUnreadyChildren = DiscoverNativePool(children)
 		worldChildCount = childCount
 		nextPoolProbe = now + ((childCount == nil or retryUnreadyChildren) and 0.10 or 2)
 	end
 
-	-- The native pool can keep hundreds of hidden entries after a swarm.
-	-- Check their visibility once, and do identity, styling and health work
-	-- only for live entries. The active list is reused instead of allocated.
-	local count = 0
-	for i = 1, table.getn(orderedPlates) do
-		local frame = orderedPlates[i]
-		if frame:IsVisible() then
-			local ok, registered = SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)
-			if ok and registered then
-				count = count + 1
-				activePlates[count] = frame
+	-- Do not scan the hidden high-water pool each render frame. Show/hide
+	-- scripts maintain this dense list; reconcile at 10Hz as a safety net.
+	if now >= nextVisibilityProbe then
+		nextVisibilityProbe = now + 0.10
+		for i = 1, table.getn(orderedPlates) do
+			local frame = orderedPlates[i]
+			if frame:IsVisible() then
+				SetActive(frame, true)
 			else
-				SafeCall("native fallback", P.State.FallbackNative, frame)
+				frame.arcaneNameplatesWasShown = false
+				SetActive(frame, false)
 			end
-		else
-			frame.arcaneNameplatesWasShown = false
 		end
 	end
-	for i = count + 1, table.getn(activePlates) do activePlates[i] = nil end
+	local i = 1
+	while i <= table.getn(activePlates) do
+		local frame = activePlates[i]
+		if not frame:IsVisible() then
+			frame.arcaneNameplatesWasShown = false
+			SetActive(frame, false)
+		else
+			local ok, registered = SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)
+			if not ok or not registered then SafeCall("native fallback", P.State.FallbackNative, frame) end
+			i = i + 1
+		end
+	end
 
 	-- World transitions refresh immediately. Ordinary enemy spawn/name churn
 	-- and frequent AZSUNITS broadcasts do not rebuild the entire boss index;
 	-- the debuff poll coalesces those events at most four times a second.
 	if refreshPending then
-		if SafeCall("boss and guardian index", P.Special.RefreshNames, true, orderedPlates) then
+		local ok = SafeCall("boss and guardian index", P.Special.RefreshNames, true, orderedPlates)
+		if ok then
 			refreshPending, specialDirty = false, false
+			specialRevision = specialRevision + 1
 		end
 	end
 
-	for i = 1, count do
+	for i = 1, table.getn(activePlates) do
 		local frame = activePlates[i]
-		local special = P.Special.IsBossOrGuardianPlate(frame)
-		local category = special and "boss" or "regular"
+		local category = frame.arcaneNameplatesAppliedCategory
+		if not category or frame.arcaneNameplatesNameChangedPending or frame.arcaneNameplatesSpecialRevision ~= specialRevision then
+			category = P.Special.IsBossOrGuardianPlate(frame) and "boss" or "regular"
+			frame.arcaneNameplatesSpecialRevision = specialRevision
+		end
 		if frame.arcaneNameplatesNeedsStyle
 				or frame.arcaneNameplatesNameChangedPending
 				or frame.arcaneNameplatesAppliedCategory ~= category
@@ -219,23 +256,44 @@ local function ScanNameplates()
 			SafeCall("native fallback", P.State.FallbackNative, frame)
 		end
 	end
+	-- The high-frequency loop draws only a bounded slice of a crowded
+	-- health/animation queue, rather than synchronizing every plate at once.
+	P.Visuals.SwarmTick(activePlates, now, PlateUpdateError)
 end
 
 local function RefreshAll()
 	refreshPending = true
 end
 
-local function RestoreAll()
+local function RestoreAll(nativeCompare)
 	for i = 1, table.getn(orderedPlates) do
 		local frame = orderedPlates[i]
-		if frame then
+		if nativeCompare and frame:IsVisible() then
+			SafeCall("native plate restoration", P.State.FallbackNative, frame)
+		else
 			SafeCall("native plate restoration", P.State.RestoreNativeState, frame)
-			if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
-			P.Special.HideDebuffs(frame)
-			if frame.arcaneNameplatesBossGuardianLabel then frame.arcaneNameplatesBossGuardianLabel:Hide() end
-			if frame.arcaneNameplatesBossGuardianLabelHolder then frame.arcaneNameplatesBossGuardianLabelHolder:Hide() end
-			frame.arcaneNameplatesNativeRestored = true
 		end
+	end
+end
+
+-- Test-only, session-local A/B: keep V and all other addons/HUD parts
+-- unchanged. The native renderer takes full ownership until restored.
+C.ArcaneNameplatesCompareNative = function()
+	if not scanFrame then return end
+	P.nativeComparison = not P.nativeComparison
+	if P.nativeComparison then
+		RestoreAll(true)
+		C.Print("Nameplate comparison: native plates. /arcane platecompare to restore Arcane.")
+	else
+		for i = 1, table.getn(orderedPlates) do
+			local frame = orderedPlates[i]
+			frame.arcaneNameplatesWasShown = false
+			frame.arcaneNameplatesPendingReuse = true
+			frame.arcaneNameplatesRetryAt = nil
+		end
+		nextVisibilityProbe, nextPoolProbe = 0, 0
+		refreshPending = true
+		C.Print("Nameplate comparison: Arcane plates restored.")
 	end
 end
 
@@ -275,14 +333,14 @@ C.OnInit(function()
 	scanFrame:SetScript("OnUpdate", function()
 		-- Native nameplate reuse can occur between any two frames; keep this
 		-- inexpensive identity check immediate, never delay it behind a poll.
-		ScanNameplates()
+		if not P.nativeComparison then ScanNameplates() end
 	end)
 end)
 
 C.OnWorld(function()
 	if scanFrame then
 		RefreshAll()
-		worldChildCount, nextPoolProbe = -1, 0
+		worldChildCount, nextPoolProbe, nextVisibilityProbe = -1, 0, 0
 		scanFrame:Show()
 		C.Poll.Kick("nameplates.overlay")
 		C.Poll.Kick("nameplates.debuffs")

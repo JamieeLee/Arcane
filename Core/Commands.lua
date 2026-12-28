@@ -14,6 +14,8 @@ local function Slash(msg)
 		if C.numberSlash then C.numberSlash(rest) end
 	elseif cmd == "talents" then
 		if C.ToggleTalents then C.ToggleTalents() end
+	elseif cmd == "platecompare" then
+		if C.ArcaneNameplatesCompareNative then C.ArcaneNameplatesCompareNative() end
 	elseif cmd == "probe" then
 		if C.Probe then C.Probe() end
 		if C.ProbeAnchors then C.ProbeAnchors() end

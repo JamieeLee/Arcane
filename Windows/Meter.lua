@@ -1306,8 +1306,11 @@ local function StepRow(r, e, rank, slot, max, dt, now)
 	end
 
 	-- the words: rank and name, then amount (per second, share)
-	r.shown = r.shown + ((e.amount or 0) - r.shown) * (1 - math.exp(-dt * 10))
-	if math.abs((e.amount or 0) - r.shown) < 1 then r.shown = e.amount or 0 end
+	local amount = e.amount or 0
+	if r.shown ~= amount then
+		r.shown = r.shown + (amount - r.shown) * (1 - math.exp(-dt * 10))
+		if math.abs(amount - r.shown) < 1 then r.shown = amount end
+	end
 	local cc = (db.tab == "party" and e.color) or nil
 	if cc then
 		C.TextColor(r.name, 0.4 + cc[1] * 0.6, 0.4 + cc[2] * 0.6, 0.4 + cc[3] * 0.6)
@@ -1324,10 +1327,11 @@ local function StepRow(r, e, rank, slot, max, dt, now)
 	end
 	-- the words on one line, made again only when they or the room for them change
 	local room = math.floor(((W - 2 * PAD) - (ROW + 4) - C.TextWidth(r.value) - 8) / 6) * 6
-	local key = rank .. "|" .. (e.skill or e.name or "?") .. "|" .. (e.pet or "") .. (e.proc and "|p|" or "||") .. room
-	if r.fitKey ~= key then
-		r.fitKey = key
-		if not FitWords(r, rank, e, room) then r.fitKey = nil end -- the font wasn't ready: again next frame
+	local label, pet, proc = e.skill or e.name or "?", e.pet or "", not not e.proc
+	if not r.fitKey or r.fitRank ~= rank or r.fitLabel ~= label or r.fitPet ~= pet
+			or r.fitProc ~= proc or r.fitRoom ~= room then
+		r.fitRank, r.fitLabel, r.fitPet, r.fitProc, r.fitRoom = rank, label, pet, proc, room
+		r.fitKey = FitWords(r, rank, e, room) -- retry if the font isn't ready
 	end
 end
 

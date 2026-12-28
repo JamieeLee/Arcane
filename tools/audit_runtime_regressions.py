@@ -59,7 +59,9 @@ assert(region.calls==2 and region.point=="RIGHT")
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua")], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names"], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated"], cwd=ROOT, check=True)
-print("PASS: production nameplate lifecycle and static/animated swarm cost regression")
+for fps in ("40", "30"):
+    subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", fps, "250"], cwd=ROOT, check=True)
+print("PASS: production nameplate lifecycle and bounded static/animated swarm cost regression")
 
 for test in ("test_hud_bar_render.lua", "test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
     subprocess.run([lua, str(ROOT / "tools" / "tests" / test)], cwd=ROOT, check=True)

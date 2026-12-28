@@ -297,6 +297,7 @@ P.Visuals.Apply=function(frame)
   return true
 end
 P.Visuals.SyncOverlayValues=function() end
+P.Visuals.SwarmTick=function() end
 local driver = {}
 function driver:RegisterEvent() end
 function driver:SetScript(name,fn) self[name]=fn end

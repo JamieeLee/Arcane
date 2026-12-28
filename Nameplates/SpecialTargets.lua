@@ -69,6 +69,7 @@ local function RefreshBossGuardianNames(force, orderedPlates)
 		ClearPlateFlags(orderedPlates)
 	end
 	local retryCache = phase ~= "ready" and GetTime() - lastSpecialRefreshTime >= 1
+	local rebuilt = false
 	if phase ~= "ready" and (force or retryCache or phase ~= lastSpecialPhase
 			or unitsUpdate ~= lastSpecialUnitsUpdate
 			or debuffsUpdate ~= lastSpecialDebuffsUpdate or newRun) then
@@ -85,10 +86,12 @@ local function RefreshBossGuardianNames(force, orderedPlates)
 			if ok then AddBossGuardianNames(units, false) end
 		end
 		lastSpecialRefreshTime = GetTime()
+		rebuilt = true
 	end
 	lastSpecialPhase = phase
 	lastSpecialUnitsUpdate = unitsUpdate
 	lastSpecialDebuffsUpdate = debuffsUpdate
+	return rebuilt or resetNames
 end
 
 local function IsBossOrGuardianName(name)
@@ -364,7 +367,7 @@ local function UpdateBossGuardianDebuffs(frame)
 	local width = (visibleIndex * DEBUFF_ICON_SIZE + (visibleIndex - 1) * DEBUFF_ICON_GAP) * scale
 	if row:GetWidth() ~= width then row:SetWidth(width) end
 	local bar = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesBossGuardianBar
-		or frame.arcaneNameplatesStyledVisual or frame
+		or frame
 	local point, relativeTo, relativePoint, x, y = row:GetPoint()
 	if point ~= "TOP" or relativeTo ~= bar or relativePoint ~= "BOTTOM" or x ~= 0 or y ~= -3 * scale then
 		row:ClearAllPoints()

@@ -365,7 +365,7 @@ local function Step(dt, now)
 				-- its value first, to know its room: a slot as wide as its number when that's wider
 				local pre = S.slots[n] or NewSlot(n)
 				C.SetText(pre.time, Compact(hv.last))
-				local cell = math.max(K.skill, math.ceil((pre.time:GetStringWidth() or 0) + 3))
+				local cell = math.max(K.skill, math.ceil(C.TextWidth(pre.time) + 3))
 				local at, line = NextCell(cell)
 				local sk = Put(n, at + math.floor((cell - K.skill) / 2), K.skill, "skill", line)
 				sk.name, sk.value, sk.hv, sk.does = C.L(list[k].name), hv.last, hv, list[k].does

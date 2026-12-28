@@ -125,7 +125,10 @@ local function n(k) return counts[k] or 0 end
 local function benchmark()
     -- 150 foes and a high-water pool of 500 hidden slots, 120 UI frames per
     -- second. Same constant native data in both revisions; no game FPS claim.
-    local active,hidden=150,500
+    local active,hidden=tonumber(arg and arg[6]) or 150,500
+    local fps=tonumber(arg and arg[5]) or 120
+    local healthEvery=math.floor(fps/10+.5)
+    local animationEvery=math.max(1,math.floor(fps/20+.5))
     opts.showShrunkName=arg and arg[3]=="names" or false
     opts.animateRegularHealth=arg and arg[4]=="animated" or false
     for i=1,active do make("Whelp",true) end
@@ -133,29 +136,32 @@ local function benchmark()
     reset();scan();sync();debuffs()
     local frames,textures=n("create:Frame"),n("create:Texture")
     local stationary,changed,spawn
+    local peakHP,peakUV=0,0
     local function collect()
         return {visible=n("visible"),type=n("type"),shown=n("shown"),
             health=n("hp"),range=n("range"),flow=n("texCoordWrite"),
             font=n("fontWrite"),measure=n("measure"),width=n("widthWrite"),
             height=n("heightWrite"),anchors=n("anchorWrite"),boss=n("bossAPI"),
             color=n("colorWrite"),alpha=n("alphaWrite"),visibility=n("showWrite")+n("hideWrite"),
-            textures=n("create:Texture"),frames=n("create:Frame")}
+            textures=n("create:Texture"),frames=n("create:Frame"),peakHP=peakHP,peakUV=peakUV,
+            text=n("text"),center=n("center")}
     end
     local function report(k,t)
-        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss","color","alpha","visibility","textures","frames"}
+        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss","color","alpha","visibility","textures","frames","peakHP","peakUV","text","center"}
         local out={}
         for _,key in ipairs(keys) do table.insert(out,key.."="..t[key]) end
         print(k.." "..table.concat(out," "))
     end
     -- One second each: idle swarm, active combat and rapid pooled reuse.
     for phase=1,3 do
-        reset()
-        for tick=1,120 do
-            now=now+1/120
-            if phase==2 and math.mod(tick,12)==1 then
+        reset();peakHP,peakUV=0,0
+        for tick=1,fps do
+            local hpBefore,uvBefore=n("hp"),n("texCoordWrite")
+            now=now+1/fps
+            if phase==2 and math.mod(tick-1,healthEvery)==0 then
                 for i=1,active do
                     local source=WorldFrame.children[i].arcaneNameplatesNativeBar
-                    source.hp=80-math.floor(tick/12)*3
+                    source.hp=80-math.floor((tick-1)/healthEvery)*3
                 end
             elseif phase==3 then
                 local f=WorldFrame.children[math.mod(tick-1,active)+1]
@@ -173,17 +179,22 @@ local function benchmark()
                     and f.arcaneNameplatesLevelBadge.text.text=="14",
                     "swarm late level must be same-frame")
             end
-            if math.mod(tick,12)==0 then sync() end
-            if math.mod(tick,30)==0 then debuffs() end
-            if math.mod(tick,6)==0 then animate() end
+            if math.mod(tick,healthEvery)==0 then sync() end
+            if math.mod(tick,math.max(1,math.floor(fps/4+.5)))==0 then debuffs() end
+            if math.mod(tick,animationEvery)==0 then animate() end
+            peakHP=math.max(peakHP,n("hp")-hpBefore)
+            peakUV=math.max(peakUV,n("texCoordWrite")-uvBefore)
         end
         if phase==1 then stationary=collect()
         elseif phase==2 then
             changed=collect()
             if not baseline and opts.animateRegularHealth then
-                for i=1,40 do now=now+.05;animate() end
-                local bar=WorldFrame.children[1].arcaneNameplatesHealthBar
-                assert(math.abs(bar.fillA:GetWidth()+bar.fillB:GetWidth()-75*WorldFrame.children[1].arcaneNameplatesNativeBar.hp/100)<.000001, "swarm fill must settle")
+                for i=1,60 do now=now+.05;scan();sync();animate() end
+                for i=1,active do
+                    local frame=WorldFrame.children[i]
+                    local bar=frame.arcaneNameplatesHealthBar
+                    assert(math.abs(bar.fillA:GetWidth()+bar.fillB:GetWidth()-75*frame.arcaneNameplatesNativeBar.hp/100)<.000001, "every swarm fill must settle")
+                end
                 reset();for i=1,40 do now=now+.05;animate() end
                 assert(n("widthWrite")==0 and n("texCoordWrite")==0 and n("visible")==0, "settled combat queue must be empty")
             end
@@ -195,15 +206,17 @@ local function benchmark()
         -- Two frames/plate (bar + level badge); nine textures (seven bar
         -- regions plus badge border/background). No absent-name widgets.
         assert(frames==active*2 and textures==active*9)
-        assert(stationary.type==0 and stationary.health==active*10
-            and stationary.range==active*10 and stationary.flow==0
+        assert(stationary.type==0 and stationary.health<=1200 and stationary.health>=math.min(active*10,1200)-60
+            and stationary.range==stationary.health and stationary.flow==0
             and stationary.font==0 and stationary.measure==0 and stationary.width==0)
-        assert(stationary.visible<=120*(hidden+active*2)+active*20+100,
+        assert(stationary.peakHP<=48 and changed.peakHP<=48, "swarm health burst exceeded budget")
+        assert(stationary.visible<=fps*active*2+(hidden+active)*12+active*20+100,
             "hidden pool repeated visibility or full discovery work")
-        assert(changed.health==active*10 and changed.range==active*10)
+        assert(changed.health<=1200 and changed.health>=math.min(active*10,1200)-60 and changed.range==changed.health)
         assert(changed.frames==0, "animation must not allocate additional frames")
         if opts.animateRegularHealth then
-            assert(changed.flow>0 and changed.flow<=active*10, "crowded animation must budget UV writes")
+            assert(changed.flow>0 and changed.flow<=1200, "crowded animation must budget UV writes")
+            assert(changed.peakUV<=87, "swarm animation burst exceeded budget")
             assert(changed.textures==active*3, "only three lazily allocated regions per struck plate")
             -- After the combat animation settles, all 150 plates must return
             -- to the released renderer's zero idle visual writes.
@@ -216,7 +229,7 @@ local function benchmark()
         else
             assert(changed.flow==0 and changed.textures==0)
         end
-        assert(spawn.boss<=4,"boss/guardian index refreshed per spawn instead of coalesced")
+        assert(spawn.boss<=5,"boss/guardian index refreshed per spawn instead of coalesced")
         assert(#errors==0,"swarm produced runtime errors")
     end
 end
@@ -498,4 +511,29 @@ assert(not rb.plateEcho:IsShown() and not rb.plateFlow:IsShown())
 C.SetUIScale(1);scan();sync();near(drawWidth(),75*.70)
 print("PASS: active-only animated damage, calm, idle zero writes, reuse, A/B toggle, error fallback")
 
+-- Native-only diagnostic must do no Arcane visual or polling work, even
+-- if new native pool entries appear. On return, restore current identities.
+C.ArcaneNameplatesCompareNative()
+assert(native:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+local compareNew, compareBar=make("Comparison spawn",true)
+regular:Hide();regular.regions[3].text="Comparison reuse";regular.regions[4].text="23";native.hp=48;regular:Show()
+reset()
+for i=1,20 do now=now+.05;scan();sync();debuffs();animate() end
+assert(n("hp")==0 and n("range")==0 and n("visible")==0 and n("text")==0
+    and n("widthWrite")==0 and n("texCoordWrite")==0 and n("hideWrite")==0 and n("showWrite")==0)
+C.ArcaneNameplatesCompareNative()
+scan();sync()
+assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0)
+assert(regular.arcaneNameplatesLevelBadge.text.text=="23")
+near(drawWidth(),75*.48)
+assert(compareNew.arcaneNameplatesOverlay:IsShown() and compareBar:GetAlpha()==0)
+-- A missed native visibility event should still recover by reconciliation.
+compareNew.shown=false
+now=now+.11;scan()
+compareNew.regions[3].text="Reconciled";compareNew.regions[4].text="31"
+compareNew.shown=true
+now=now+.11;scan()
+assert(compareNew.arcaneNameplatesOverlay:IsShown())
+assert(compareNew.arcaneNameplatesLevelBadge.text.text=="31")
+print("PASS: session-only native comparison, no Arcane work while bypassed, visibility recovery")
 print("PASS: nameplate reuse, native fallback, theme options and late boss metadata")

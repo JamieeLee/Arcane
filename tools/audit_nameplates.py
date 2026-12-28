@@ -112,7 +112,7 @@ require("local function DiscoverNativePool(children)" in CONTROLLER
         and 'SafeCall("plate discovery", P.State.IdentifyNameplate, frame)' in CONTROLLER,
         "unseen WorldFrame buttons must go through the exact native signature")
 require("local function ScanNameplates()" in CONTROLLER
-        and "return P.State.RegisterPlate(frame, knownPlates, orderedPlates)" in CONTROLLER
+        and "P.State.RegisterPlate(frame, knownPlates, orderedPlates)" in CONTROLLER
         and 'SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)' in CONTROLLER,
         "known pool entries must refresh their identity and reuse state")
 require("ScanNameplates()" in CONTROLLER and "scanFrame:SetScript(\"OnUpdate\"" in CONTROLLER,
@@ -176,7 +176,10 @@ require(plate_effects.count("C.Tex(") == 3 and "CreateFrame(" not in plate_effec
         and "GetMinMaxValues(" not in plate_effects,
         "animated regular plates must only use three lazy effect regions and cached health")
 require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
-        and "count >= 40 and 0.10 or 0.05" in VISUALS
+        and "local HEALTH_SWARM, ANIMATION_SWARM = 64, 40" in VISUALS
+        and "local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48" in VISUALS
+        and "SliceBudget" in VISUALS and "P.Visuals.SwarmTick" in CONTROLLER
+        and "P.OnPlateVisibilityChanged" in STATE and "nextVisibilityProbe" in CONTROLLER
         and 'C.Poll.Add("nameplates.animation", 0.05' in CONTROLLER
         and "P.Visuals.StopAnimation(frame)" in STATE
         and 'P.Option("animateRegularHealth")' in VISUALS

@@ -174,7 +174,7 @@ local function StepCell(c, v, dt, now, gold)
 	end
 	if not c.seen then
 		c.shown, c.seen = target, true
-	else
+	elseif c.shown ~= target then
 		c.shown = c.shown + (target - c.shown) * (1 - math.exp(-dt * 12))
 		if math.abs(target - c.shown) < 0.5 then c.shown = target end
 	end
