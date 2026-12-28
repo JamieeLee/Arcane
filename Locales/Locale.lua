@@ -8,6 +8,18 @@ local CODES = { "fr", "de", "es", "pt" }
 local NAMES = { fr = "Français", de = "Deutsch", es = "Español", pt = "Português" }
 
 local ROWS = {
+	{ "Player & party", "Joueur et groupe", "Spieler & Gruppe", "Jugador y grupo", "Jogador e grupo" },
+	{ "Windows & tools", "Fenêtres et outils", "Fenster & Werkzeuge", "Ventanas y herramientas", "Janelas e ferramentas" },
+	{ "Spell effects", "Effets de sorts", "Zaubereffekte", "Efectos de hechizos", "Efeitos de feitiços" },
+	{ "Off", "Désactivé", "Aus", "No", "Desligado" },
+	{ "Low", "Bas", "Niedrig", "Bajo", "Baixo" },
+	{ "Medium", "Moyen", "Mittel", "Medio", "Médio" },
+	{ "High", "Élevé", "Hoch", "Alto", "Alto" },
+	{ "Unavailable", "Indisponible", "Nicht verfügbar", "No disponible", "Indisponível" },
+	{ "Language", "Langue", "Sprache", "Idioma", "Idioma" },
+	{ "Nameplate settings", "Barres de nom", "Namensplaketten", "Placas de nombre", "Placas de nome" },
+	{ "Spell effects setting could not be applied.", "Impossible d'appliquer le réglage des effets de sorts.", "Zaubereffekteinstellung konnte nicht angewendet werden.", "No se pudo aplicar el ajuste de efectos de hechizos.", "Não foi possível aplicar o ajuste de efeitos de feitiços." },
+
 	-- the options
 	{ "PART", "MODULE", "TEIL", "MÓDULO", "MÓDULO" },
 	{ "SIZE", "TAILLE", "GRÖSSE", "TAMAÑO", "TAMANHO" },

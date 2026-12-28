@@ -87,6 +87,7 @@ local optionsOpen = false
 
 
 local function Toward(cur, target, rate, dt)
+	if cur == target then return target end
 	return cur + (target - cur) * (1 - math.exp(-rate * dt))
 end
 
@@ -818,7 +819,10 @@ local function StepFill(dt, now)
 	end
 	if S.fill < 0 then S.fill, S.fillV = 0, 0 end
 	local fw = S.width * S.fill
+	-- Keep the exact spring state; only bucket subpixel drawing work while moving.
+	if S.fillV ~= 0 then fw = math.floor(fw * 16 + 0.5) / 16 end
 	if fw < 0.75 then
+		S.flowDrawW, S.flowElapsed = nil, 0
 		Vis(W.fillA, false)
 		Vis(W.fillB, false)
 		Vis(W.flow1, false)
@@ -830,8 +834,8 @@ local function StepFill(dt, now)
 	end
 	local half = fw * 0.5
 	local fa = Smooth(fw / 5) -- the first pixels fade in rather than pop
-	W.fillA:SetWidth(half)
-	W.fillB:SetWidth(fw - half)
+	AUI.Width(W.fillA, half)
+	AUI.Width(W.fillB, fw - half)
 	Alpha(W.fillA, fa)
 	Alpha(W.fillB, fa)
 	Vis(W.fillA, true)
@@ -841,17 +845,26 @@ local function StepFill(dt, now)
 		local speed = R.stopped and 0.35 or 1
 		S.flow1 = math.mod(S.flow1 + dt * 26 * speed / FLOW_SIZE, FLOW_PERIOD)
 		S.flow2 = math.mod(S.flow2 + dt * 11 * speed / FLOW_SIZE, FLOW_PERIOD)
-		local u = FLOW_PERIOD - S.flow1
-		W.flow1:SetWidth(fw)
-		W.flow1:SetTexCoord(u, u + fw / FLOW_SIZE, 0, 1)
-		local u2 = FLOW_PERIOD - S.flow2
-		W.flow2:SetWidth(fw)
-		W.flow2:SetTexCoord(u2, u2 + fw * 0.5 / FLOW_SIZE, 1, 0)
+		-- Keep both original flow phases. Update their UVs at 60Hz unless
+		-- the fill geometry changes, in which case it must stay in sync.
+		S.flowElapsed = (S.flowElapsed or 0) + dt
+		if S.flowDrawW ~= fw or S.flowElapsed >= 1 / 60 - 0.00001 then
+			S.flowElapsed = math.mod(S.flowElapsed, 1 / 60)
+			if S.flowElapsed >= 1 / 60 - 0.00001 then S.flowElapsed = 0 end
+			S.flowDrawW = fw
+			local u = FLOW_PERIOD - S.flow1
+			AUI.Width(W.flow1, fw)
+			W.flow1:SetTexCoord(u, u + fw / FLOW_SIZE, 0, 1)
+			local u2 = FLOW_PERIOD - S.flow2
+			AUI.Width(W.flow2, fw)
+			W.flow2:SetTexCoord(u2, u2 + fw * 0.5 / FLOW_SIZE, 1, 0)
+		end
 		Alpha(W.flow1, fa)
 		Alpha(W.flow2, fa)
 		Vis(W.flow1, true)
 		Vis(W.flow2, true)
 	else
+		S.flowDrawW, S.flowElapsed = nil, 0
 		Vis(W.flow1, false)
 		Vis(W.flow2, false)
 	end
@@ -860,9 +873,12 @@ local function StepFill(dt, now)
 	local g = S.pal.glow
 	local flick = 0.84 + 0.09 * math.sin(now * 7.3) + 0.06 * math.sin(now * 12.9)
 	local edge = Smooth(fw / 6)
-	W.spark:SetPoint("CENTER", W.bar, "LEFT", fw, 0)
+	if S.headDrawW ~= fw then
+		S.headDrawW = fw
+		W.spark:SetPoint("CENTER", W.bar, "LEFT", fw, 0)
+		W.head:SetPoint("CENTER", W.bar, "LEFT", fw - 5, 0)
+	end
 	W.spark:SetVertexColor(g[1], g[2], g[3], 0.9 * flick * edge)
-	W.head:SetPoint("CENTER", W.bar, "LEFT", fw - 5, 0)
 	W.head:SetVertexColor(g[1], g[2], g[3], 0.36 * flick * edge)
 	Vis(W.spark, true)
 	Vis(W.head, true)
@@ -893,9 +909,10 @@ local function StepFill(dt, now)
 end
 
 local function LayoutTicks()
-	local key = string.format("%s:%s:%s:%s", tostring(S.len), tostring(S.width), tostring(db.ticks), tostring(S.endless))
-	if key == S.tickKey then return end
-	S.tickKey = key
+	if S.tickKey and S.tickLen == S.len and S.tickWidth == S.width
+			and S.tickOption == db.ticks and S.tickEndless == S.endless then return end
+	S.tickKey = true
+	S.tickLen, S.tickWidth, S.tickOption, S.tickEndless = S.len, S.width, db.ticks, S.endless
 	local n = 0
 	local len = S.len
 	if db.ticks and not S.endless and len and len > 60 then
@@ -1191,13 +1208,13 @@ local function StepCallout(dt, now)
 	if fading and S.callSecond then
 		second, warm = S.callSecond, S.callWarm or warm
 	end
-	local key = S.callName .. "#" .. second .. "#" .. warm .. "#" .. AUI.langStamp
-	if key ~= S.callBuilt then
+	if not S.callBuilt or S.callBuiltName ~= S.callName or S.callSecond ~= second
+			or S.callWarm ~= warm or S.callLang ~= AUI.langStamp then
 		if S.callSecond and second ~= S.callSecond and left and left <= 10 and left > 0 and not fading then
 			S.callScaleV = S.callScaleV + 2.6 -- a small beat each second
 		end
 		S.callSecond, S.callWarm = second, warm
-		S.callBuilt = key
+		S.callBuilt, S.callBuiltName, S.callLang = true, S.callName, AUI.langStamp
 		local text
 		if S.callName == "|victory" then
 			text = Hex(pal.title) .. L("Victory!") .. "|r"
@@ -1243,10 +1260,11 @@ end
 local TITLE_PARTS = { "title", "titleBg", "lineL", "lineR", "gemL", "gemR" }
 
 local function StepText(now, dt)
-	local clock = Clock(S.t)
-	if clock ~= S.clockText then
-		S.clockText = clock
-		W.clock:SetText(clock)
+	local second = math.floor(math.max(0, S.t or 0))
+	if S.clockSecond ~= second then
+		S.clockSecond = second
+		S.clockText = Clock(second)
+		W.clock:SetText(S.clockText)
 	end
 	if R.stopped and R.phase ~= "dead" and R.phase ~= "victory" then
 		Alpha(W.clock, 0.62 + 0.3 * math.sin(now * 3.2))
@@ -1255,7 +1273,12 @@ local function StepText(now, dt)
 	end
 
 	-- the run's length, or ENDLESS: a change fades out and back in
-	local total = S.endless and "ENDLESS" or Clock(S.len)
+	local totalSecond = math.floor(math.max(0, S.len or 0))
+	if S.totalSecond ~= totalSecond or S.totalEndless ~= S.endless then
+		S.totalSecond, S.totalEndless = totalSecond, S.endless
+		S.totalText = S.endless and "ENDLESS" or Clock(totalSecond)
+	end
+	local total = S.totalText
 	if total ~= S.totalShown then
 		S.totalA = Toward(S.totalA, 0, 12, dt)
 		if S.totalA < 0.03 or S.totalShown == nil then
@@ -1273,9 +1296,10 @@ local function StepText(now, dt)
 		S.titleNext = now + 0.25
 		S.titleKey = nil
 	end
-	local key = string.format("%s|%s|%s|%s", R.zname or "", tostring(R.heroic), tostring(S.endless), tostring(db.title))
-	if key ~= S.titleKey then
-		S.titleKey = key
+	if not S.titleKey or S.titleZone ~= R.zname or S.titleHeroic ~= R.heroic
+			or S.titleEndless ~= S.endless or S.titleOption ~= db.title then
+		S.titleKey = true
+		S.titleZone, S.titleHeroic, S.titleEndless, S.titleOption = R.zname, R.heroic, S.endless, db.title
 		local want
 		if db.title and R.zname and R.zname ~= "" then
 			want = R.zname
@@ -1450,7 +1474,7 @@ local function StepParticles(dt, fw)
 				if p.flicker then a = a * (0.72 + 0.28 * math.sin(p.ph * 3 + p.age * p.flicker)) end
 				if p.twinkle then a = a * (0.55 + 0.45 * math.sin(p.ph + p.age * p.twinkle)) end
 				local w = p.w * (1 + p.grow * u)
-				SetSize(p.tex, w, w * p.aspect)
+				Size(p.tex, w, w * p.aspect)
 				p.tex:SetPoint("CENTER", W.bar, "LEFT", p.x + p.wob * math.sin(p.ph + p.age * p.wobf * TWO_PI), p.y)
 				p.tex:SetVertexColor(p.r, p.g, p.b, a)
 				if p.spin then Rotate(p.tex, p.rot + p.spin * p.age) end
@@ -1661,7 +1685,7 @@ local function Step(dt)
 		root:Show()
 		SetLevels()
 	end
-	root:SetAlpha(Smooth(S.alpha))
+	Alpha(root, Smooth(S.alpha))
 	local slide = (1 - Smooth(math.min(1, S.alpha / math.max(want, 0.5)))) * 10
 	if not S.dragging and (math.abs(slide - S.slide) > 0.01 or before ~= S.alpha) then
 		S.slide = slide
@@ -1841,12 +1865,7 @@ local function BuildOptions()
 	o:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
 	o:SetBackdropColor(0.05, 0.05, 0.07, 0.96)
 	o:SetBackdropBorderColor(0, 0, 0, 1)
-	o:EnableMouse(true)
-	o:SetMovable(true)
-	o:SetClampedToScreen(true)
-	o:RegisterForDrag("LeftButton")
-	o:SetScript("OnDragStart", function() o:StartMoving() end)
-	o:SetScript("OnDragStop", function() o:StopMovingOrSizing() end)
+	AUI.MakeSettingsMovable(o)
 	o:SetScript("OnShow", function() optionsOpen = true end)
 	o:SetScript("OnHide", function() optionsOpen = false end)
 	o:Hide()

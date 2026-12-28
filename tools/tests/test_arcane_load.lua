@@ -8,6 +8,23 @@ local frames, created={},{}
 local function region(parent,name,kind)
  local f={p=parent,s=1,w=100,h=100,scripts={},visible=true,name=name,kind=kind}
  local functions={}
+ function functions:SetMovable(v)self.movable=v end
+ function functions:SetClampedToScreen(v)self.clamped=v end
+ function functions:SetToplevel(v)self.topLevel=v end
+ function functions:EnableMouse(v)self.mouse=v end
+ function functions:RegisterForDrag(v)self.dragButton=v end
+ function functions:StartMoving()assert(self.movable);self.moving=true end
+ function functions:StopMovingOrSizing()assert(self.moving);self.moving=false end
+ function functions:SetMinMaxValues(a,b)self.minValue,self.maxValue=a,b end
+ function functions:SetValueStep(v)self.valueStep=v end
+ function functions:SetValue(v)
+  assert(v>=self.minValue and v<=self.maxValue)
+  local old=self.value
+  self.value=v
+  if old~=v and self.scripts.OnValueChanged then self.scripts.OnValueChanged() end
+ end
+ function functions:GetValue()return self.value end
+ function functions:SetThumbTexture(t)self.thumb=t end
  function functions:GetParent()return self.p end
  function functions:GetScale()return self.s end
  function functions:SetScale(v)self.s=v end
@@ -22,9 +39,11 @@ local function region(parent,name,kind)
  end
  function functions:ClearAllPoints()self.point=nil;self.points={} end
  function functions:SetTexture(v)self.texture=v end
+ function functions:SetTexCoord(...)self.uv={...}; self.uvWrites=(self.uvWrites or 0)+1 end
  function functions:SetChecked(v)self.checked=v end
  function functions:GetChecked()return self.checked end
  function functions:SetVertexColor(...)self.color={...} end
+ function functions:SetTextColor(...)self.textColor={...} end
  function functions:SetAlpha(v)self.alpha=v end
  function functions:SetHeight(v)self.h=v end
  function functions:SetScript(k,v)self.scripts[k]=v end
@@ -85,6 +104,114 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
+-- Real timer with the unknown-zone fallback used by Onyxia's Lair and
+-- with a known particle theme. Test motion, clock accuracy, pause and resize.
+if arg and arg[1]=="timer-animation" then
+ local now, raw, phase=1, 300, "playing"
+ GetTime=function() return now end
+ AZS_GetPhase=function() return phase end
+ AZS_GetRunTime=function() return raw end
+ AZS_GetRunLength=function() return 1200 end
+ AZS_GetBosses=function() return {} end
+ AZS_ZONE={zone="onyxia",zname="Onyxia's Lair",len=1200}
+ AZS_ZONE_UPDATED=1
+ AZS_RUN={}
+ DEFAULT_CHAT_FRAME=region(nil,"TestChat","Frame")
+ event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
+ local function up(fn,key)
+  for i=1,100 do
+   local n,v=debug.getupvalue(fn,i)
+   if not n then break end
+   if n==key then return v end
+  end
+  error("Missing upvalue "..key)
+ end
+ local stepfn=up(ArcaneTimerDriver.scripts.OnUpdate,"Step")
+ local W,S=up(stepfn,"W"),up(stepfn,"S")
+ local db=up(stepfn,"db")
+ local function step(n,advance)
+  for i=1,n do
+   now=now+1/120
+   if advance then raw=raw+1/120 end
+   arg1=1/120
+   ArcaneTimerDriver.scripts.OnUpdate()
+   assert(S.errors==0,DEFAULT_CHAT_FRAME.messages and DEFAULT_CHAT_FRAME.messages[1][1] or "timer error")
+  end
+ end
+ step(600,true)
+ assert(W.root.visible and W.fillA.visible and W.fillB.visible)
+ assert(W.title.text:find("Onyxia",1,true))
+ assert(W.flow1.visible and W.flow2.visible and W.spark.visible and W.head.visible)
+ local u, v, head = W.flow1.uv[1], W.flow2.uv[1], W.head.color[4]
+ local count=W.flow1.uvWrites
+ step(120,true)
+ assert(W.flow1.uv[1]~=u and W.flow2.uv[1]~=v and W.head.color[4]~=head)
+ assert(W.flow1.uvWrites-count<120,"redundant full-rate UV updates during slow fill")
+ assert(math.abs(W.fillA.w+W.fillB.w-S.width*S.fill)<=.031251)
+ assert(W.clock.text==C.Clock(raw),"clock inaccurate")
+ local hasParticle=false
+ for _,p in ipairs(S.parts) do if p.on and p.tex.visible then hasParticle=true end end
+ assert(hasParticle,"timer particles absent")
+ -- Ongoing slow animation in pause; exact settled width.
+ phase="paused";step(240,false)
+ count=W.flow1.uvWrites
+ local start=W.flow1.uv[1]
+ step(120,false)
+ assert(W.flow1.uv[1]~=start and W.flow1.uvWrites-count<=65)
+ assert(W.clock.text==C.Clock(raw))
+ db.flow=false;step(120,false)
+ assert(not W.flow1.visible and not W.flow2.visible and not W.shine.visible)
+ assert(W.spark.visible and W.head.visible)
+ db.flow=true;step(120,false)
+ assert(W.flow1.visible and W.flow2.visible)
+ phase="playing";AZS_ZONE={zone="brm",zname="Blackrock Mountain",len=1200};AZS_ZONE_UPDATED=2
+ step(600,true)
+ assert(S.themeKey=="brm" and W.title.text:find("Blackrock",1,true))
+ assert(S.motif==C.TimerData.MOTIFS.embers)
+ C.timerReset();step(120,true)
+ assert(math.abs(W.fillA.w+W.fillB.w-S.width*S.fill)<=.031251)
+ print("PASS: Onyxia fallback and ember timer, two scrolling flows, flicker, particles, pause, options, exact clock and resize")
+ return
+end
+-- Actual XP state machine: visual frame rate is independent of pace text.
+if arg and arg[1]=="xp-animation" then
+ local now, elapsed, reads=1,0,0
+ GetTime=function() return now end
+ AZS_GetRunTime=function() reads=reads+1;return elapsed end
+ AZS_GetPhase=function() return "playing" end
+ AZS_ZONE={run=1}
+ AZS_RUN={xp=90,xpn=100,lvl=1}
+ for _,init in ipairs(C.inits) do
+  local file=debug.getinfo(init,"S").source
+  if file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" then init() end
+ end
+ local function up(fn,key)
+  for i=1,100 do
+   local n,v=debug.getupvalue(fn,i)
+   if n==key then return v end
+   if not n then break end
+  end
+  error("missing "..key)
+ end
+ local step=up(up(ArcaneBarDriver.scripts.OnUpdate,"Step"),"StepXP")
+ local xp,S=up(step,"xp"),up(step,"S")
+ local function frames(n)
+  for i=1,n do now=now+1/120;elapsed=elapsed+1/120;step(1/120,now) end
+ end
+ frames(720)
+ assert(reads<=63 and reads>=50,"pace read count "..reads)
+ assert(xp.text.text:find("Level 1",1,true) and xp.text.text:find("xp/s",1,true))
+ assert(xp.flowTex.visible and math.abs(xp.value-.9)<1e-6)
+ AZS_RUN.xp,AZS_RUN.xpn,AZS_RUN.lvl=5,120,2
+ frames(1)
+ assert(S.wrap and S.flashLevel>.9 and xp.text.text:find("Level 2",1,true))
+ local sawEcho=false
+ for i=1,240 do frames(1);if not S.wrap and xp.echoTex.visible then sawEcho=true end end
+ assert(sawEcho and not S.wrap and math.abs(xp.value-5/120)<.001)
+ assert(S.flashLevel==0 and xp.text.text:find("5 / 120",1,true))
+ print("PASS: actual XP text, 10Hz pace reads, immediate level text, level flash, wrap and pale echo")
+ return
+end
 -- Separate execution mode exercises the actual timer and animated boss rows
 -- without the rest of the hub test changing their fixtures.
 if arg and arg[1]=="boss-layout" then
@@ -368,8 +495,77 @@ assert(rows.uiScale.getScale()==1 and rows.hudSize.getScale()==1)
 for k,v in pairs(rows) do
  if k~='bar' then assert(v.getScale and v.setScale,'missing scale control: '..k) end
 end
+-- Graphics controls own their CVars; loading/opening Arcane may not change them.
+local cvars={noSpellEffects="0",spellEffectLevel="2"}
+local writes={}
+local rejectCVar, missingCVar
+function GetCVar(k) if k==missingCVar then error("unsupported CVar") end; return cvars[k] end
+function SetCVar(k,v)
+ assert(cvars[k]~=nil)
+ table.insert(writes,{k,v})
+ if k==rejectCVar then error("denied CVar") end
+ cvars[k]=v
+end
 C.ToggleHub()
 assert(ArcaneOptions:IsShown())
+local slider=ArcaneOptions.effects
+assert(slider and slider.mouse and slider.minValue==0 and slider.maxValue==3 and slider.valueStep==1)
+assert(slider:GetValue()==3 and #writes==0)
+slider:SetValue(0)
+assert(cvars.noSpellEffects=="1" and cvars.spellEffectLevel=="2" and #writes==1)
+slider:SetValue(1)
+assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="0" and #writes==3)
+slider:SetValue(2)
+assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="1" and #writes==4)
+slider:SetValue(3)
+assert(cvars.spellEffectLevel=="2" and #writes==5)
+C.ToggleHub()
+cvars.spellEffectLevel="0"
+C.ToggleHub()
+assert(slider:GetValue()==1 and #writes==5,"external graphics setting must be respected")
+C.ToggleHub();missingCVar="spellEffectLevel";C.ToggleHub()
+assert(not slider.mouse and not slider.available and #writes==5)
+slider:SetValue(2);assert(#writes==5)
+C.ToggleHub();missingCVar=nil;C.ToggleHub()
+assert(slider.mouse and slider:GetValue()==1 and #writes==5)
+rejectCVar="spellEffectLevel"
+slider:SetValue(3)
+assert(slider:GetValue()==1 and cvars.spellEffectLevel=="0" and #writes==6)
+rejectCVar=nil
+-- Test actual group layout and control bounds, not the former half-split.
+local seen={}
+assert(#ArcaneOptions.rows==#C.parts)
+for _,row in ipairs(ArcaneOptions.rows) do
+ local key=row.info.key
+ assert(not seen[key],key.." appears twice")
+ seen[key]=true
+ assert(row:IsShown() and row.point[4]>=0 and row.point[5]<=0)
+ assert(-row.point[5]+row.h<=ArcaneOptions.h)
+ if row.more then assert(row.less and row.size and row.point[4]+296<=ArcaneOptions.w) end
+end
+assert(ArcaneOptions.rows[1].info.key=="uiScale" and ArcaneOptions.rows[2].info.key=="hudSize")
+for key in pairs(rows) do assert(seen[key],"hidden settings part "..key) end
+local function assertDraggable(f)
+ assert(f.movable and f.clamped and f.mouse and f.topLevel and f.dragButton=="LeftButton")
+ f.scripts.OnDragStart();assert(f.moving)
+ f:ClearAllPoints();f:SetPoint("CENTER",UIParent,"CENTER",64,48)
+ f.scripts.OnDragStop();assert(not f.moving)
+end
+assertDraggable(ArcaneOptions)
+ArcaneOptions.lang.scripts.OnClick()
+local language=ArcaneLanguageMenu
+assert(language:IsShown() and language:GetParent()==UIParent)
+assertDraggable(language)
+local languagePoint=language.point
+C.ToggleHub()
+assert(language:IsShown(),"language must stay independent of hub")
+C.ToggleHub()
+ArcaneOptions.lang.scripts.OnClick()
+ArcaneOptions.lang.scripts.OnClick()
+assert(language:IsShown() and language.point==languagePoint,"language reopens at dragged position")
+ArcaneOptions.lang.scripts.OnClick()
+print("PASS: complete grouped hub; native four-step spell effects setting, readback, errors and independent language dragging")
+
 -- Initialize the real skill bar and level-up frames, not just their
 -- module registrations. The hub above is deliberately usable pre-init.
 for _,init in ipairs(C.inits) do
@@ -600,10 +796,18 @@ local function findButton(parent,label,y)
      and (not y or (f.point and f.point[5]==y)) then return f end
  end
 end
-local hubButton=findButton(ArcaneOptions,"Arcane Nameplate Settings")
+local hubButton=findButton(ArcaneOptions,"Nameplate settings")
 click(hubButton)
 assert(ArcaneNameplatesOptions and ArcaneNameplatesOptions:IsShown())
-assert(ArcaneNameplatesOptions:GetParent()==ArcaneOptions)
+assert(ArcaneNameplatesOptions:GetParent()==UIParent)
+assertDraggable(ArcaneNameplatesOptions)
+local plateOptionsPoint=ArcaneNameplatesOptions.point
+C.ToggleHub();assert(ArcaneNameplatesOptions:IsShown());C.ToggleHub()
+click(hubButton);click(hubButton)
+assert(ArcaneNameplatesOptions.point==plateOptionsPoint)
+scaleRow.more.scripts.OnClick()
+assert(math.abs(ArcaneNameplatesOptions:GetScale()-.84)<1e-6 and math.abs(language:GetScale()-.84)<1e-6)
+scaleRow.less.scripts.OnClick()
 local panel=ArcaneNameplatesOptions
 local presets={{0,.64,1},{1,.69,0},{.37,.78,1},{1,.44,0},{1,.95,.28},{1,.59,.81}}
 local function eqColor(actual,expected)
@@ -622,10 +826,16 @@ local function checkbox(key)
 end
 local db=C.DB("nameplates")
 assert(C.ArcaneNameplatesBarColor("boss")==nil and C.ArcaneNameplatesBarColor("regular")==nil)
-local titles={{"boss",-250},{"regular",-326}}
+local titles={{"boss",-276},{"regular",-352}}
 local prior=C.ArcaneNameplatesRefresh
 local refreshes=0
 C.ArcaneNameplatesRefresh=function(force) assert(force);refreshes=refreshes+1;prior(force) end
+local animated=checkbox("animateSpecialHealth")
+assert(animated and db.animateSpecialHealth==false)
+animated:SetChecked(1);click(animated)
+assert(db.animateSpecialHealth==true and refreshes==1)
+animated:SetChecked(nil);click(animated)
+assert(db.animateSpecialHealth==false and refreshes==2)
 for _,row in ipairs(titles) do
  local category,y=row[1],row[2]
  local other=category=="boss" and "regular" or "boss"
@@ -685,4 +895,39 @@ assert(nativeBanners and not run:IsShown() and bannerHandler)
 runWorld()
 assert(not bannerHandler and nativeBanners)
 print("PASS: XP actual trough alignment; run-banner registration, fail-open behavior, native text/color, lower lane, mover, local/global scale and cleanup")
+-- Build actual detailed settings windows via their public hub buttons.
+event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
+local timerButton=findButton(ArcaneOptions,"Boss timer settings")
+local numbersButton=findButton(ArcaneOptions,"Damage number settings")
+for _,entry in ipairs({{timerButton,"ArcaneTimerOptions"},{numbersButton,"ArcaneNumbersOptions"}}) do
+ click(entry[1])
+ local popup=_G[entry[2]]
+ assert(popup and popup:IsShown() and popup:GetParent()==UIParent)
+ assertDraggable(popup)
+ local savedPoint=popup.point
+ click(entry[1]);assert(not popup:IsShown())
+ click(entry[1]);assert(popup:IsShown() and popup.point==savedPoint)
+ C.ToggleHub();assert(popup:IsShown());C.ToggleHub()
+ scaleRow.more.scripts.OnClick();assert(math.abs(popup:GetScale()-.84)<1e-6)
+ scaleRow.less.scripts.OnClick()
+ click(entry[1]);assert(not popup:IsShown())
+end
+for _,init in ipairs(C.inits) do
+ if debug.getinfo(init,"S").source=="@Windows/Stats.lua" then init() end
+end
+ArcaneStats:Show()
+click(ArcaneStats.pick);assert(ArcaneStatsMenu:IsShown())
+assertDraggable(ArcaneStatsMenu)
+local statsPoint=ArcaneStatsMenu.point
+click(ArcaneStats.pick);click(ArcaneStats.pick)
+assert(ArcaneStatsMenu:IsShown() and ArcaneStatsMenu.point==statsPoint)
+rows.stats.setScale(1.05)
+assert(ArcaneStatsMenu.point==statsPoint,"moving/scaling stats must not re-anchor the dragged picker")
+rows.stats.setScale(1)
+C.ToggleTalents()
+assert(ArcaneTalents:IsShown())
+assertDraggable(ArcaneTalents)
+assert(ArcaneDB.pos.talents,"talents drag must update its existing saved position")
+C.ToggleTalents()
+print("PASS: actual timer, damage number, nameplate, language, stats and talent popouts drag; reopening and scaling preserve user placement")
 print('PASS: all '..n..' TOC Lua modules load; 29 hub rows; UI Scale live button click, HUD Size unchanged, and all part sizing controls present')

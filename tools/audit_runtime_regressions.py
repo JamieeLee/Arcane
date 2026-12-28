@@ -58,11 +58,18 @@ assert(region.calls==2 and region.point=="RIGHT")
 # state, special classification, bar renderer and visual modules together.
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua")], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names"], cwd=ROOT, check=True)
-print("PASS: production nameplate lifecycle and swarm cost regression")
+subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated"], cwd=ROOT, check=True)
+for fps in ("40", "30"):
+    subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", fps, "250"], cwd=ROOT, check=True)
+subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", "40", "250", "15"], cwd=ROOT, check=True)
+print("PASS: event-only health lifecycle and bounded dense/sparse static/animated swarm regression")
 
-for test in ("test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
+for test in ("test_hud_bar_render.lua", "test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
     subprocess.run([lua, str(ROOT / "tools" / "tests" / test)], cwd=ROOT, check=True)
 
 # Exercise default, narrow-single and paired guardian threshold layouts.
 for width in (240, 339, 340, 380, 700):
     subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "boss-layout", str(width)], cwd=ROOT, check=True)
+
+subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "timer-animation"], cwd=ROOT, check=True)
+subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "xp-animation"], cwd=ROOT, check=True)

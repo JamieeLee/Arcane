@@ -35,7 +35,8 @@ end
 function UnitClass() return cls, cls end
 function AZS_IsStoringLevels() return native end
 function AZS_SetStoringLevels(v) native=v end
-function AZS_GetStoredLevels() return stored end
+local reads=0
+function AZS_GetStoredLevels() reads=reads+1;return stored end
 function AZS_OpenStoredLevels() opened=opened+1 end
 function GetTime() return clock end
 Arcane={ART="Art/",FONT="font",palStamp=0,cardsFade=0,Poll={}}
@@ -114,6 +115,14 @@ for key,theme in pairs(C.BarStyleData) do
   print("PASS class:",key)
 end
 stored=12;tick();assert(root.count.text=="12")
+local startReads=reads
+local firstGlow=root.glow.alpha
+for i=1,120 do clock=clock+1/120;arg1=1/120;driver.scripts.OnUpdate() end
+assert(reads-startReads<=32 and reads-startReads>=28,"stored count polling not capped")
+assert(root.glow.alpha~=firstGlow,"level-up breath stopped")
+stored=13
+for i=1,4 do clock=clock+1/120;arg1=1/120;driver.scripts.OnUpdate() end
+assert(root.count.text=="13","new stored level delayed beyond sampling window")
 root.scripts.OnClick();assert(opened==1)
 stored=0;for i=1,10 do tick() end;assert(not root.visible)
 stored=5;tick();assert(root.visible and root.count.text=="5")

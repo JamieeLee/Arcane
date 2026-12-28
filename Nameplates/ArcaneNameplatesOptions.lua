@@ -14,6 +14,7 @@ local DEFAULTS = {
 	showShrunkName = false,
 	showHealthText = true,
 	showLevelBadges = true,
+	animateSpecialHealth = false,
 	bossBarColorOn = false,
 	regularBarColorOn = false,
 	bossBarColor = { 0, 0.64, 1 },
@@ -198,25 +199,18 @@ local function UpdateControls()
 	end
 end
 
-local function BuildPanel(parent)
+local function BuildPanel()
 	if panel then return end
-	panel = CreateFrame("Frame", "ArcaneNameplatesOptions", parent or UIParent)
+	panel = CreateFrame("Frame", "ArcaneNameplatesOptions", UIParent)
 	panel:SetWidth(310)
-	panel:SetHeight(430)
-	if not parent or parent == UIParent then C.SetPartScale(panel, 1, false, true) end
-	panel:SetPoint("TOPLEFT", parent or UIParent, "TOPLEFT", 324, -62)
+	panel:SetHeight(455)
+	C.SetPartScale(panel, 1, false, true)
+	panel:SetPoint("CENTER", UIParent, "CENTER", 140, 0)
 	panel:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
 	panel:SetBackdropColor(0.05, 0.05, 0.07, 0.98)
 	panel:SetBackdropBorderColor(0.91, 0.70, 0.30, 0.8)
-	panel:EnableMouse(true)
-	panel:SetMovable(true)
-	panel:SetClampedToScreen(true)
-	panel:RegisterForDrag("LeftButton")
-	panel:SetScript("OnDragStart", function() panel:StartMoving() end)
-	panel:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)
-	panel:SetFrameStrata(parent and parent:GetFrameStrata() or "DIALOG")
+	C.MakeSettingsMovable(panel)
 	panel:Hide()
-	-- The panel is a child of the hub; the game's frame hierarchy hides it with the hub.
 	C.AboveHub(panel)
 	if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "ArcaneNameplatesOptions") end
 
@@ -229,15 +223,17 @@ local function BuildPanel(parent)
 	Checkbox(panel, "showDebuffs", "Show debuffs", "Show boss and guardian debuffs, stack counts and remaining time.", 18, -62)
 	Checkbox(panel, "hideBossName", "Hide boss / guardian names", "Hide the name label above special plates.", 18, -87)
 
-	PanelText(panel, "Regular plates", 16, -121, 280, 10, { 0.72, 0.68, 0.58 })
-	Checkbox(panel, "showShrunkName", "Show names on nameplates", "Show each regular mob name above its shrunken plate.", 18, -137)
-	Checkbox(panel, "showLevelBadges", "Show level badges", "Show the level square beside nameplate health bars. Turn this off for less clutter when many enemies are nearby.", 18, -163)
+	Checkbox(panel, "animateSpecialHealth", "Animate boss / guardian bars", "Show the damage trail, moving light and glowing edge on special enemy plates only.", 18, -112)
 
-	PanelText(panel, "Health display", 16, -198, 280, 10, { 0.72, 0.68, 0.58 })
-	Checkbox(panel, "showHealthText", "Show health numbers", "Show current / maximum health numbers inside each plate. The colored health bars remain visible either way.", 18, -214)
+	PanelText(panel, "Regular plates", 16, -145, 280, 10, { 0.72, 0.68, 0.58 })
+	Checkbox(panel, "showShrunkName", "Show names on nameplates", "Show each regular mob name above its shrunken plate.", 18, -161)
+	Checkbox(panel, "showLevelBadges", "Show level badges", "Show the level square beside nameplate health bars. Turn this off for less clutter when many enemies are nearby.", 18, -187)
 
-	MakeColorRow(panel, "boss", "Boss / guardian health color", -250)
-	MakeColorRow(panel, "regular", "Regular health color", -326)
+	PanelText(panel, "Health display", 16, -224, 280, 10, { 0.72, 0.68, 0.58 })
+	Checkbox(panel, "showHealthText", "Show health numbers", "Show current / maximum health numbers inside each plate. The colored health bars remain visible either way.", 18, -240)
+
+	MakeColorRow(panel, "boss", "Boss / guardian health color", -276)
+	MakeColorRow(panel, "regular", "Regular health color", -352)
 	UpdateControls()
 end
 
@@ -245,10 +241,9 @@ function C.ArcaneNameplatesRefreshOptions()
 	UpdateControls()
 end
 
-function C.ArcaneNameplatesToggleOptions(parent)
-	if not panel then BuildPanel(parent) end
+function C.ArcaneNameplatesToggleOptions()
+	if not panel then BuildPanel() end
 	if panel:IsShown() then panel:Hide() else
-		if parent and panel:GetParent() ~= parent then panel:SetParent(parent) end
 		C.AboveHub(panel)
 		UpdateControls()
 		panel:Show()

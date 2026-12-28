@@ -56,7 +56,7 @@ local function NewRow()
 	r.frame = f
 	f:SetWidth(w)
 	f:SetHeight(ROW_H)
-	r.bar = C.NewBar(f, w, BAR_H, true)
+	r.bar = C.NewBar(f, w, BAR_H, true, true)
 	r.bar.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(ROW_H - 6 - BAR_H))
 	r.debuffs, r.dh = {}, 0
 	r.name = C.Text(r.bar.top, C.FONT, 12, "OUTLINE", "LEFT", w - 130)
@@ -393,17 +393,23 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	end
 	local pct = math.floor(frac * 100 + 0.5)
 	if frac > 0 and pct == 0 then pct = 1 end
-	local v = C.Short(r.hp) .. " / " .. C.Short(r.hpm) .. "   |cffffd27a" .. pct .. "%|r"
-	if r.kind == "guardian" then v = C.Short(r.hp) .. "  |cffffd27a" .. pct .. "%|r" end
-	if r.gone and r.drain then v = "|cffffd27a0%|r" end
-	if r.valueText ~= v then
-		r.valueText = v
-		C.SetText(r.value, v)
-		local size = r.look.valueFont or r.look.font
-		if r.value.csize ~= size then C.SetFace(r.value, C.FONT, size, "OUTLINE") end
-		while r.value:GetStringWidth() > r.value:GetWidth() and size > 8 do
-			size = size - 0.5
-			C.SetFace(r.value, C.FONT, size, "OUTLINE")
+	local draining = r.gone and r.drain
+	if not r.valueText or r.valueHP ~= r.hp or r.valueMax ~= r.hpm
+			or r.valuePct ~= pct or r.valueKind ~= r.kind or r.valueDrain ~= draining then
+		r.valueHP, r.valueMax, r.valuePct, r.valueKind, r.valueDrain = r.hp, r.hpm, pct, r.kind, draining
+		local v
+		if draining then v = "|cffffd27a0%|r"
+		elseif r.kind == "guardian" then v = C.Short(r.hp) .. "  |cffffd27a" .. pct .. "%|r"
+		else v = C.Short(r.hp) .. " / " .. C.Short(r.hpm) .. "   |cffffd27a" .. pct .. "%|r" end
+		if r.valueText ~= v then
+			r.valueText = v
+			C.SetText(r.value, v)
+			local size = r.look.valueFont or r.look.font
+			if r.value.csize ~= size then C.SetFace(r.value, C.FONT, size, "OUTLINE") end
+			while r.value:GetStringWidth() > r.value:GetWidth() and size > 8 do
+				size = size - 0.5
+				C.SetFace(r.value, C.FONT, size, "OUTLINE")
+			end
 		end
 	end
 end

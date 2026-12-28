@@ -73,7 +73,7 @@ local function Build(name, key, label, default)
 	u.name = C.Text(u.hp.top, C.FONT, 13, "OUTLINE", "LEFT", HP_W)
 	u.name:SetPoint("BOTTOMLEFT", u.hp.frame, "TOPLEFT", 4, 6)
 
-	u.res = C.NewBar(f, HP_W - 24, RES_H, false)
+	u.res = C.NewBar(f, HP_W - 24, RES_H, false, true)
 	u.res.frame:SetPoint("TOPLEFT", u.hp.frame, "BOTTOMLEFT", 0, -9)
 	u.resText = C.Text(u.res.top, C.FONT, 9, "OUTLINE", "CENTER", HP_W)
 	u.resText:SetPoint("CENTER", u.res.frame, "CENTER", 0, 0)
@@ -137,9 +137,13 @@ local function StepPlayer(u, dt, now, pal)
 		C.BarColors(u.hp, Mix(HP_COLORS[1], LOW_COLORS[1], t, u.colA), Mix(HP_COLORS[2], LOW_COLORS[2], t, u.colM),
 			Mix(HP_COLORS[3], LOW_COLORS[3], t, u.colB))
 	end
-	local text = Unit.HealthText(math.floor(hp + 0.5), math.floor(hpm + 0.5))
-	if sh and sh > 0 then text = text .. "  |cffbde6ff+" .. C.Short(sh) .. "|r" end
-	C.SetText(u.hpText, text)
+	local thp, thpm = math.floor(hp + 0.5), math.floor(hpm + 0.5)
+	if u.textHP ~= thp or u.textMaxHP ~= thpm or u.textShield ~= sh then
+		u.textHP, u.textMaxHP, u.textShield = thp, thpm, sh
+		local text = Unit.HealthText(thp, thpm)
+		if sh and sh > 0 then text = text .. "  |cffbde6ff+" .. C.Short(sh) .. "|r" end
+		C.SetText(u.hpText, text)
+	end
 
 	-- energy, mana or rage
 	local power = Call(UnitPowerType, "player") or 0
@@ -151,7 +155,11 @@ local function StepPlayer(u, dt, now, pal)
 	end
 	if mpm > 0 then
 		C.BarStep(u.res, mp / mpm, dt, now)
-		C.SetText(u.resText, math.floor(mp + 0.5) .. " / " .. math.floor(mpm + 0.5))
+		local tmp, tmpm = math.floor(mp + 0.5), math.floor(mpm + 0.5)
+		if u.textMP ~= tmp or u.textMaxMP ~= tmpm then
+			u.textMP, u.textMaxMP = tmp, tmpm
+			C.SetText(u.resText, tmp .. " / " .. tmpm)
+		end
 		C.Vis(u.res.frame, true)
 	else
 		C.Vis(u.res.frame, false)

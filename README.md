@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.2**
+**Current release: v0.8.3**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -11,7 +11,7 @@ A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethu
 ## What's in it
 
 - **Boss timer:** a themed countdown to each boss, with the run's time.
-- **Arcane Nameplates:** Arcane's built-in replacement for the game's enemy plates, with 75%-size regular bars, Arcane's shared FRIZQT typography, one-line health values and a right-side enemy-level badge. Bosses and guardians keep their full-size styling and debuffs below. The game's **V** key controls plate visibility, and Arcane's replacement follows it. Its settings window is draggable like the other Arcane submenus.
+- **Arcane Nameplates:** Arcane's built-in replacement for the game's enemy plates, with 75%-size regular bars, Arcane's shared FRIZQT typography, one-line health values and a right-side enemy-level badge. Bosses and guardians keep their full-size styling and debuffs below. The game's **V** key controls plate visibility, and Arcane's replacement follows it. Its settings window is draggable like the other Arcane submenus. Regular enemies use the original red gradient and direct event-driven fill; boss and guardian world plates are also static by default and can optionally animate using an independent settings toggle.
 - **Boss and mini-boss bars:** animated red bars with real health numbers and debuffs, using the same global scale baseline as the rest of Arcane. Guardians sit in compact pairs below full-width bosses, with the name above each bar and HP/percent on the bar. Very narrow layouts use single full-width guardians instead of squeezing the labels.
 - **Skulls and cache markers:** a horned skull with red eyes floats over each boss, a plainer one over each awake guardian, and a glowing gold chest marks every cache waiting on the field. Markers scale with distance and fade when their target is gone; cache markers share the Boss skulls toggle.
 - **Party shields:** detected absorbs show as a glass-and-stripe overlay on each party health bar.
@@ -41,7 +41,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The release installer asset is named `ArcaneV0.8.2.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The release installer asset is named `ArcaneV0.8.3.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -194,7 +194,7 @@ Arcane Nameplates is split by responsibility rather than by individual helper:
 - `Nameplates/ArcaneNameplates.lua` owns cached pool registration, same-update reuse styling, native-region suppression and addon lifecycle.
 - `Nameplates/ArcaneNameplatesOptions.lua` owns the settings UI and saved option access.
 
-The controller delegates to these modules in TOC order. The Nameplates settings window is a movable child of the Arcane Options hub: drag its open background with the left mouse button to reposition it, and it stays clamped to the screen while still following the hub's show/hide lifecycle. This matches the movement behavior of the Timer and Damage Numbers settings subwindows. Arcane Nameplates is Arcane's required enemy-plate renderer and remains active whenever Arcane is loaded. The game's native `V` command owns enemy-plate visibility. Azeroth Survivors creates anonymous `Button` children under `WorldFrame`, hides retired plates, and reuses free pool slots. The Arcane replacement bar is parented to the same button, so it follows the game's show/hide state without binding or overriding `V`. The registry is therefore bounded by the game's high-water plate pool; no guessed cleanup timer is needed. There is no second hide checkbox. If replacement styling, projected geometry or health updates fail, the native health bar and current level remain available while Arcane retries, without intercepting V.
+The controller delegates to these modules in TOC order. The Nameplates settings window is a movable child of the Arcane Options hub: drag its open background with the left mouse button to reposition it, and it stays clamped to the screen while still following the hub's show/hide lifecycle. This matches the movement behavior of the Timer and Damage Numbers settings subwindows. Arcane Nameplates is Arcane's default enemy-plate renderer. The development diagnostic `/arcane platecompare` temporarily hands rendering back to the game, without changing saved settings or V. The game's native `V` command owns enemy-plate visibility. Azeroth Survivors creates anonymous `Button` children under `WorldFrame`, hides retired plates, and reuses free pool slots. The Arcane replacement bar is parented to the same button, so it follows the game's show/hide state without binding or overriding `V`. The registry is therefore bounded by the game's high-water plate pool; no guessed cleanup timer is needed. There is no second hide checkbox. If replacement styling, projected geometry or health updates fail, the native health bar and current level remain available while Arcane retries, without intercepting V.
 
 Arcane-owned code uses the `C.Nameplates` namespace and `arcaneNameplates*` frame state. The existing `ArcaneDB.nameplates` saved-settings key is intentionally retained so upgrades keep custom colors and display preferences. `AZSUNITS`, `AZS_UNITS` and the other `AZS_*` names belong to Azeroth Survivors and must remain unchanged; they are integration contracts, not Arcane branding.
 
@@ -218,7 +218,7 @@ Source contract: [Azeroth Survivors addon API — banners](https://github.com/He
 
 Regular Arcane Nameplates replacement bars use 75% of the native health-bar width and height (the previous regular scale was 50%). The health FontString is constrained to the bar's inner width so current/maximum health stays inside the bar rather than spilling past its edges.
 
-World-space health bars use a compact static renderer: the same metal rim, red/custom three-stop fill, gloss, dimensions and native-relative anchors, but no HUD spring, damage echo, flowing light, spark or shield layers. Health is read once per visible plate per 100 ms poll; unchanged health generates no drawing writes. Optional ordinary enemy names are FontStrings on the overlay, and missing levels do not allocate a badge until numeric metadata appears. Hidden pooled slots get only a visibility check; visible name and level changes still take effect on the very same UI update. Special-target snapshots are refreshed on world transitions and the existing 250 ms debuff poll, coalescing bursts of AZSUNITS events instead of rebuilding the boss index for each ordinary spawn.
+World-space health bars use a compact renderer with the same metal rim, three-stop fill, gloss, dimensions and native-relative anchors. Optional regular-plate animation adds three lazy regions for the damage trail, moving sheen and spark; settled plates perform no animation writes. Visible name and level changes still take effect on the same UI update. An event-maintained active list avoids visiting the hidden high-water pool every frame, with a 100 ms **visibility-only** reconciliation. Health changes now enter an experimental FIFO queue through the native StatusBar `OnValueChanged` callback, preserving existing native hooks. A pending plate is sampled only once even if it receives multiple hits, with a burst cap of 48 and sustained budget of 1,200 samples per second. No periodic health polling or missed-event recovery is enabled in this strict development test; initial styling, reuse and actual geometry changes still read current native health. Geometry and palette maintenance are independent (250 ms in small fights, staggered at approximately 3 Hz per plate in crowds); animation remains active-only and crowd-budgeted. Boss debuff metadata retains its own 250 ms poll. Use `/arcane plateevents` for live callback and sample counts, and `/arcane platecompare` to manually compare native rendering.
 
 The Lua 5.1 swarm regression models 150 active enemies (names, health and levels enabled), 500 hidden pool entries, and 120 UI updates/second. Compared with the prior v0.8.1 candidate, it creates 300 rather than 900 replacement frames and 1,350 rather than 2,250 textures. Stationary health reads fall from 3,000 to 1,500 per simulated second, flowing texture-coordinate writes from 1,500 to zero, and the rapid reuse scenario makes four rather than 120 boss API calls. This measures Lua/client API operations under a controlled mock, not live engine FPS; compare live FPS in Onyxia's Lair for the actual performance impact.
 
@@ -274,6 +274,83 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.3 — December 28, 2026
+
+**A lighter HUD, cleaner enemy plates and organized settings**
+
+- Enemy nameplates now respond to native health changes rather than repeatedly reading every nearby enemy's health. Duplicate hits are coalesced, and large swarms use a bounded update budget. Regular enemy plates retain the red gradient, metal rim, name, health and level badge without a moving sheen or delayed damage trail.
+- World-space boss and guardian plates use the same clean style by default, with optional animation for special enemies. Native nameplate visibility and individual settings are retained.
+- Player and party health and power, XP, boss HUD bars and the zone timer keep their original animations while reducing redundant texture, geometry, text and shield-region work. XP and stored-level-up text also avoid unnecessary refreshes.
+- The reorganized settings hub keeps all existing toggles and size controls visible. UI Scale and HUD Size sit together at the top, with Combat, Player & Party, Minimap and Windows & Tools groups below.
+- A new Spell effects slider offers Off, Low, Medium and High through the game's native graphics settings. The timer, damage-number, nameplate, language, stats and talents dialogs can be dragged without unlocking the HUD.
+- Updated runtime regression tests cover swarm health events, plate reuse, HUD animation, scaling, settings coverage, drag behavior and graphics-setting synchronization.
+
+**Performance notes:** Enemy health updates rely on the client's native callbacks; there is no automatic health-polling fallback. Actual FPS gains vary with the run, effects and hardware. Use `/arcane plateevents` to inspect callback activity and `/arcane platecompare` to compare the native plates and restore Arcane's renderer manually.
+
+
+### v0.8.3-dev.6 — December 28, 2026
+
+**One organized settings hub**
+
+- UI Scale and HUD Size are together at the top; combat, player and party, minimap, and window controls are grouped below. All existing toggles and independent sizes remain directly accessible, with no extra navigation.
+- Added a four-position Spell effects slider: Off, Low, Medium and High. It reads and writes the game's native graphics settings only when needed, preserving the selected detail when effects are turned off. Arcane does not overwrite the game's saved settings at startup.
+- Timer, damage-number, nameplate and language dialogs are independently movable without unlocking the HUD. The stats picker and talents window can also be dragged. Nameplate and language dialogs reopen at their last position during the session.
+- Existing HUD and nameplate visuals, event-driven health updates and performance changes are unchanged. Updated runtime tests check every registered control, independent drag and scale behavior, graphics-setting synchronization and rejected writes.
+
+
+### v0.8.3-dev.5 — December 28, 2026
+
+**Consistent enemy health plates**
+
+- Regular enemy plates retain their shaded red gradient, metal rim, HP text and level badge. Their fill follows native health events directly, without the delayed damage trail, traveling light or spark.
+- World-space boss, final-boss and guardian plates use the same static gradient by default. The optional nameplate settings switch enables their animations only, identified by the existing special-target index.
+- The player, party, power, XP, zone timer and separate boss HUD bars are untouched. The strict event-only experiment and manual comparison commands remain unchanged; stable v0.8.2 is untouched.
+- Runtime checks cover static swarms, special-only animation, a pooled boss becoming a regular mob, scale changes and reuse. In-game performance still needs testing.
+
+
+### v0.8.3-dev.4 — December 28, 2026
+
+**Experimental event-driven enemy health**
+
+- Enemy nameplates now listen for native health-bar changes instead of querying every visible enemy on a timer. Multiple hits before a plate is drawn are combined into one read of its latest health.
+- Retains the original compact renderer, animated damage trail, sheen and glow, name, level, scale, class art and native V visibility. Boss and guardian world plates use the same health-event path; the separate HUD boss bars are unchanged.
+- Separates health events from geometry and metadata checks, preserving immediate initialization/reuse and late levels. A bounded FIFO spreads large simultaneous hits across frames; the 48-per-frame burst cap and 1,200/second sustained sample budget prevent unbounded work.
+- **Strict dev experiment:** no automatic health-polling fallback. If the shipped game fails to deliver a native callback, health may appear stale until another callback or plate reinitialization. Use `/arcane plateevents` to report session hook acceptance, callbacks, samples, changes and pending work. `/arcane platecompare` still restores native rendering manually and detaches Arcane's owned health callbacks.
+- Regression coverage models missing callbacks, maximum-only updates, preserved handlers, repeated hits, hidden/reused pool entries and sparse versus dense swarms. No live game FPS or client callback guarantee is claimed; stable remains v0.8.2 and dev.3 is the rollback build.
+
+
+### v0.8.3-dev.3 — December 28, 2026
+
+**Swarm performance and runtime cleanup**
+
+- Enemy plates keep their original artwork, health effects, names, levels and visibility. Active plates now have their own lifecycle-managed list rather than scanning every hidden pooled slot every frame.
+- Large swarms spread regular health and animation updates across render frames with a bounded work budget. New and reused plates still draw immediately; late enemy levels update on the same frame. Boss and guardian health cadence is unchanged.
+- Repeated health-label fitting, settled counter easing, damage-meter label keys and boss value formatting avoid redundant work. Removed unused legacy nameplate visual references and write-only fields, without deleting options or artwork.
+- For in-game comparisons, `/arcane platecompare` temporarily restores native enemy plates without changing V or saved preferences. Run it again to restore Arcane. The existing animation checkbox remains available.
+- Added runtime checks for 150 enemies at 120 simulated frames/second and 250 at 30/40, including per-frame work budgets, pooled reuse, missed visibility callbacks and restoration of native plates. Game FPS remains to be measured with a live test. Stable v0.8.2 is unchanged.
+
+
+### v0.8.3-dev.2 — December 28, 2026
+
+**Lighter animated HUD**
+
+- Player and party health, mana, rage and energy, the XP bar, and boss/guardian health now share a cheaper animation path. The original spring movement, damage echo, low-health pulse, glowing edge, shield stripes and boss death drain remain. Bars that never receive shield data no longer allocate unused shield regions.
+- Continuous flowing light remains on the full HUD. Only its decorative scrolling texture coordinates are sampled at up to 60 Hz when the fill is stationary; the fill and combat response continue to update every frame.
+- The zone timer retains both flowing-light layers, its glow, periodic sheen, gems and every zone particle motif. Stable geometry and unchanged clock text avoid redundant updates; moving timer fill geometry is drawn to the nearest 1/16 UI unit while its underlying timing remains exact.
+- The XP caption and pace avoid unnecessary formatting and run-clock reads. Level-up wrap and flash are preserved. Stored level-up count is read at up to 30 Hz while the glow and pop continue to animate every frame.
+- The tiny enemy plates retain the dev.1 experimental renderer. No artwork or user-facing options are removed.
+- New runtime tests exercise the original HUD motion, absorb changes, XP level transitions, timer themes and pause/resume, count refresh, Calm mode and boss layout. Mock-renderer counts indicate less work; in-game FPS and visual fidelity still require testing. Stable v0.8.2 is unchanged.
+
+
+### v0.8.3-dev.1 — December 27, 2026
+
+**Experimental lightweight enemy health animation**
+
+- Restores smooth health movement, a pale damage trail, the moving sheen and glowing edge on regular enemy plates using a single frame and three lazily allocated effect regions.
+- Animates only changing plates at 20 Hz in smaller fights and 10 Hz in crowded fights (40 or more active animations). Settled plates do not scroll or animate. The existing Calm mode still suppresses flowing light.
+- Turn **Animate regular health bars** off in Arcane Nameplate Settings to compare against the v0.8.2 static renderer without a reload. Names, levels, health numbers, class theme, native visibility, scale, and the world boss/guardian and HUD boss bars retain their existing behavior.
+- Development test only. In-game FPS and visual fidelity need confirmation; no new stable release is published.
+
 ### v0.8.2 — December 27, 2026
 
 **Smoother boss bars and lighter enemy nameplates**

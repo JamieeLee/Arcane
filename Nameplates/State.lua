@@ -123,6 +123,7 @@ local function CaptureNativeState(frame)
 end
 
 local function RestoreNativeState(frame)
+	if P.Visuals and P.Visuals.StopAnimation then P.Visuals.StopAnimation(frame) end
 	if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
 	if type(frame.arcaneNameplatesNativeState) == "table" then
 		for i = 1, table.getn(frame.arcaneNameplatesNativeState) do
@@ -166,6 +167,7 @@ local function FallbackNative(frame, delay)
 end
 
 local function HideArcanePresentation(frame)
+	if P.Visuals and P.Visuals.StopAnimation then P.Visuals.StopAnimation(frame) end
 	if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
 	if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	if frame.arcaneNameplatesBossGuardianLabelHolder then frame.arcaneNameplatesBossGuardianLabelHolder:Hide() end
@@ -192,6 +194,8 @@ local function InstallLifecycleHooks(frame)
 	local oldOnHide = frame:GetScript("OnHide")
 	frame:SetScript("OnShow", function()
 		if oldOnShow then oldOnShow() end
+		if P.nativeComparison then return end
+		if P.OnPlateVisibilityChanged then P.OnPlateVisibilityChanged(frame, true) end
 		-- The game reuses hidden pool entries. Suppress the stale Arcane overlay,
 		-- but leave the native presentation available until the replacement succeeds.
 		frame.arcaneNameplatesPendingReuse = true
@@ -201,6 +205,8 @@ local function InstallLifecycleHooks(frame)
 	end)
 	frame:SetScript("OnHide", function()
 		if oldOnHide then oldOnHide() end
+		if P.nativeComparison then return end
+		if P.OnPlateVisibilityChanged then P.OnPlateVisibilityChanged(frame, false) end
 		frame.arcaneNameplatesPendingReuse = true
 		frame.arcaneNameplatesWasShown = false
 		HideArcanePresentation(frame)
@@ -219,6 +225,7 @@ local function RefreshIdentity(frame)
 	-- previous unit name avoids showing a stale boss-style overlay.
 	local nameChanged = currentName ~= oldName
 	local changed = nameChanged or reactivated
+	if not changed and currentLevel == oldLevel then return true, false, false end
 
 	if changed and not frame.arcaneNameplatesNativeRestored then
 		-- Restore the one original snapshot before reapplying Arcane's child visuals.

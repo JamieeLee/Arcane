@@ -13,6 +13,7 @@ function C.Smooth(p)
 end
 
 function C.Toward(cur, target, rate, dt)
+	if cur == target then return target end
 	local v = cur + (target - cur) * (1 - math.exp(-rate * dt))
 	if math.abs(target - v) < 0.001 then return target end -- land, so the writes stop
 	return v
@@ -20,6 +21,7 @@ end
 
 -- a critically damped spring: no overshoot, no stepping
 function C.Spring(pos, vel, target, omega, dt)
+	if pos == target and vel == 0 then return target, 0 end
 	local x = pos - target
 	local e = math.exp(-omega * dt)
 	local c = vel + omega * x
@@ -28,6 +30,7 @@ end
 
 -- an exponential approach that lands exactly on its target
 function C.Ease(cur, target, k)
+	if cur == target then return target end
 	local v = cur + (target - cur) * k
 	if v - target < 0.0015 and target - v < 0.0015 then return target end
 	return v

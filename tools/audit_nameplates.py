@@ -112,7 +112,7 @@ require("local function DiscoverNativePool(children)" in CONTROLLER
         and 'SafeCall("plate discovery", P.State.IdentifyNameplate, frame)' in CONTROLLER,
         "unseen WorldFrame buttons must go through the exact native signature")
 require("local function ScanNameplates()" in CONTROLLER
-        and "return P.State.RegisterPlate(frame, knownPlates, orderedPlates)" in CONTROLLER
+        and "P.State.RegisterPlate(frame, knownPlates, orderedPlates)" in CONTROLLER
         and 'SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)' in CONTROLLER,
         "known pool entries must refresh their identity and reuse state")
 require("ScanNameplates()" in CONTROLLER and "scanFrame:SetScript(\"OnUpdate\"" in CONTROLLER,
@@ -121,7 +121,7 @@ require("WorldFrame:GetNumChildren()" in CONTROLLER
         and "now >= nextPoolProbe" in CONTROLLER
         and CONTROLLER.count("WorldFrame:GetChildren()") == 1,
         "full WorldFrame child discovery must be triggered by pool growth or fallback probe")
-require('C.Poll.Add("nameplates.overlay"' in CONTROLLER
+require('C.Poll.Add("nameplates.geometry"' in CONTROLLER
         and 'C.Poll.Add("nameplates.debuffs"' in CONTROLLER
         and "overlayClock" not in CONTROLLER and "debuffClock" not in CONTROLLER,
         "nameplate data polling must use Arcane's shared bus")
@@ -136,7 +136,8 @@ require("P.State.FallbackNative" in CONTROLLER and "local function FallbackNativ
         "a failed replacement must return ownership to the native bar")
 require("and frame.arcaneNameplatesOverlay:IsVisible() then" in CONTROLLER,
         "only hide native visuals when a replacement is visible")
-require("pcall(SyncOne, frame)" in VISUALS,
+require("pcall(SyncOne, frame, now)" in VISUALS
+        and "pcall(C.PlateBarAnimate, bar, now, calm)" in VISUALS,
         "health update failures must be isolated per nameplate")
 require("frame.arcaneNameplatesLevelChangedPending" in STATE
         and 'SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame)' in CONTROLLER,
@@ -163,16 +164,41 @@ require("C.NewPlateBar(frame, width, height)" in VISUALS
         and "frame.arcaneNameplatesOverlay = bar.frame" in VISUALS,
         "the Arcane bar must use the compact renderer and remain parented to the native plate")
 bars = (ROOT / "Core/Bars.lua").read_text(encoding="utf-8")
-plate_bar = bars.split("function C.NewPlateBar", 1)[1].split("function C.BarLayout", 1)[0]
+plate_bar = bars.split("function C.NewPlateBar", 1)[1].split("local function DrawPlateFill", 1)[0]
+plate_effects = bars.split("local function EnsurePlateEffects", 1)[1].split("function C.BarLayout", 1)[0]
 require(plate_bar.count("CreateFrame(") == 1 and plate_bar.count("C.Tex(") == 7
         and "C.Layer(" not in plate_bar and "C.BarShield(" not in plate_bar
         and "SetTexCoord(" not in plate_bar and "C.Spring(" not in plate_bar,
-        "world plates must not allocate the animated HUD renderer or perform per-tick effects")
+        "world plates must keep their seven base regions and single frame")
+require(plate_effects.count("C.Tex(") == 3 and "CreateFrame(" not in plate_effects
+        and "C.Layer(" not in plate_effects and "C.BarShield(" not in plate_effects
+        and "C.Spring(" not in plate_effects and "GetValue(" not in plate_effects
+        and "GetMinMaxValues(" not in plate_effects,
+        "animated special plates must only use three lazy effect regions and cached health")
+require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
+        and "local GEOMETRY_SWARM, ANIMATION_SWARM = 64, 40" in VISUALS
+        and "local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48" in VISUALS
+        and "SliceBudget" in VISUALS and "P.Visuals.SwarmTick" in CONTROLLER
+        and "P.OnPlateVisibilityChanged" in STATE and "nextVisibilityProbe" in CONTROLLER
+        and 'C.Poll.Add("nameplates.animation", 0.05' in CONTROLLER
+        and "P.Visuals.StopAnimation(frame)" in STATE
+        and 'frame.arcaneNameplatesAppliedCategory == "boss" and P.Option("animateSpecialHealth")' in VISUALS
+        and 'frame.arcaneNameplatesAppliedCategory ~= "boss"' in VISUALS
+        and '"animateSpecialHealth"' in OPTIONS
+        and '"animateRegularHealth"' not in OPTIONS,
+        "nameplate animation must be active-only, crowd-budgeted and independently switchable")
+geometry = VISUALS.split("local function CheckGeometry(frame)", 1)[1].split("local function SyncOne(frame, now)", 1)[0]
+require("GetValue(" not in geometry and "GetMinMaxValues(" not in geometry
+        and 'pcall(source.SetScript, source, "OnValueChanged", Changed)' in VISUALS
+        and "local function DrainHealth(now, onError)" in VISUALS
+        and "DrainHealth(now, onError)" in VISUALS
+        and "SyncOverlayValues" not in VISUALS and "nameplates.overlay" not in CONTROLLER,
+        "strict native-event health test must not silently fall back to periodic health polls")
 require("C.BarStep(" not in VISUALS and "C.PlateBarStep(" in VISUALS
         and "UpdatePlateHealthText(frame, value, maximum)" in VISUALS,
         "nameplate health draws must use the compact bar and share the native health read")
 require("local activePlates = {}" in CONTROLLER
-        and "P.Visuals.SyncOverlayValues, activePlates" in CONTROLLER
+        and "P.Visuals.SyncGeometry, activePlates" in CONTROLLER
         and "P.State.RefreshIdentity, frame" in CONTROLLER,
         "hidden pooled plates must be excluded from identity and health jobs")
 require("C.SetPartScale(overlay" not in VISUALS and "P.Visuals.IsDrawable" in VISUALS,
@@ -229,16 +255,11 @@ require("bossGuardianNames = {}" in SPECIAL and "bossGuardianUnitsByName = {}" i
         "boss identity indexes must be rebuilt together")
 require("debuffCache[unitID]" in SPECIAL and "runTimeRead" in SPECIAL,
         "special-target and debuff fallback queries must remain cached")
-require('CreateFrame("Frame", "ArcaneNameplatesOptions", parent or UIParent)' in OPTIONS,
-        "the settings frame must continue to inherit visibility from its parent")
-for token in (
-    "panel:SetMovable(true)",
-    "panel:SetClampedToScreen(true)",
-    'panel:RegisterForDrag("LeftButton")',
-    'panel:SetScript("OnDragStart", function() panel:StartMoving() end)',
-    'panel:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)',
-):
-    require(token in OPTIONS, f"the Nameplates settings window must support dragging: {token!r}")
+require('CreateFrame("Frame", "ArcaneNameplatesOptions", UIParent)' in OPTIONS
+        and 'C.SetPartScale(panel, 1, false, true)' in OPTIONS,
+        "nameplate settings must be an independently scaled dialog")
+require("C.MakeSettingsMovable(panel)" in OPTIONS,
+        "nameplate settings must use shared drag behavior")
 require('P.Option("hideShrunkPlates")' not in CONTROLLER
         and 'd["hideShrunkPlates"] = nil' in CONTROLLER
         and "hideShrunkPlates" not in VISUALS + OPTIONS,
@@ -249,7 +270,7 @@ require('C.DB("nameplates"' in CONTROLLER and 'C.DB("nameplates"' in OPTIONS,
         "the existing ArcaneDB.nameplates saved-variable contract must remain stable")
 require('arg1 == "AZSUNITS"' in CONTROLLER and "AZS_UNITS" in SPECIAL,
         "game integration identifiers must remain unchanged")
-require('C.LText(nameplatesButton.text, "Arcane Nameplate Settings")' in CORE_OPTIONS,
+require('C.LText(nameplatesButton.text, "Nameplate settings")' in CORE_OPTIONS,
         "the Arcane hub must label the Nameplate Settings button correctly")
 require("C.ArcaneNameplatesToggleOptions" in CORE_OPTIONS,
         "the options hub must call the canonical Arcane entry point")

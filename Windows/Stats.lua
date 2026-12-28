@@ -119,7 +119,7 @@ end
 -- Position the picker when it opens: prefer right, flip left, then clamp.
 -- Compare physical screen coordinates so UI scaling cannot clip the menu.
 local function PlaceMenu()
-	if not (root and menu) then return end
+	if not (root and menu) or menu.manuallyPlaced then return end
 	local scale = root:GetEffectiveScale() or 1
 	local uiScale = UIParent:GetEffectiveScale() or 1
 	local l, r, t = root:GetLeft(), root:GetRight(), root:GetTop()
@@ -158,11 +158,13 @@ local function BuildMenu()
 	menu:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
 	menu:SetBackdropColor(0.04, 0.04, 0.05, 0.96)
 	menu:SetBackdropBorderColor(0.91, 0.70, 0.30, 0.7)
-	menu:EnableMouse(true)
+	C.MakeSettingsMovable(menu, function() menu.manuallyPlaced = true end)
 	menu:Hide()
-	menu.title = C.Text(menu, C.FONT, 10, nil, "CENTER", 140)
-	menu.title:SetPoint("TOP", menu, "TOP", 0, -6)
+	menu.title = C.Text(menu, C.FONT, 10, nil, "LEFT", 124)
+	menu.title:SetPoint("TOPLEFT", menu, "TOPLEFT", 5, -6)
 	C.LText(menu.title, "Pick the stats to show")
+	local close = C.Button(menu, 16, 16, "x", function() menu:Hide() end)
+	close:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -3, -3)
 	menu.items = {}
 	for i = 1, table.getn(STATS) do
 		local st = STATS[i]
