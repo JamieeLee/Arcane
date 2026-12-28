@@ -736,12 +736,12 @@ local titles={{"boss",-276},{"regular",-352}}
 local prior=C.ArcaneNameplatesRefresh
 local refreshes=0
 C.ArcaneNameplatesRefresh=function(force) assert(force);refreshes=refreshes+1;prior(force) end
-local animated=checkbox("animateRegularHealth")
-assert(animated and db.animateRegularHealth==true)
-animated:SetChecked(nil);click(animated)
-assert(db.animateRegularHealth==false and refreshes==1)
+local animated=checkbox("animateSpecialHealth")
+assert(animated and db.animateSpecialHealth==false)
 animated:SetChecked(1);click(animated)
-assert(db.animateRegularHealth==true and refreshes==2)
+assert(db.animateSpecialHealth==true and refreshes==1)
+animated:SetChecked(nil);click(animated)
+assert(db.animateSpecialHealth==false and refreshes==2)
 for _,row in ipairs(titles) do
  local category,y=row[1],row[2]
  local other=category=="boss" and "regular" or "boss"

@@ -174,7 +174,7 @@ require(plate_effects.count("C.Tex(") == 3 and "CreateFrame(" not in plate_effec
         and "C.Layer(" not in plate_effects and "C.BarShield(" not in plate_effects
         and "C.Spring(" not in plate_effects and "GetValue(" not in plate_effects
         and "GetMinMaxValues(" not in plate_effects,
-        "animated regular plates must only use three lazy effect regions and cached health")
+        "animated special plates must only use three lazy effect regions and cached health")
 require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
         and "local GEOMETRY_SWARM, ANIMATION_SWARM = 64, 40" in VISUALS
         and "local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48" in VISUALS
@@ -182,8 +182,10 @@ require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
         and "P.OnPlateVisibilityChanged" in STATE and "nextVisibilityProbe" in CONTROLLER
         and 'C.Poll.Add("nameplates.animation", 0.05' in CONTROLLER
         and "P.Visuals.StopAnimation(frame)" in STATE
-        and 'P.Option("animateRegularHealth")' in VISUALS
-        and '"animateRegularHealth"' in OPTIONS,
+        and 'frame.arcaneNameplatesAppliedCategory == "boss" and P.Option("animateSpecialHealth")' in VISUALS
+        and 'frame.arcaneNameplatesAppliedCategory ~= "boss"' in VISUALS
+        and '"animateSpecialHealth"' in OPTIONS
+        and '"animateRegularHealth"' not in OPTIONS,
         "nameplate animation must be active-only, crowd-budgeted and independently switchable")
 geometry = VISUALS.split("local function CheckGeometry(frame)", 1)[1].split("local function SyncOne(frame, now)", 1)[0]
 require("GetValue(" not in geometry and "GetMinMaxValues(" not in geometry

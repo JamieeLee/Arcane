@@ -14,7 +14,7 @@ local DEFAULTS = {
 	showShrunkName = false,
 	showHealthText = true,
 	showLevelBadges = true,
-	animateRegularHealth = true,
+	animateSpecialHealth = false,
 	bossBarColorOn = false,
 	regularBarColorOn = false,
 	bossBarColor = { 0, 0.64, 1 },
@@ -230,11 +230,11 @@ local function BuildPanel(parent)
 	Checkbox(panel, "showDebuffs", "Show debuffs", "Show boss and guardian debuffs, stack counts and remaining time.", 18, -62)
 	Checkbox(panel, "hideBossName", "Hide boss / guardian names", "Hide the name label above special plates.", 18, -87)
 
-	PanelText(panel, "Regular plates", 16, -121, 280, 10, { 0.72, 0.68, 0.58 })
-	Checkbox(panel, "showShrunkName", "Show names on nameplates", "Show each regular mob name above its shrunken plate.", 18, -137)
-	Checkbox(panel, "showLevelBadges", "Show level badges", "Show the level square beside nameplate health bars. Turn this off for less clutter when many enemies are nearby.", 18, -163)
+	Checkbox(panel, "animateSpecialHealth", "Animate boss / guardian bars", "Show the damage trail, moving light and glowing edge on special enemy plates only.", 18, -112)
 
-	Checkbox(panel, "animateRegularHealth", "Animate regular health bars", "Glide health, show a damage trail and moving light only while health changes. Turn off for the v0.8.2 static renderer.", 18, -189)
+	PanelText(panel, "Regular plates", 16, -145, 280, 10, { 0.72, 0.68, 0.58 })
+	Checkbox(panel, "showShrunkName", "Show names on nameplates", "Show each regular mob name above its shrunken plate.", 18, -161)
+	Checkbox(panel, "showLevelBadges", "Show level badges", "Show the level square beside nameplate health bars. Turn this off for less clutter when many enemies are nearby.", 18, -187)
 
 	PanelText(panel, "Health display", 16, -224, 280, 10, { 0.72, 0.68, 0.58 })
 	Checkbox(panel, "showHealthText", "Show health numbers", "Show current / maximum health numbers inside each plate. The colored health bars remain visible either way.", 18, -240)

@@ -325,11 +325,13 @@ C.OnInit(function()
 	local d = C.DB("nameplates", {
 		showDebuffs = true, hideBossName = false,
 		showShrunkName = false, showHealthText = true,
-		showLevelBadges = true, animateRegularHealth = true,
+		showLevelBadges = true, animateSpecialHealth = false,
 	})
 	-- Arcane Nameplates is always active while Arcane is loaded; remove its retired global toggle.
 	d["enabled"] = nil
 	d["hideShrunkPlates"] = nil
+	-- The regular-plate experiment is retired; old dev saves must not re-enable it.
+	d["animateRegularHealth"] = nil
 	scanFrame = CreateFrame("Frame", "ArcaneNameplatesDriver")
 	scanFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 	scanFrame:RegisterEvent("CHAT_MSG_ADDON")

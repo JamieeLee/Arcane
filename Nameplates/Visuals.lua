@@ -254,7 +254,7 @@ local function UpdatePlateLevelBadge(frame)
 	if not badge:IsShown() then badge:Show() end
 end
 
--- Dense, reused list of changing regular plates only. A pooled hide, style
+-- Dense, reused list of changing special plates only. A pooled hide, style
 -- reset or native fallback removes the entry in O(1); no idle plate scan.
 local animating = {}
 local animationIndex = {}
@@ -300,7 +300,7 @@ local function ResetSlice(slice)
 end
 
 local function AnimateOne(frame, now, calm, onError)
-	if frame.arcaneNameplatesAppliedCategory ~= "regular" or not frame:IsVisible()
+	if frame.arcaneNameplatesAppliedCategory ~= "boss" or not frame:IsVisible()
 			or not frame.arcaneNameplatesOverlay:IsShown() then
 		StopAnimation(frame)
 		return false
@@ -548,7 +548,7 @@ local function SyncOne(frame, now)
 			or minimum ~= frame.arcaneNameplatesLastMinimum then
 		healthEvents.changes = healthEvents.changes + 1
 		local target = (value - minimum) / range
-		if frame.arcaneNameplatesAppliedCategory == "regular" and P.Option("animateRegularHealth")
+		if frame.arcaneNameplatesAppliedCategory == "boss" and P.Option("animateSpecialHealth")
 				and maximum == frame.arcaneNameplatesLastMaximum and minimum == frame.arcaneNameplatesLastMinimum then
 			if C.PlateBarTarget(bar, target, now) then
 				StartAnimation(frame)

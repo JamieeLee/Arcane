@@ -152,7 +152,9 @@ local function benchmark()
     local healthEvery=math.floor(fps/10+.5)
     local animationEvery=math.max(1,math.floor(fps/20+.5))
     opts.showShrunkName=arg and arg[3]=="names" or false
-    opts.animateRegularHealth=arg and arg[4]=="animated" or false
+    opts.animateSpecialHealth=arg and arg[4]=="animated" or false
+    -- Legacy baseline support only. Current regular mobs must ignore this flag.
+    opts.animateRegularHealth=opts.animateSpecialHealth
     for i=1,active do make("Whelp",true) end
     for i=1,hidden do make("Dormant",false) end
     reset();scan();sync();debuffs()
@@ -210,7 +212,7 @@ local function benchmark()
         if phase==1 then stationary=collect()
         elseif phase==2 then
             changed=collect()
-            if not baseline and opts.animateRegularHealth then
+            if not baseline then
                 for i=1,60 do now=now+.05;scan();sync();animate() end
                 for i=1,active do
                     local frame=WorldFrame.children[i]
@@ -222,7 +224,7 @@ local function benchmark()
             end
         else spawn=collect() end
     end
-    print("swarm active="..active.." hit="..affected.." fps="..fps.." names="..tostring(opts.showShrunkName).." animated="..tostring(opts.animateRegularHealth).." frames="..frames.." textures="..textures)
+    print("swarm active="..active.." hit="..affected.." fps="..fps.." names="..tostring(opts.showShrunkName).." special-animation="..tostring(opts.animateSpecialHealth).." frames="..frames.." textures="..textures)
     report("stationary",stationary);report("combat",changed);report("reuse",spawn)
     if not baseline then
         -- Two frames/plate (bar + level badge); nine textures (seven bar
@@ -237,20 +239,11 @@ local function benchmark()
         assert(changed.health>0 and changed.health<=math.min(1248,affected*math.ceil(fps/healthEvery)) and changed.range==changed.health, "only changed native bars may be sampled")
         if affected<active then assert(changed.health==affected*(math.ceil(fps/healthEvery)-1), "sparse events must not sample untouched plates") end
         assert(changed.frames==0, "animation must not allocate additional frames")
-        if opts.animateRegularHealth then
-            assert(changed.flow>0 and changed.flow<=1200, "crowded animation must budget UV writes")
-            assert(changed.peakUV<=87, "swarm animation burst exceeded budget")
-            assert(changed.textures==affected*3, "only three lazily allocated regions per struck plate")
-            -- After the combat animation settles, all 150 plates must return
-            -- to the released renderer's zero idle visual writes.
-            for i=1,40 do now=now+.05;animate() end
-            reset()
-            for i=1,40 do now=now+.05;animate() end
-            assert(n("widthWrite")==0 and n("texCoordWrite")==0 and n("anchorWrite")==0
-                and n("colorWrite")==0 and n("alphaWrite")==0 and n("visible")==0,
-                "settled animation queue must be empty")
-        else
-            assert(changed.flow==0 and changed.textures==0)
+        assert(changed.flow==0 and changed.textures==0,
+            "regular swarms must never allocate effect art or animate, even when special animation is enabled")
+        for i=1,active do
+            local b=WorldFrame.children[i].arcaneNameplatesHealthBar
+            assert(not b.plateEcho and not b.plateFlow and not b.plateSpark)
         end
         assert(spawn.boss<=5,"boss/guardian index refreshed per spawn instead of coalesced")
         assert(#errors==0,"swarm produced runtime errors")
@@ -435,7 +428,7 @@ dofile("Nameplates/ArcaneNameplatesOptions.lua")
 local db=C.DB("nameplates")
 db.bossBarColorOn=true;db.bossBarColor={.1,.2,.3}
 db.regularBarColorOn=true;db.regularBarColor={.4,.5,.6}
-assert(C.ArcaneNameplatesOption("animateRegularHealth")==true)
+assert(C.ArcaneNameplatesOption("animateSpecialHealth")==false)
 assert(C.ArcaneNameplatesBarColor("boss")[2]==.2)
 assert(C.ArcaneNameplatesBarColor("regular")[3]==.6)
 C.ArcaneNameplatesRefresh(true);scan();sync()
@@ -460,79 +453,102 @@ event="CHAT_MSG_ADDON";arg1="AZSUNITS";driver.scripts.OnEvent()
 now=now+.25;debuffs();scan()
 assert(fresh.arcaneNameplatesAppliedCategory=="boss")
 assert(fresh.arcaneNameplatesOverlay:GetWidth()==100 and freshSource:GetAlpha()==0)
--- Real renderer + active scheduler: same native data and geometry, reversible
--- static fallback, calm behavior, late level independence and safe reuse.
+-- All plates are direct by default, including recognized special targets.
+local defaultSpecial=fresh.arcaneNameplatesHealthBar
+freshSource:SetValue(39);now=now+.1;sync();now=now+.05;animate()
+near(defaultSpecial.fillA:GetWidth()+defaultSpecial.fillB:GetWidth(),39)
+assert(not defaultSpecial.plateEcho and not defaultSpecial.plateFlow and not defaultSpecial.plateSpark)
+-- The regular gradient is direct and stable, even if the retired option
+-- remains in a dev client's saved settings.
 db.animateRegularHealth=true
+db.animateSpecialHealth=true
 C.ArcaneNameplatesRefresh(true);scan();sync()
 local rb=regular.arcaneNameplatesHealthBar
 local native=regular.arcaneNameplatesNativeBar
 local function drawWidth() return rb.fillA:GetWidth()+rb.fillB:GetWidth() end
-native:SetValue(100);now=now+.1;sync()
-for i=1,25 do now=now+.05;animate() end
-near(drawWidth(),75)
-native:SetValue(35);now=now+.1;sync()
-assert(regular.arcaneNameplatesHealthText.text=="35/100", "numeric HP must update immediately")
-near(drawWidth(),75)
 reset()
+native:SetValue(35);now=now+.1;sync()
+near(drawWidth(),75*.35)
+assert(regular.arcaneNameplatesHealthText.text=="35/100")
+assert(not rb.plateEcho and not rb.plateFlow and not rb.plateSpark)
 now=now+.05;animate()
-assert(drawWidth()>75*.35 and drawWidth()<75, "damage should glide, not snap")
-assert(rb.plateEcho:IsShown() and rb.plateFlow:IsShown() and rb.plateSpark:IsShown())
-assert(n("hp")==0 and n("range")==0, "animation may not re-read the game")
--- Subsequent hit during the transition never jumps back to the old target.
-local before=drawWidth()
-native:SetValue(20);now=now+.05;sync();near(drawWidth(),before)
-now=now+.05;animate();assert(drawWidth()<=before)
--- Calm mode stops only the moving light; damage still animates.
+assert(n("texCoordWrite")==0 and n("create:Texture")==0)
+-- Only a recognized named boss/guardian can animate. The same geometry,
+-- native event-only health, damage motion and calm-mode rules apply.
+local sb=fresh.arcaneNameplatesHealthBar
+local function specialWidth() return sb.fillA:GetWidth()+sb.fillB:GetWidth() end
+freshSource:SetValue(100);now=now+.1;sync()
+for i=1,25 do now=now+.05;animate() end
+near(specialWidth(),100)
+freshSource:SetValue(35);now=now+.1;sync()
+assert(fresh.arcaneNameplatesHealthText.text=="35/100")
+near(specialWidth(),100)
+reset();now=now+.05;animate()
+assert(specialWidth()>35 and specialWidth()<100)
+assert(sb.plateEcho:IsShown() and sb.plateFlow:IsShown() and sb.plateSpark:IsShown())
+assert(n("hp")==0 and n("range")==0)
+local before=specialWidth()
+freshSource:SetValue(20);now=now+.05;sync();near(specialWidth(),before)
+now=now+.05;animate();assert(specialWidth()<=before)
 ArcaneDB.calm=true
 now=now+.05;animate()
-assert(not rb.plateFlow:IsShown() and rb.plateSpark:IsShown())
+assert(not sb.plateFlow:IsShown() and sb.plateSpark:IsShown())
 ArcaneDB.calm=false
 for i=1,25 do now=now+.05;animate() end
-near(drawWidth(),15)
-assert(not rb.plateEcho:IsShown() and not rb.plateFlow:IsShown() and not rb.plateSpark:IsShown())
-reset(); for i=1,20 do now=now+.05;animate() end
-assert(n("widthWrite")==0 and n("visible")==0 and n("texCoordWrite")==0, "settled plate must leave active queue")
--- Reuse while mid-animation must never transfer the previous enemy's trail.
-native:SetValue(90);now=now+.1;sync();now=now+.05;animate()
-regular:Hide();reset();now=now+.05;animate()
-assert(n("widthWrite")==0 and n("texCoordWrite")==0, "hidden pooled plate must leave animation queue")
-regular.regions[3].text="Fresh enemy";regular.regions[4].text="16";native.hp=55;regular:Show();scan();sync()
-near(drawWidth(),75*.55)
-assert(not rb.plateEcho:IsShown() and not rb.plateSpark:IsShown() and not rb.plateFlow:IsShown())
--- Switch off while animating: latest observed health snaps, using the
--- released static path. Re-enable without reload; special plates stay static.
-native:SetValue(20);now=now+.1;sync();now=now+.05;animate()
-db.animateRegularHealth=false;C.ArcaneNameplatesRefresh(true);scan();sync()
-near(drawWidth(),15)
-native:SetValue(60);now=now+.1;sync();near(drawWidth(),45)
-assert(not rb.plateFlow:IsShown() and not rb.plateEcho:IsShown())
-db.animateRegularHealth=true;C.ArcaneNameplatesRefresh(true);scan();sync()
--- Poll order at swarm cadence: new health first, animation second.
+near(specialWidth(),20)
+assert(not sb.plateEcho:IsShown() and not sb.plateFlow:IsShown() and not sb.plateSpark:IsShown())
+reset();for i=1,20 do now=now+.05;animate() end
+assert(n("widthWrite")==0 and n("visible")==0 and n("texCoordWrite")==0)
+-- Reuse the very same animated boss pool slot as a normal enemy. Old
+-- effect regions stay hidden, new health snaps, no animation work survives.
+freshSource:SetValue(90);now=now+.1;sync();now=now+.05;animate()
+fresh:Hide();reset();now=now+.05;animate()
+assert(n("widthWrite")==0 and n("texCoordWrite")==0)
+fresh.regions[3].text="Fresh enemy";fresh.regions[4].text="16";freshSource.hp=55;fresh:Show();scan();sync()
+near(specialWidth(),75*.55)
+assert(fresh.arcaneNameplatesAppliedCategory=="regular")
+assert(not sb.plateEcho:IsShown() and not sb.plateSpark:IsShown() and not sb.plateFlow:IsShown())
+reset();freshSource:SetValue(20);now=now+.1;sync();now=now+.05;animate()
+near(specialWidth(),15)
+assert(not sb.plateFlow:IsShown() and n("texCoordWrite")==0)
+fresh:Hide();fresh.regions[3].text="Late Boss";freshSource.hp=70;fresh:Show();scan();sync()
+assert(fresh.arcaneNameplatesAppliedCategory=="boss");near(specialWidth(),70)
+-- Disabling the special effect must snap to latest health immediately.
+freshSource:SetValue(20);now=now+.1;sync();now=now+.05;animate()
+db.animateSpecialHealth=false;C.ArcaneNameplatesRefresh(true);scan();sync()
+near(specialWidth(),20)
+freshSource:SetValue(60);now=now+.1;sync();near(specialWidth(),60)
+assert(not sb.plateFlow:IsShown() and not sb.plateEcho:IsShown())
+db.animateSpecialHealth=true;C.ArcaneNameplatesRefresh(true);scan();sync()
 for i=1,5 do
-    local last=drawWidth()
-    native:SetValue(60-i*3);now=now+.1;sync();animate()
-    if i>1 then assert(drawWidth()<last, "continuous 10Hz hits must not freeze the bar") end
+    local last=specialWidth()
+    freshSource:SetValue(60-i*3);now=now+.1;sync();animate()
+    if i>1 then assert(specialWidth()<last, "special plate continuous hits must not freeze") end
 end
-native:SetValue(30);now=now+.1;sync();now=now+.05;animate()
--- A failed effect draw must restore native presentation and isolate the error.
+freshSource:SetValue(30);now=now+.1;sync();now=now+.05;animate()
 local original=C.PlateBarAnimate
-C.PlateBarAnimate=function(b,t,calm) if b==rb then error("effect failure") end return original(b,t,calm) end
+C.PlateBarAnimate=function(b,t,calm) if b==sb then error("effect failure") end return original(b,t,calm) end
 now=now+.06;animate()
-assert(native:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+assert(freshSource:GetAlpha()>0 and not fresh.arcaneNameplatesOverlay:IsShown())
 C.PlateBarAnimate=original;now=now+.6;scan();sync()
-assert(native:GetAlpha()==0 and regular.arcaneNameplatesOverlay:IsShown())
-near(drawWidth(),75*.30)
--- Existing world boss/guardian plates retain the released static path.
-freshSource:SetValue(37);now=now+.10;sync();animate()
-local specialBar=fresh.arcaneNameplatesHealthBar
-near(specialBar.fillA:GetWidth()+specialBar.fillB:GetWidth(),37)
-assert(not specialBar.plateEcho, "regular-only animation must not allocate boss effect art")
--- Scale changes mid-animation must snap to current health in native units.
-native:SetValue(70);now=now+.1;sync();now=now+.05;animate()
-C.SetUIScale(.8);scan();sync();near(drawWidth(),60*.70)
-assert(not rb.plateEcho:IsShown() and not rb.plateFlow:IsShown())
-C.SetUIScale(1);scan();sync();near(drawWidth(),75*.70)
-print("PASS: active-only animated damage, calm, idle zero writes, reuse, A/B toggle, error fallback")
+assert(freshSource:GetAlpha()==0 and fresh.arcaneNameplatesOverlay:IsShown())
+near(specialWidth(),30)
+freshSource:SetValue(70);now=now+.1;sync();now=now+.05;animate()
+C.SetUIScale(.8);scan();sync();near(specialWidth(),80*.70)
+assert(not sb.plateEcho:IsShown() and not sb.plateFlow:IsShown())
+C.SetUIScale(1);scan();sync();near(specialWidth(),70)
+-- Guardians and final bosses share the same classification, not a name heuristic.
+for _,kind in ipairs({"guardian","final"}) do
+    local name="Named "..kind
+    table.insert(AZS_UNITS,{name=name,kind=kind,id=kind})
+    local named,health=make(name,true)
+    AZS_UNITS_UPDATED=AZS_UNITS_UPDATED+1;now=now+.25;debuffs();scan()
+    assert(named.arcaneNameplatesAppliedCategory=="boss")
+    health:SetValue(25);now=now+.1;sync();now=now+.05;animate()
+    assert(named.arcaneNameplatesHealthBar.plateFlow:IsShown())
+    named:Hide();now=now+.05;animate()
+end
+print("PASS: immediate regular fill, special-only animation, calm, idle zero writes, category reuse, toggle, scale and error isolation")
 
 -- Native-only diagnostic must do no Arcane visual or polling work, even
 -- if new native pool entries appear. On return, restore current identities.
