@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.5-dev.1**
+**Current release: v0.8.5**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The stable installer asset is named `ArcaneV0.8.5-dev.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The stable installer asset is named `ArcaneV0.8.5.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -275,13 +275,26 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.5 — December 28, 2026
+
+**A smoother, lighter Arcane**
+
+This release concentrates on performance and reducing unnecessary work during busy runs without sacrificing the look and feel of the HUD.
+
+- **Pet bar:** At 60 FPS, pet data reads are reduced by approximately 83%. Cooldown motion, portraits, abilities, damage values and party alignment are preserved.
+- **Nameplates:** Reduced redundant work when large groups of enemies appear. Recycled plates retain their existing anchors, and boss classification is refreshed only when relevant names change.
+- **Less overhead:** Cut unnecessary Lua allocations and repeated UI operations while keeping immediate level and identity updates, event-driven health, and existing visual settings.
+- **No visual compromises:** Class themes, animations, customization and the polish introduced in v0.8.4 remain intact.
+
+Tested across two independent live runs. Performance and frame-time consistency can vary with encounter, effects and hardware; this is an optimization release, not a guarantee that all game-side hitches are eliminated.
+
 ### v0.8.5-dev.1 — December 28, 2026
 
 **Frame-time investigation and targeted performance cleanup**
 
 - Pet data is refreshed at 10 Hz instead of render FPS. Pet portraits, abilities, hit values, party alignment and cooldown visuals are retained; cached cooldowns and card fading still animate each frame.
 - First-time nameplate styling avoids redundant native snapshots/restores. Reused plates keep their unchanged anchors; special classification is invalidated only when special names actually change. Regular and special plates retain their existing visual options, immediate identity/level updates and event-only health.
-- Session-only `/arcane hitch` starts/stops a client frame-gap sample. Use `/arcane platecompare` between samples to compare Arcane with native plates. The sampler measures overall client frame intervals, not addon CPU time; avoid loading screens.
+- Added a session-only, opt-in frame-gap diagnostic for internal support testing.
 - Experimental dev build only; v0.8.4 remains stable. No claim that the reported occasional freeze has been fixed until live testing confirms it.
 
 ### v0.8.4 — December 28, 2026
