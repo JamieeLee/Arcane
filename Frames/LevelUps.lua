@@ -57,6 +57,7 @@ end
 local function Open()
 	if type(AZS_OpenStoredLevels) == "function" and S.n > 0 then
 		C.Call(AZS_OpenStoredLevels)
+		S.readAt = nil
 		if GameTooltip then GameTooltip:Hide() end
 	end
 end
@@ -96,9 +97,13 @@ local function Theme(pal)
 end
 
 local function Step(dt, now)
-	local n = Waiting()
-	if n > S.n then S.pop = now end -- one more: it pulses
-	S.n = n
+	-- Sample the count independently of the fully frame-driven glow.
+	if not S.readAt or now >= S.readAt then
+		local n = Waiting()
+		if n > S.n then S.pop = now end -- one more: it pulses
+		S.n, S.readAt = n, now + 1 / 30 - 0.00001
+	end
+	local n = S.n
 	local want = (n > 0) and (1 - C.cardsFade) or 0
 	S.alpha = C.Toward(S.alpha, want, 8, dt)
 	if S.alpha < 0.01 then
@@ -112,7 +117,10 @@ local function Step(dt, now)
 		S.stamp = C.palStamp
 		Theme(pal)
 	end
-	C.SetText(root.count, tostring(n))
+	if S.countShown ~= n then
+		S.countShown = n
+		C.SetText(root.count, tostring(n))
+	end
 	-- a slow breath of light, and a bright pulse when one more comes
 	local pop = 0
 	if S.pop then
@@ -132,6 +140,7 @@ local function Step(dt, now)
 end
 
 local function Apply()
+	S.readAt = nil
 	if db.enabled then
 		C.TakeHud("levels")
 	else
@@ -254,6 +263,7 @@ C.OnInit(function()
 end)
 
 C.OnWorld(function()
+	S.readAt = nil
 	if db and db.enabled then C.TakeHud("levels") end
 end)
 

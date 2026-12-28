@@ -22,9 +22,11 @@ local function region(parent,name,kind)
  end
  function functions:ClearAllPoints()self.point=nil;self.points={} end
  function functions:SetTexture(v)self.texture=v end
+ function functions:SetTexCoord(...)self.uv={...}; self.uvWrites=(self.uvWrites or 0)+1 end
  function functions:SetChecked(v)self.checked=v end
  function functions:GetChecked()return self.checked end
  function functions:SetVertexColor(...)self.color={...} end
+ function functions:SetTextColor(...)self.textColor={...} end
  function functions:SetAlpha(v)self.alpha=v end
  function functions:SetHeight(v)self.h=v end
  function functions:SetScript(k,v)self.scripts[k]=v end
@@ -85,6 +87,114 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
+-- Real timer with the unknown-zone fallback used by Onyxia's Lair and
+-- with a known particle theme. Test motion, clock accuracy, pause and resize.
+if arg and arg[1]=="timer-animation" then
+ local now, raw, phase=1, 300, "playing"
+ GetTime=function() return now end
+ AZS_GetPhase=function() return phase end
+ AZS_GetRunTime=function() return raw end
+ AZS_GetRunLength=function() return 1200 end
+ AZS_GetBosses=function() return {} end
+ AZS_ZONE={zone="onyxia",zname="Onyxia's Lair",len=1200}
+ AZS_ZONE_UPDATED=1
+ AZS_RUN={}
+ DEFAULT_CHAT_FRAME=region(nil,"TestChat","Frame")
+ event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
+ local function up(fn,key)
+  for i=1,100 do
+   local n,v=debug.getupvalue(fn,i)
+   if not n then break end
+   if n==key then return v end
+  end
+  error("Missing upvalue "..key)
+ end
+ local stepfn=up(ArcaneTimerDriver.scripts.OnUpdate,"Step")
+ local W,S=up(stepfn,"W"),up(stepfn,"S")
+ local db=up(stepfn,"db")
+ local function step(n,advance)
+  for i=1,n do
+   now=now+1/120
+   if advance then raw=raw+1/120 end
+   arg1=1/120
+   ArcaneTimerDriver.scripts.OnUpdate()
+   assert(S.errors==0,DEFAULT_CHAT_FRAME.messages and DEFAULT_CHAT_FRAME.messages[1][1] or "timer error")
+  end
+ end
+ step(600,true)
+ assert(W.root.visible and W.fillA.visible and W.fillB.visible)
+ assert(W.title.text:find("Onyxia",1,true))
+ assert(W.flow1.visible and W.flow2.visible and W.spark.visible and W.head.visible)
+ local u, v, head = W.flow1.uv[1], W.flow2.uv[1], W.head.color[4]
+ local count=W.flow1.uvWrites
+ step(120,true)
+ assert(W.flow1.uv[1]~=u and W.flow2.uv[1]~=v and W.head.color[4]~=head)
+ assert(W.flow1.uvWrites-count<120,"redundant full-rate UV updates during slow fill")
+ assert(math.abs(W.fillA.w+W.fillB.w-S.width*S.fill)<=.031251)
+ assert(W.clock.text==C.Clock(raw),"clock inaccurate")
+ local hasParticle=false
+ for _,p in ipairs(S.parts) do if p.on and p.tex.visible then hasParticle=true end end
+ assert(hasParticle,"timer particles absent")
+ -- Ongoing slow animation in pause; exact settled width.
+ phase="paused";step(240,false)
+ count=W.flow1.uvWrites
+ local start=W.flow1.uv[1]
+ step(120,false)
+ assert(W.flow1.uv[1]~=start and W.flow1.uvWrites-count<=65)
+ assert(W.clock.text==C.Clock(raw))
+ db.flow=false;step(120,false)
+ assert(not W.flow1.visible and not W.flow2.visible and not W.shine.visible)
+ assert(W.spark.visible and W.head.visible)
+ db.flow=true;step(120,false)
+ assert(W.flow1.visible and W.flow2.visible)
+ phase="playing";AZS_ZONE={zone="brm",zname="Blackrock Mountain",len=1200};AZS_ZONE_UPDATED=2
+ step(600,true)
+ assert(S.themeKey=="brm" and W.title.text:find("Blackrock",1,true))
+ assert(S.motif==C.TimerData.MOTIFS.embers)
+ C.timerReset();step(120,true)
+ assert(math.abs(W.fillA.w+W.fillB.w-S.width*S.fill)<=.031251)
+ print("PASS: Onyxia fallback and ember timer, two scrolling flows, flicker, particles, pause, options, exact clock and resize")
+ return
+end
+-- Actual XP state machine: visual frame rate is independent of pace text.
+if arg and arg[1]=="xp-animation" then
+ local now, elapsed, reads=1,0,0
+ GetTime=function() return now end
+ AZS_GetRunTime=function() reads=reads+1;return elapsed end
+ AZS_GetPhase=function() return "playing" end
+ AZS_ZONE={run=1}
+ AZS_RUN={xp=90,xpn=100,lvl=1}
+ for _,init in ipairs(C.inits) do
+  local file=debug.getinfo(init,"S").source
+  if file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" then init() end
+ end
+ local function up(fn,key)
+  for i=1,100 do
+   local n,v=debug.getupvalue(fn,i)
+   if n==key then return v end
+   if not n then break end
+  end
+  error("missing "..key)
+ end
+ local step=up(up(ArcaneBarDriver.scripts.OnUpdate,"Step"),"StepXP")
+ local xp,S=up(step,"xp"),up(step,"S")
+ local function frames(n)
+  for i=1,n do now=now+1/120;elapsed=elapsed+1/120;step(1/120,now) end
+ end
+ frames(720)
+ assert(reads<=63 and reads>=50,"pace read count "..reads)
+ assert(xp.text.text:find("Level 1",1,true) and xp.text.text:find("xp/s",1,true))
+ assert(xp.flowTex.visible and math.abs(xp.value-.9)<1e-6)
+ AZS_RUN.xp,AZS_RUN.xpn,AZS_RUN.lvl=5,120,2
+ frames(1)
+ assert(S.wrap and S.flashLevel>.9 and xp.text.text:find("Level 2",1,true))
+ local sawEcho=false
+ for i=1,240 do frames(1);if not S.wrap and xp.echoTex.visible then sawEcho=true end end
+ assert(sawEcho and not S.wrap and math.abs(xp.value-5/120)<.001)
+ assert(S.flashLevel==0 and xp.text.text:find("5 / 120",1,true))
+ print("PASS: actual XP text, 10Hz pace reads, immediate level text, level flash, wrap and pale echo")
+ return
+end
 -- Separate execution mode exercises the actual timer and animated boss rows
 -- without the rest of the hub test changing their fixtures.
 if arg and arg[1]=="boss-layout" then

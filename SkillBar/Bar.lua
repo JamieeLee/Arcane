@@ -605,10 +605,26 @@ local function StepXP(dt, now)
 	end
 	S.flashLevel = math.max(0, S.flashLevel - dt * 1.4)
 	-- the level and its XP, then the pace: XP a second
-	local text = C.F("Level {1}", lvl) .. "  -  " .. math.floor(cur + 0.5) .. " / " .. math.floor(need + 0.5)
-	local rate = inRun and run.xpn and Pace(cur, need, lvl) or nil
-	if rate then text = text .. "  -  " .. C.F("{1} xp/s", Rate(rate)) end
-	C.SetText(xp.text, text)
+	-- Sample the pace clock only on an XP change or every tenth second.
+	-- Level banking still sees every observed level change; XP fill and flash
+	-- are advanced every frame, independent of this text cache.
+	local active = inRun and run.xpn and true or false
+	local runId = type(AZS_ZONE) == "table" and AZS_ZONE.run or nil
+	if not S.paceAt or S.paceAt <= now or active ~= S.paceActive
+			or cur ~= S.paceCur or need ~= S.paceNeed or lvl ~= S.paceLvl or runId ~= S.paceRun then
+		S.paceAt = now + 0.1
+		S.paceActive, S.paceCur, S.paceNeed, S.paceLvl, S.paceRun = active, cur, need, lvl, runId
+		local rate = active and Pace(cur, need, lvl) or nil
+		S.rateText = rate and Rate(rate) or nil
+	end
+	local tc, tn = math.floor(cur + 0.5), math.floor(need + 0.5)
+	if S.textLvl ~= lvl or S.textCur ~= tc or S.textNeed ~= tn
+			or S.textRate ~= S.rateText or S.textLang ~= C.langStamp then
+		S.textLvl, S.textCur, S.textNeed, S.textRate, S.textLang = lvl, tc, tn, S.rateText, C.langStamp
+		local text = C.F("Level {1}", lvl) .. "  -  " .. tc .. " / " .. tn
+		if S.rateText then text = text .. "  -  " .. C.F("{1} xp/s", S.rateText) end
+		C.SetText(xp.text, text)
+	end
 	local f = C.Smooth(S.flashLevel) -- cream on the gold bar, white as it levels
 	C.TextColor(xp.text, 1, 0.95 + 0.05 * f, 0.84 + 0.16 * f)
 end
@@ -782,7 +798,7 @@ C.OnInit(function()
 		root.dividers[i] = d
 	end
 	C.Vis(root.dividers[3], false)
-	xp = C.NewBar(root, 400, 8, true)
+	xp = C.NewBar(root, 400, 8, true, true)
 	xp.text = C.Text(xp.top, C.FONT, 10, "OUTLINE", "CENTER", 400)
 	-- Align both axes to the actual XP trough, not a padded rail or a baseline offset.
 	xp.text:SetPoint("CENTER", xp.frame, "CENTER", 0, 0)
@@ -819,7 +835,7 @@ C.OnWorld(function()
 		C.HideStock("MainMenuBar")
 	end
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
-	S.lvl, S.wrap = nil, false
+	S.lvl, S.wrap, S.paceAt = nil, false, nil
 	xp.snap = true
 	Levels()
 end)

@@ -214,7 +214,7 @@ local function NewRow(i)
 	r.name:SetPoint("BOTTOMLEFT", r.hp.frame, "TOPLEFT", 3, 4)
 	r.tag = C.Text(r.hp.top, C.FONT, 10, "OUTLINE", "RIGHT", 70)
 	r.tag:SetPoint("BOTTOMRIGHT", r.hp.frame, "TOPRIGHT", -2, 4)
-	r.pow = C.NewBar(f, HP_W, POW_H, false)
+	r.pow = C.NewBar(f, HP_W, POW_H, false, true)
 	r.pow.frame:SetPoint("TOPLEFT", r.hp.frame, "BOTTOMLEFT", 0, -5)
 	f:Hide()
 	return r

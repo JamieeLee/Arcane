@@ -56,7 +56,7 @@ local function NewRow()
 	r.frame = f
 	f:SetWidth(w)
 	f:SetHeight(ROW_H)
-	r.bar = C.NewBar(f, w, BAR_H, true)
+	r.bar = C.NewBar(f, w, BAR_H, true, true)
 	r.bar.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(ROW_H - 6 - BAR_H))
 	r.debuffs, r.dh = {}, 0
 	r.name = C.Text(r.bar.top, C.FONT, 12, "OUTLINE", "LEFT", w - 130)

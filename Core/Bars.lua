@@ -6,7 +6,7 @@ local C = Arcane
 -- shield, flowing light, a gloss, a glowing head and the timer's metal rim. Text sits on top.
 local FLOW_SIZE, FLOW_PERIOD = 1024, 0.125 -- the flow art spans 1024 px (stored 512 wide: the game's limit)
 
-function C.NewBar(parent, w, h, flow)
+function C.NewBar(parent, w, h, flow, noShield)
 	local b = { w = w, h = h, value = 0, vel = 0, echo = 0, echoHold = 0, shield = 0, shieldShown = 0,
 		flowU = math.random() * FLOW_PERIOD, flow = flow and true or false, snap = true }
 	local base = CreateFrame("Frame", nil, parent)
@@ -24,23 +24,30 @@ function C.NewBar(parent, w, h, flow)
 	b.fillB:SetPoint("TOPLEFT", b.fillA, "TOPRIGHT", 0, 0)
 	b.fillB:SetPoint("BOTTOMLEFT", b.fillA, "BOTTOMRIGHT", 0, 0)
 	b.fx = C.Layer(base)
-	b.flowTex = C.Tex(b.fx, "BACKGROUND", C.ART .. "Flow", "ADD")
-	b.flowTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
-	b.flowTex:SetPoint("BOTTOMLEFT", base, "BOTTOMLEFT", 0, 0)
+	-- Power bars never use scrolling light. Avoid its unused region entirely.
+	if b.flow then
+		b.flowTex = C.Tex(b.fx, "BACKGROUND", C.ART .. "Flow", "ADD")
+		b.flowTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+		b.flowTex:SetPoint("BOTTOMLEFT", base, "BOTTOMLEFT", 0, 0)
+		C.Vis(b.flowTex, false)
+	end
 	b.gloss = C.Tex(b.fx, "BORDER", C.FLAT)
 	b.gloss:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
 	b.gloss:SetPoint("TOPRIGHT", base, "TOPRIGHT", 0, 0)
 	b.gloss:SetGradientAlpha("VERTICAL", 1, 1, 1, 0, 1, 1, 1, 0.16)
 	-- a shield: an icy pane with drifting stripes and a bright edge where it begins
-	b.shieldTex = C.Tex(b.fx, "ARTWORK", C.FLAT)
-	b.shieldTex:SetGradientAlpha("VERTICAL", 0.24, 0.56, 1, 0.78, 0.74, 0.92, 1, 0.9)
-	b.shieldTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
-	b.stripeTex = C.Tex(b.fx, "OVERLAY", C.ART .. "Stripes", "ADD")
-	b.stripeTex:SetVertexColor(0.86, 0.96, 1)
-	b.stripeTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
-	b.edgeTex = C.Tex(b.fx, "OVERLAY", C.FLAT)
-	b.edgeTex:SetVertexColor(0.9, 0.98, 1, 0.95)
-	b.edgeTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+	-- Only health bars with actual absorb data need these three regions.
+	if not noShield then
+		b.shieldTex = C.Tex(b.fx, "ARTWORK", C.FLAT)
+		b.shieldTex:SetGradientAlpha("VERTICAL", 0.24, 0.56, 1, 0.78, 0.74, 0.92, 1, 0.9)
+		b.shieldTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+		b.stripeTex = C.Tex(b.fx, "OVERLAY", C.ART .. "Stripes", "ADD")
+		b.stripeTex:SetVertexColor(0.86, 0.96, 1)
+		b.stripeTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+		b.edgeTex = C.Tex(b.fx, "OVERLAY", C.FLAT)
+		b.edgeTex:SetVertexColor(0.9, 0.98, 1, 0.95)
+		b.edgeTex:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+	end
 	b.spark = C.Tex(b.fx, "OVERLAY", C.ART .. "Spark", "ADD")
 	b.rim = C.Layer(base)
 	b.rimL = C.Tex(b.rim, "ARTWORK", C.ART .. "FrameL")
@@ -48,9 +55,11 @@ function C.NewBar(parent, w, h, flow)
 	b.rimM = C.Tex(b.rim, "ARTWORK", C.ART .. "FrameM")
 	b.top = C.Layer(base)
 	C.BarLayout(b, w, h)
-	C.Vis(b.shieldTex, false)
-	C.Vis(b.stripeTex, false)
-	C.Vis(b.edgeTex, false)
+	if b.shieldTex then
+		C.Vis(b.shieldTex, false)
+		C.Vis(b.stripeTex, false)
+		C.Vis(b.edgeTex, false)
+	end
 	C.Vis(b.echoTex, false)
 	return b
 end
@@ -84,7 +93,6 @@ end
 
 -- The original shaded fill, with a cached width. No active effects at rest.
 local function DrawPlateFill(b, target)
-	target = C.Clamp(target, 0, 1)
 	local fw = b.w * target
 	if b.drawnW == fw then return end
 	b.drawnW = fw
@@ -259,6 +267,12 @@ end
 
 -- colors: the fill runs a -> m -> b; trough and rim come from the map's palette
 function C.BarColors(b, a, m, c)
+	if b.ca1 == a[1] and b.ca2 == a[2] and b.ca3 == a[3]
+			and b.cm1 == m[1] and b.cm2 == m[2] and b.cm3 == m[3]
+			and b.cc1 == c[1] and b.cc2 == c[2] and b.cc3 == c[3] then return end
+	b.ca1, b.ca2, b.ca3 = a[1], a[2], a[3]
+	b.cm1, b.cm2, b.cm3 = m[1], m[2], m[3]
+	b.cc1, b.cc2, b.cc3 = c[1], c[2], c[3]
 	b.fillA:SetGradientAlpha("HORIZONTAL", a[1], a[2], a[3], 1, m[1], m[2], m[3], 1)
 	b.fillB:SetGradientAlpha("HORIZONTAL", m[1], m[2], m[3], 1, c[1], c[2], c[3], 1)
 	b.headR, b.headG, b.headB = 0.55 + c[1] * 0.45, 0.55 + c[2] * 0.45, 0.55 + c[3] * 0.45
@@ -305,36 +319,40 @@ function C.BarStep(b, target, dt, now)
 
 	local w = b.w
 	local fw = w * b.value
+	-- Geometry stays exact, even during XP wrap and death drain. Settled
+	-- fills do not revisit the size/visibility writers each render frame.
+	DrawPlateFill(b, b.value)
 	if fw < 0.6 then
-		C.Vis(b.fillA, false)
-		C.Vis(b.fillB, false)
-		C.Vis(b.flowTex, false)
+		if b.flowTex then C.Vis(b.flowTex, false); b.flowDrawW = nil end
 		C.Vis(b.spark, false)
 	else
-		local half = fw * 0.5
-		C.Width(b.fillA, half)
-		C.Width(b.fillB, fw - half)
-		local fa = C.Smooth(fw / 4)
-		C.Alpha(b.fillA, fa)
-		C.Alpha(b.fillB, fa)
-		C.Vis(b.fillA, true)
-		C.Vis(b.fillB, true)
 		if b.flow and ArcaneDB and not ArcaneDB.calm then
+			-- Maintain the original 20px/sec phase, including when health
+			-- stands still. Sample decorative UVs at up to 60Hz at rest;
+			-- changing fill geometry always gets its own exact UV update.
 			b.flowU = math.mod(b.flowU + dt * 20 / FLOW_SIZE, FLOW_PERIOD)
-			local u = FLOW_PERIOD - b.flowU
-			C.Width(b.flowTex, fw)
-			b.flowTex:SetTexCoord(u, u + fw / FLOW_SIZE, 0, 1)
+			b.flowElapsed = (b.flowElapsed or 0) + dt
+			if b.flowDrawW ~= fw or b.flowElapsed >= 1 / 60 - 0.00001 then
+				b.flowElapsed = math.mod(b.flowElapsed, 1 / 60)
+				if b.flowElapsed >= 1 / 60 - 0.00001 then b.flowElapsed = 0 end
+				b.flowDrawW = fw
+				local u = FLOW_PERIOD - b.flowU
+				C.Width(b.flowTex, fw)
+				b.flowTex:SetTexCoord(u, u + fw / FLOW_SIZE, 0, 1)
+			end
 			C.Vis(b.flowTex, true)
-		else
+		elseif b.flowTex then
 			C.Vis(b.flowTex, false)
+			b.flowDrawW, b.flowElapsed = nil, 0
 		end
-		-- the head glows while the bar moves, and rests dim
+		-- The original head brightens in motion and remains dim at rest.
 		local moving = C.Clamp(math.abs(b.vel) * 12 + (b.echo - b.value) * 6, 0, 1)
 		local a = (0.22 + 0.55 * moving) * C.Smooth(fw / 6) * C.Smooth((w - fw) / 3 + 0.3)
 		C.Place(b.spark, "CENTER", b.frame, "LEFT", fw, 0)
 		C.Color(b.spark, b.headR or 1, b.headG or 1, b.headB or 1, a)
 		C.Vis(b.spark, a > 0.01)
 	end
+
 	-- every strip gets its height as well as its width: a single anchor carries no height
 	local ew = w * (b.echo - b.value)
 	if ew > 0.5 then
@@ -345,7 +363,7 @@ function C.BarStep(b, target, dt, now)
 	else
 		C.Vis(b.echoTex, false)
 	end
-	C.BarShield(b, w, fw, dt, now)
+	if b.shieldTex then C.BarShield(b, w, fw, dt, now) end
 	return fw
 end
 
@@ -353,10 +371,15 @@ end
 local STRIPE_SPAN, STRIPE_PERIOD = 256, 8 -- the stripes art spans 256 px, a stripe every 8
 
 function C.BarShield(b, w, fw, dt, now)
+	if not b.shieldTex then return end
 	local sh = C.Clamp(b.shield or 0, 0, 1)
+	if sh == 0 and b.shieldShown == 0 and (b.shieldLast or 0) == 0
+			and (b.shieldFlash or 0) == 0 then return end
 	if sh > (b.shieldLast or 0) + 0.01 then b.shieldFlash = 1 end
 	b.shieldLast = sh
-	b.shieldShown = C.Ease(b.shieldShown, sh, 1 - math.exp(-dt * 10))
+	if b.shieldShown ~= sh then
+		b.shieldShown = C.Ease(b.shieldShown, sh, 1 - math.exp(-dt * 10))
+	end
 	local sw = math.min(w * b.shieldShown, w)
 	if sw <= 0.6 then
 		C.Vis(b.shieldTex, false)
