@@ -47,11 +47,17 @@ local function RegisterPlate(frame)
 	return P.State.RegisterPlate(frame, knownPlates, orderedPlates)
 end
 
+local function PlateUpdateError(frame, err)
+	SafeCall("native fallback", P.State.FallbackNative, frame)
+	ReportError("individual plate health update", err)
+end
+
 local function SyncOverlayValues()
-	SafeCall("health-bar update", P.Visuals.SyncOverlayValues, activePlates, function(frame, err)
-		SafeCall("native fallback", P.State.FallbackNative, frame)
-		ReportError("individual plate health update", err)
-	end)
+	SafeCall("health-bar update", P.Visuals.SyncOverlayValues, activePlates, PlateUpdateError)
+end
+
+local function AnimatePlates(now)
+	SafeCall("health-bar animation", P.Visuals.AnimationTick, now or GetTime(), PlateUpdateError)
 end
 
 local function ApplyKnownPlate(frame)
@@ -245,7 +251,7 @@ C.OnInit(function()
 	local d = C.DB("nameplates", {
 		showDebuffs = true, hideBossName = false,
 		showShrunkName = false, showHealthText = true,
-		showLevelBadges = true,
+		showLevelBadges = true, animateRegularHealth = true,
 	})
 	-- Arcane Nameplates is always active while Arcane is loaded; remove its retired global toggle.
 	d["enabled"] = nil
@@ -261,10 +267,11 @@ C.OnInit(function()
 		end
 		RefreshAll()
 	end)
-	-- These are the only nameplate jobs that need a regular interval. Their
-	-- clocks and error isolation now belong to the shared Arcane polling bus.
+	-- Keep native health/debuff reads on their existing shared intervals.
+	-- Animation is a separate cached-value job, with no work at rest.
 	C.Poll.Add("nameplates.overlay", OVERLAY_INTERVAL, SyncOverlayValues, true)
 	C.Poll.Add("nameplates.debuffs", DEBUFF_INTERVAL, RefreshDebuffs, true)
+	C.Poll.Add("nameplates.animation", 0.05, AnimatePlates, true)
 	scanFrame:SetScript("OnUpdate", function()
 		-- Native nameplate reuse can occur between any two frames; keep this
 		-- inexpensive identity check immediate, never delay it behind a poll.

@@ -123,6 +123,7 @@ local function CaptureNativeState(frame)
 end
 
 local function RestoreNativeState(frame)
+	if P.Visuals and P.Visuals.StopAnimation then P.Visuals.StopAnimation(frame) end
 	if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
 	if type(frame.arcaneNameplatesNativeState) == "table" then
 		for i = 1, table.getn(frame.arcaneNameplatesNativeState) do
@@ -166,6 +167,7 @@ local function FallbackNative(frame, delay)
 end
 
 local function HideArcanePresentation(frame)
+	if P.Visuals and P.Visuals.StopAnimation then P.Visuals.StopAnimation(frame) end
 	if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
 	if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	if frame.arcaneNameplatesBossGuardianLabelHolder then frame.arcaneNameplatesBossGuardianLabelHolder:Hide() end

@@ -622,10 +622,16 @@ local function checkbox(key)
 end
 local db=C.DB("nameplates")
 assert(C.ArcaneNameplatesBarColor("boss")==nil and C.ArcaneNameplatesBarColor("regular")==nil)
-local titles={{"boss",-250},{"regular",-326}}
+local titles={{"boss",-276},{"regular",-352}}
 local prior=C.ArcaneNameplatesRefresh
 local refreshes=0
 C.ArcaneNameplatesRefresh=function(force) assert(force);refreshes=refreshes+1;prior(force) end
+local animated=checkbox("animateRegularHealth")
+assert(animated and db.animateRegularHealth==true)
+animated:SetChecked(nil);click(animated)
+assert(db.animateRegularHealth==false and refreshes==1)
+animated:SetChecked(1);click(animated)
+assert(db.animateRegularHealth==true and refreshes==2)
 for _,row in ipairs(titles) do
  local category,y=row[1],row[2]
  local other=category=="boss" and "regular" or "boss"

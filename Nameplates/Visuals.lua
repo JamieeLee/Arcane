@@ -256,7 +256,59 @@ local function UpdatePlateLevelBadge(frame)
 	if not badge:IsShown() then badge:Show() end
 end
 
+-- Dense, reused list of changing regular plates only. A pooled hide, style
+-- reset or native fallback removes the entry in O(1); no idle plate scan.
+local animating = {}
+local animationIndex = {}
+local animationNext = 0
+
+local function StopAnimation(frame)
+	local index = animationIndex[frame]
+	if not index then return end
+	local last = table.getn(animating)
+	local tail = animating[last]
+	animating[index] = tail
+	animating[last] = nil
+	animationIndex[frame] = nil
+	if index ~= last then animationIndex[tail] = index end
+end
+
+local function StartAnimation(frame)
+	if animationIndex[frame] then return end
+	local index = table.getn(animating) + 1
+	animating[index], animationIndex[frame] = frame, index
+end
+
+local function AnimationTick(now, onError)
+	local count = table.getn(animating)
+	if count == 0 or now < animationNext then return end
+	-- 20 Hz for ordinary fights; keep the old 10 Hz ceiling in a swarm.
+	-- Native health retains its independent 10 Hz read and never runs here.
+	animationNext = now + (count >= 40 and 0.10 or 0.05) - 0.00001
+	local calm = ArcaneDB and ArcaneDB.calm
+	local i = 1
+	while i <= table.getn(animating) do
+		local frame = animating[i]
+		if frame.arcaneNameplatesAppliedCategory ~= "regular" or not frame:IsVisible()
+				or not frame.arcaneNameplatesOverlay:IsShown() then
+			StopAnimation(frame)
+		else
+			local bar = frame.arcaneNameplatesHealthBar
+			local ok, active = pcall(C.PlateBarAnimate, bar, now, calm)
+			if not ok then
+				StopAnimation(frame)
+				onError(frame, active)
+			elseif not active then
+				StopAnimation(frame)
+			else
+				i = i + 1
+			end
+		end
+	end
+end
+
 local function ApplyPlateStyle(frame)
+	StopAnimation(frame)
 	local special = P.Special.IsBossOrGuardianPlate(frame)
 	frame.arcaneNameplatesNativeRestored = nil
 	if not special then
@@ -339,7 +391,7 @@ local function Apply(frame)
 	return ApplyPlateStyle(frame)
 end
 
-local function SyncOne(frame)
+local function SyncOne(frame, now)
 	local bar = frame.arcaneNameplatesHealthBar
 	local source = frame.arcaneNameplatesSourceBar
 	if not (bar and source and frame.arcaneNameplatesOverlay) then return end
@@ -357,7 +409,18 @@ local function SyncOne(frame)
 	if value ~= frame.arcaneNameplatesLastValue
 			or maximum ~= frame.arcaneNameplatesLastMaximum
 			or minimum ~= frame.arcaneNameplatesLastMinimum then
-		C.PlateBarStep(bar, (value - minimum) / range)
+		local target = (value - minimum) / range
+		if frame.arcaneNameplatesAppliedCategory == "regular" and P.Option("animateRegularHealth")
+				and maximum == frame.arcaneNameplatesLastMaximum and minimum == frame.arcaneNameplatesLastMinimum then
+			if C.PlateBarTarget(bar, target, now) then
+				StartAnimation(frame)
+			else
+				StopAnimation(frame)
+			end
+		else
+			StopAnimation(frame)
+			C.PlateBarStep(bar, target)
+		end
 		UpdatePlateHealthText(frame, value, maximum)
 		frame.arcaneNameplatesLastValue = value
 		frame.arcaneNameplatesLastMaximum = maximum
@@ -371,15 +434,18 @@ local function SyncOne(frame)
 end
 
 local function SyncOverlayValues(activePlates, onError)
+	local now = GetTime()
 	for i = 1, table.getn(activePlates) do
 		local frame = activePlates[i]
 		if frame.arcaneNameplatesAppliedCategory and frame:IsVisible() then
-			local ok, err = pcall(SyncOne, frame)
+			local ok, err = pcall(SyncOne, frame, now)
 			if not ok then onError(frame, err) end
 		end
 	end
 end
 
+P.Visuals.StopAnimation = StopAnimation
+P.Visuals.AnimationTick = AnimationTick
 P.Visuals.UpdateLevelBadge = UpdatePlateLevelBadge
 P.Visuals.IsDrawable = IsDrawable
 P.Visuals.Apply = Apply

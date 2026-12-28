@@ -57,7 +57,7 @@ end
 
 -- World-space enemy health has no shield data. Use the same metal rim,
 -- glass and gradient as the HUD, without the extra animation layers and
--- additive textures. All regions stay on a single plate-owned frame.
+-- continuous additive effects. Optional combat effects also stay on this frame.
 function C.NewPlateBar(parent, w, h)
 	local base = CreateFrame("Frame", nil, parent)
 	local b = { frame = base, top = base }
@@ -82,9 +82,8 @@ function C.NewPlateBar(parent, w, h)
 	return b
 end
 
--- No per-plate spring, echo, shield, flow or spark. At rest zero region
--- writes; a health change draws the exact observed fraction.
-function C.PlateBarStep(b, target)
+-- The original shaded fill, with a cached width. No active effects at rest.
+local function DrawPlateFill(b, target)
 	target = C.Clamp(target, 0, 1)
 	local fw = b.w * target
 	if b.drawnW == fw then return end
@@ -100,6 +99,129 @@ function C.PlateBarStep(b, target)
 	end
 	C.Vis(b.fillA, visible)
 	C.Vis(b.fillB, visible)
+end
+
+-- The lightweight plate keeps the existing art (shared by the HUD) and
+-- recreates its moving edge/echo in Lua. Allocate three regions only when a
+-- meaningful health change occurs; never allocate extra frames or shield art.
+local PLATE_GLIDE, PLATE_HOLD = 0.18, 0.20
+local function HidePlateEffects(b)
+	if b.plateEcho then C.Vis(b.plateEcho, false) end
+	if b.plateFlow then C.Vis(b.plateFlow, false) end
+	if b.plateSpark then C.Vis(b.plateSpark, false) end
+end
+
+function C.PlateBarStep(b, target)
+	target = C.Clamp(target, 0, 1)
+	b.plateValue, b.plateTarget, b.plateTrail = target, target, target
+	b.plateStarted, b.plateTick, b.plateHoldUntil = nil, nil, nil
+	DrawPlateFill(b, target)
+	HidePlateEffects(b)
+end
+
+local function EnsurePlateEffects(b)
+	if b.plateEcho and b.plateFlow and b.plateSpark then return end
+	local base = b.frame
+	-- Each region is independent so a failed allocation cannot leave a
+	-- half-built effect set that breaks subsequent native fallback/retries.
+	if not b.plateEcho then
+		b.plateEcho = C.Tex(base, "BORDER", C.FLAT)
+		C.Vis(b.plateEcho, false)
+	end
+	if not b.plateFlow then
+		b.plateFlow = C.Tex(base, "ARTWORK", C.ART .. "Flow", "ADD")
+		b.plateFlow:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+		b.plateFlow:SetPoint("BOTTOMLEFT", base, "BOTTOMLEFT", 0, 0)
+		C.Vis(b.plateFlow, false)
+	end
+	if not b.plateSpark then
+		b.plateSpark = C.Tex(base, "ARTWORK", C.ART .. "Spark", "ADD")
+		C.Vis(b.plateSpark, false)
+	end
+end
+
+local function PlateValueAt(b, now)
+	local progress = C.Clamp((now - b.plateStarted) / PLATE_GLIDE, 0, 1)
+	if progress >= 1 then return b.plateTarget, progress end
+	return b.plateFrom + (b.plateTarget - b.plateFrom) * C.Smooth(progress), progress
+end
+
+-- Retarget from the current curve, not the previous target. A hit too
+-- small to move a pixel snaps directly, unless an animation is already active.
+function C.PlateBarTarget(b, target, now)
+	target = C.Clamp(target, 0, 1)
+	if b.plateValue == nil then C.PlateBarStep(b, target); return false end
+	if target == b.plateTarget then return b.plateStarted ~= nil end
+	if not b.plateStarted and math.abs(target - b.plateValue) * b.w < 0.75 then
+		C.PlateBarStep(b, target)
+		return false
+	end
+	EnsurePlateEffects(b)
+	-- Health and animation callbacks may coincide at 10 Hz. Advance the
+	-- old curve before retargeting so rapid hits cannot freeze the fill.
+	if b.plateStarted then b.plateValue = PlateValueAt(b, now) end
+	if target < b.plateTarget then
+		if b.plateTrail - b.plateValue < 0.01 then b.plateHoldUntil = now + PLATE_HOLD end
+		b.plateTrail = math.max(b.plateTrail, b.plateValue)
+	end
+	b.plateFrom, b.plateTarget = b.plateValue, target
+	b.plateStarted = now
+	b.plateTick = b.plateTick or now
+	return true
+end
+
+-- One shared scheduler calls this only for changing plates. No native
+-- reads, no spring or shield work, no per-plate OnUpdate, no idle UV scroll.
+function C.PlateBarAnimate(b, now, calm)
+	if not b.plateStarted then return false end
+	local dt = math.max(0, now - b.plateTick)
+	b.plateTick = now
+	local value, progress = PlateValueAt(b, now)
+	b.plateValue = value
+	if now >= (b.plateHoldUntil or 0) then
+		local gap = math.max(0, b.plateTrail - value)
+		b.plateTrail = math.max(value, b.plateTrail - math.min(gap, (gap * 7 + 0.35) * dt))
+	end
+	b.plateTrail = math.max(b.plateTrail, value)
+	local w, h = b.w, b.h
+	if progress >= 1 and (b.plateTrail - value) * w <= 0.5 then
+		C.PlateBarStep(b, b.plateTarget)
+		return false
+	end
+	-- Reduce subpixel layout churn; the final draw always lands exactly.
+	local fw = progress >= 1 and w * value or math.floor(w * value * 2 + 0.5) / 2
+	fw = C.Clamp(fw, 0, w)
+	DrawPlateFill(b, fw / w)
+	local ew = math.min(w - fw, math.max(0, b.plateTrail * w - fw))
+	if ew > 0.5 then
+		C.Place(b.plateEcho, "TOPLEFT", b.frame, "TOPLEFT", fw, 0)
+		C.Size(b.plateEcho, ew, h)
+		C.Color(b.plateEcho, 1, 0.92, 0.82, 0.55 * C.Smooth(ew / 3))
+		C.Vis(b.plateEcho, true)
+	else
+		C.Vis(b.plateEcho, false)
+	end
+	if fw >= 0.6 then
+		-- Reuse the original moving-light art, but only during a health change.
+		if not calm then
+			local u = FLOW_PERIOD - math.mod(now * 20 / FLOW_SIZE, FLOW_PERIOD)
+			C.Width(b.plateFlow, fw)
+			b.plateFlow:SetTexCoord(u, u + fw / FLOW_SIZE, 0, 1)
+			C.Vis(b.plateFlow, true)
+		else
+			C.Vis(b.plateFlow, false)
+		end
+		local motion = C.Clamp((1 - progress) * 3 + (b.plateTrail - value) * 6, 0, 1)
+		local alpha = 0.77 * C.Smooth(motion) * C.Smooth(fw / 6) * C.Smooth((w - fw) / 3 + 0.3)
+		C.Size(b.plateSpark, math.max(6, h * 0.9), h * 2.4)
+		C.Place(b.plateSpark, "CENTER", b.frame, "LEFT", fw, 0)
+		C.Color(b.plateSpark, b.headR or 1, b.headG or 1, b.headB or 1, alpha)
+		C.Vis(b.plateSpark, alpha > 0.01)
+	else
+		C.Vis(b.plateFlow, false)
+		C.Vis(b.plateSpark, false)
+	end
+	return true
 end
 
 function C.BarLayout(b, w, h)

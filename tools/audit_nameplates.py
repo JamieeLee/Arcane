@@ -136,7 +136,8 @@ require("P.State.FallbackNative" in CONTROLLER and "local function FallbackNativ
         "a failed replacement must return ownership to the native bar")
 require("and frame.arcaneNameplatesOverlay:IsVisible() then" in CONTROLLER,
         "only hide native visuals when a replacement is visible")
-require("pcall(SyncOne, frame)" in VISUALS,
+require("pcall(SyncOne, frame, now)" in VISUALS
+        and "pcall(C.PlateBarAnimate, bar, now, calm)" in VISUALS,
         "health update failures must be isolated per nameplate")
 require("frame.arcaneNameplatesLevelChangedPending" in STATE
         and 'SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame)' in CONTROLLER,
@@ -163,11 +164,24 @@ require("C.NewPlateBar(frame, width, height)" in VISUALS
         and "frame.arcaneNameplatesOverlay = bar.frame" in VISUALS,
         "the Arcane bar must use the compact renderer and remain parented to the native plate")
 bars = (ROOT / "Core/Bars.lua").read_text(encoding="utf-8")
-plate_bar = bars.split("function C.NewPlateBar", 1)[1].split("function C.BarLayout", 1)[0]
+plate_bar = bars.split("function C.NewPlateBar", 1)[1].split("local function DrawPlateFill", 1)[0]
+plate_effects = bars.split("local function EnsurePlateEffects", 1)[1].split("function C.BarLayout", 1)[0]
 require(plate_bar.count("CreateFrame(") == 1 and plate_bar.count("C.Tex(") == 7
         and "C.Layer(" not in plate_bar and "C.BarShield(" not in plate_bar
         and "SetTexCoord(" not in plate_bar and "C.Spring(" not in plate_bar,
-        "world plates must not allocate the animated HUD renderer or perform per-tick effects")
+        "world plates must keep their seven base regions and single frame")
+require(plate_effects.count("C.Tex(") == 3 and "CreateFrame(" not in plate_effects
+        and "C.Layer(" not in plate_effects and "C.BarShield(" not in plate_effects
+        and "C.Spring(" not in plate_effects and "GetValue(" not in plate_effects
+        and "GetMinMaxValues(" not in plate_effects,
+        "animated regular plates must only use three lazy effect regions and cached health")
+require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
+        and "count >= 40 and 0.10 or 0.05" in VISUALS
+        and 'C.Poll.Add("nameplates.animation", 0.05' in CONTROLLER
+        and "P.Visuals.StopAnimation(frame)" in STATE
+        and 'P.Option("animateRegularHealth")' in VISUALS
+        and '"animateRegularHealth"' in OPTIONS,
+        "nameplate animation must be active-only, crowd-budgeted and independently switchable")
 require("C.BarStep(" not in VISUALS and "C.PlateBarStep(" in VISUALS
         and "UpdatePlateHealthText(frame, value, maximum)" in VISUALS,
         "nameplate health draws must use the compact bar and share the native health read")

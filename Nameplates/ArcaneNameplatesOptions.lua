@@ -14,6 +14,7 @@ local DEFAULTS = {
 	showShrunkName = false,
 	showHealthText = true,
 	showLevelBadges = true,
+	animateRegularHealth = true,
 	bossBarColorOn = false,
 	regularBarColorOn = false,
 	bossBarColor = { 0, 0.64, 1 },
@@ -202,7 +203,7 @@ local function BuildPanel(parent)
 	if panel then return end
 	panel = CreateFrame("Frame", "ArcaneNameplatesOptions", parent or UIParent)
 	panel:SetWidth(310)
-	panel:SetHeight(430)
+	panel:SetHeight(455)
 	if not parent or parent == UIParent then C.SetPartScale(panel, 1, false, true) end
 	panel:SetPoint("TOPLEFT", parent or UIParent, "TOPLEFT", 324, -62)
 	panel:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
@@ -233,11 +234,13 @@ local function BuildPanel(parent)
 	Checkbox(panel, "showShrunkName", "Show names on nameplates", "Show each regular mob name above its shrunken plate.", 18, -137)
 	Checkbox(panel, "showLevelBadges", "Show level badges", "Show the level square beside nameplate health bars. Turn this off for less clutter when many enemies are nearby.", 18, -163)
 
-	PanelText(panel, "Health display", 16, -198, 280, 10, { 0.72, 0.68, 0.58 })
-	Checkbox(panel, "showHealthText", "Show health numbers", "Show current / maximum health numbers inside each plate. The colored health bars remain visible either way.", 18, -214)
+	Checkbox(panel, "animateRegularHealth", "Animate regular health bars", "Glide health, show a damage trail and moving light only while health changes. Turn off for the v0.8.2 static renderer.", 18, -189)
 
-	MakeColorRow(panel, "boss", "Boss / guardian health color", -250)
-	MakeColorRow(panel, "regular", "Regular health color", -326)
+	PanelText(panel, "Health display", 16, -224, 280, 10, { 0.72, 0.68, 0.58 })
+	Checkbox(panel, "showHealthText", "Show health numbers", "Show current / maximum health numbers inside each plate. The colored health bars remain visible either way.", 18, -240)
+
+	MakeColorRow(panel, "boss", "Boss / guardian health color", -276)
+	MakeColorRow(panel, "regular", "Regular health color", -352)
 	UpdateControls()
 end
 
