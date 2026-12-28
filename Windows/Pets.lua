@@ -12,7 +12,7 @@ local C = Arcane
 local DEFAULTS = { enabled = true, scale = 1 }
 -- Pet actions wrap after five icons. Summons stay grouped: each pet's face
 -- and skills get their own row, with every second row slightly offset.
-local K = { slot = 30, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
+local K = { slot = 30, face = 34, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
 	columns = 5, actions = 10, skills = 4, groups = 4 }
 local ART = C.ART
 local ROUND_STEPS = 20 -- same slice geometry as Controller's circular pet slots
@@ -168,6 +168,9 @@ end
 local function CircleSize(slot, size)
 	if slot.circleSize == size then return end
 	slot.circleSize = size
+	-- Match the visible diameter of the original ring, but use the smooth
+	-- bronze portrait bezel. The button and clipped icon retain their geometry.
+	C.Size(slot.bezel, size * .91, size * .91)
 	local d, margin = size * 44 / 54, size * (1 - 44 / 54) * .5
 	local radius, h = d * .5, d / ROUND_STEPS
 	for i = 1, ROUND_STEPS do
@@ -214,8 +217,8 @@ local function NewSlot(i)
 	s.button = b
 	b:EnableMouse(true)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	-- The base and rim are the original round Controller assets; the icon
-	-- and cooldown strips never draw black corners outside their gold ring.
+	-- Keep the dark circular backing and clipped icon/cooldown strips; reuse
+	-- the player portrait metal instead of the thin dotted Controller rim.
 	s.bg = C.Tex(b, "BACKGROUND", ART .. "SkillEmpty")
 	s.bg:SetAllPoints(b)
 	s.circleParts, s.coolParts = {}, {}
@@ -228,8 +231,10 @@ local function NewSlot(i)
 		shade:Hide()
 		s.coolParts[j] = shade
 	end
-	s.bezel = C.Tex(b, "OVERLAY", ART .. "SkillRim")
-	s.bezel:SetAllPoints(b)
+	s.bezel = C.Tex(b, "OVERLAY", ART .. "Portrait")
+	s.bezel:SetPoint("CENTER", b, "CENTER", 0, 0)
+	local rim = C.BRONZE.rim
+	s.bezel:SetVertexColor(rim[1], rim[2], rim[3])
 	s.top = CreateFrame("Frame", nil, b)
 	s.top:SetAllPoints(b)
 	s.top:SetFrameLevel(b:GetFrameLevel() + 2)
@@ -274,15 +279,15 @@ local function NewSlot(i)
 	return s
 end
 
-local function Put(i, x, size, kind, row)
+local function Put(i, x, size, kind, row, rowHeight)
 	local s = S.slots[i] or NewSlot(i)
 	s.kind = kind
 	C.Size(s.button, size, size)
 	CircleSize(s, size)
 	-- Center smaller skill icons within each row; leave room below for their
 	-- damage/time labels, which must not collide with the following row.
-	local pitch = K.slot + K.under + K.rowGap
-	local y = K.pad + row * pitch + math.floor((K.slot - size) / 2)
+	local pitch = rowHeight + K.under + K.rowGap
+	local y = K.pad + row * pitch + math.floor((rowHeight - size) / 2)
 	C.Place(s.button, "TOPLEFT", root, "TOPLEFT", x, -y)
 	C.Size(s.glow, size * 1.9, size * 1.9)
 	C.Vis(s.button, true)
@@ -297,10 +302,18 @@ local function Cooldown(s)
 end
 
 ------------------------------------------------------------------------ each frame
+local function EmptySize()
+	-- Retain the original one-row reservation when no pets are visible, but
+	-- never leave the party anchor stranded below a previous multi-pet group.
+	C.Size(root, K.slot + 2 * K.pad, K.slot + 2 * K.pad + K.under)
+end
+
 local function Step(dt, now)
+	local actions = Actions()
+	local rowHeight = actions and K.slot or K.face
 	local n, col, row = 0, 0, 0
 	local stagger = math.floor((K.slot + K.gap) / 2)
-	local x, right = K.pad, K.pad + K.slot
+	local x, right = K.pad, K.pad + rowHeight
 	-- Pet actions wrap after five. Summon groups start a new row, so a
 	-- raptor never ends up among the wolf's skill icons.
 	local function NewRow()
@@ -315,13 +328,12 @@ local function Step(dt, now)
 		x = x + width + K.gap
 		return at, line
 	end
-	local actions = Actions()
 	if actions then
 		for i = 1, table.getn(actions) do
 			local a = actions[i]
 			n = n + 1
 			local at, line = NextCell(K.slot)
-			local s = Put(n, at, K.slot, "action", line)
+			local s = Put(n, at, K.slot, "action", line, rowHeight)
 			s.index, s.name = a.index, a.name
 			CircleTexture(s, a.icon)
 			Cooldown(s)
@@ -338,8 +350,8 @@ local function Step(dt, now)
 			if g > 1 and col > 0 then NewRow() end
 			local grp = groups[g]
 			n = n + 1
-			local at, line = NextCell(K.slot)
-			local s = Put(n, at, K.slot, "summon", line)
+			local at, line = NextCell(K.face)
+			local s = Put(n, at, K.face, "summon", line, rowHeight)
 			s.name, s.n, s.left = grp.name, tonumber(grp.count) or 1, tonumber(grp.remaining)
 			CircleTexture(s, Face(grp))
 			CircleCooldown(s, 0)
@@ -367,7 +379,7 @@ local function Step(dt, now)
 				C.SetText(pre.time, Compact(hv.last))
 				local cell = math.max(K.skill, math.ceil(C.TextWidth(pre.time) + 3))
 				local at, line = NextCell(cell)
-				local sk = Put(n, at + math.floor((cell - K.skill) / 2), K.skill, "skill", line)
+				local sk = Put(n, at + math.floor((cell - K.skill) / 2), K.skill, "skill", line, rowHeight)
 				sk.name, sk.value, sk.hv, sk.does = C.L(list[k].name), hv.last, hv, list[k].does
 				CircleTexture(sk, list[k].icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				CircleCooldown(sk, 0)
@@ -380,19 +392,23 @@ local function Step(dt, now)
 	local want = (n > 0) and (1 - C.cardsFade) or 0
 	S.alpha = C.Toward(S.alpha, want, 8, dt)
 	if S.alpha < 0.01 then
+		if n == 0 then EmptySize() end
 		C.Vis(root, false)
 		return
 	end
 	-- The mover guide is SetAllPoints(root), so follow the real occupied rows.
 	-- This gives the party's default anchor the correct bottom edge as well.
-	C.Size(root, math.max(right + K.pad, K.slot + 2 * K.pad),
-		2 * K.pad + (row + 1) * (K.slot + K.under) + row * K.rowGap)
+	if n > 0 then
+		C.Size(root, math.max(right + K.pad, rowHeight + 2 * K.pad),
+			2 * K.pad + (row + 1) * (rowHeight + K.under) + row * K.rowGap)
+	end
 	C.Alpha(root, S.alpha)
 	C.Vis(root, true)
 end
 
 local function Apply()
 	if not db.enabled then
+		EmptySize()
 		C.Vis(root, false)
 		S.alpha = 0
 	end
@@ -401,8 +417,7 @@ end
 C.OnInit(function()
 	db = C.DB("pets", DEFAULTS)
 	root = CreateFrame("Frame", "ArcanePetBar", UIParent)
-	root:SetWidth(K.slot + 2 * K.pad)
-	root:SetHeight(K.slot + 2 * K.pad + K.under)
+	EmptySize()
 	root:SetFrameStrata("MEDIUM")
 	C.SetPartScale(root, db.scale)
 	-- No persistent gold-edged rectangle: the parent remains the one movable,

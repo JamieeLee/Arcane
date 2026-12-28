@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.4-dev.3** (development test; stable release remains v0.8.3)
+**Current release: v0.8.4-dev.4** (development test; stable release remains v0.8.3)
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -41,7 +41,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The development installer asset is named `ArcaneV0.8.4-dev.3.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The development installer asset is named `ArcaneV0.8.4-dev.4.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -261,7 +261,7 @@ The Arcane Nameplates feature adapts the MIT-licensed nameplate implementation b
 
 The nine-class skill-bar treatment reuses the class emblems, crests and rail textures from the synced `JamieeLee/CreedUI-for-AS-` working base. Those assets retain the same project provenance and original rights notices described above; Arcane keeps its own panel branding, slot renderer and settings namespace.
 
-The retired Classic, Hybrid and Controller artwork remains in Git history, not in the active package. The original paired class emblems and rails and the two circular pet textures remain in use.
+The retired Classic, Hybrid and Controller artwork remains in Git history, not in the active package. The original paired class emblems and rails and the circular pet backing remain in use. Pets reuse the smooth bronze player portrait ring.
 
 ### Damage-number fonts and critical-hit artwork
 
@@ -274,6 +274,13 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.4-dev.4 — December 28, 2026
+
+**Polished pet portraits and ability icons**
+
+- The pet bar shares the smooth bronze ring used by the player portrait. Summon portraits are slightly larger (34 instead of 30 logical units); skill icons stay at 22 and controllable pet action buttons stay at 30.
+- Keep the staggered rows, independent pet-bar scale, saved positions, damage values, tooltips and cooldown/autocast behavior. The default party stack follows the actual pet group height and returns to its compact reservation when the pet group disappears. Custom party positions stay untouched.
+- Includes all dev.1–dev.3 changes. Main remains on stable v0.8.3 pending in-game testing.
 ### v0.8.4-dev.3 — December 28, 2026
 
 **Royal damage numbers with class jewels**

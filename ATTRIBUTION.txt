@@ -17,7 +17,7 @@ Class skill-bar artwork
 
 The nine-class skill-bar treatment reuses the class emblems, crests and rail textures from the synced JamieeLee/CreedUI-for-AS- working base. Those assets retain the same project provenance and original rights notices described above; Arcane keeps its own panel branding, slot renderer and settings namespace.
 
-The retired Classic, Hybrid and Controller artwork remains in Git history. The original class emblems, rails and two circular pet textures remain in the active addon.
+The retired Classic, Hybrid and Controller artwork remains in Git history. The original class emblems, rails and circular pet backing texture remain in the active addon; the pet bar reuses the shared portrait ring.
 
 Damage-number fonts and critical-hit artwork
 

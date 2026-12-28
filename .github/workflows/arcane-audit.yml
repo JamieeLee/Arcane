@@ -182,7 +182,7 @@ jobs:
             "Arcane/Core.lua" \
             "Arcane/Art/Diamond.blp" \
             "Arcane/Art/SkillEmpty.blp" \
-            "Arcane/Art/SkillRim.blp" \
+            "Arcane/Art/Portrait.blp" \
             "Arcane/Core/ScaleOptions.lua" \
             "Arcane/Fonts/Letters.ttf" \
             "Arcane/Fonts/LettersCJK.ttf" \

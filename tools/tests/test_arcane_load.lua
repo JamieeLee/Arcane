@@ -127,6 +127,89 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
+-- Exercise production pet slots and the party's linked default, separately
+-- from unrelated UI initialization. Model both summons and controllable pets.
+if arg and arg[1]=="pet-layout" then
+ ArcanePlayer=region(UIParent,"ArcanePlayer","Frame")
+ for _,init in ipairs(C.inits) do
+  local file=debug.getinfo(init,"S").source
+  if file=="@Frames/Party.lua" or file=="@Windows/Pets.lua" then init() end
+ end
+ local function up(fn,key)
+  for i=1,100 do
+   local n,v=debug.getupvalue(fn,i)
+   if not n then break end
+   if n==key then return v end
+  end
+  error("Missing upvalue "..key)
+ end
+ local driver=ArcanePetBarDriver.scripts.OnUpdate
+ local st=up(driver,"S")
+ local pet=ArcanePetBar
+ local party=ArcaneParty
+ local partyMover,petPart
+ for _,m in ipairs(C.movers) do if m.key=="party" then partyMover=m end end
+ for _,p in ipairs(C.parts) do if p.key=="pets" then petPart=p end end
+ assert(partyMover and petPart and party.point[2]==pet and party.point[3]=="BOTTOMLEFT")
+ assert(pet.point[2]==ArcanePlayer and pet.point[4]==26 and pet.point[5]==-8)
+ assert(pet.h==53)
+ local groups={{key="wolf",name="Wolf",count=2,remaining=13},{key="raptor",name="Raptor",count=1}}
+ AZS_GetSummonGroups=function() return groups end
+ C.hitValues={Bite={last=456},["Kill Command"]={last=360},["Raptor Strike"]={last=380},["Bestial Wrath"]={last=1400}}
+ local function step(n)
+  for i=1,(n or 1) do
+   arg1=.1;driver()
+   assert(not st.broken,"pet driver stopped")
+  end
+ end
+ step()
+ assert(pet.visible and pet.h==112)
+ local slots=st.slots
+ assert(#slots==8)
+ assert(slots[1].kind=="summon" and slots[5].kind=="summon")
+ assert(slots[1].button.w==34 and slots[5].button.w==34)
+ assert(slots[2].button.w==22 and slots[2].button.h==22)
+ assert(slots[1].button.point[4]==7 and slots[5].button.point[4]==24)
+ assert(slots[1].button.point[5]==-7 and slots[5].button.point[5]==-62)
+ assert(slots[2].button.point[5]==-13 and slots[6].button.point[5]==-68)
+ assert(slots[1].time.text=="13" and slots[1].count.text=="2" and slots[2].time.text=="456")
+ assert(slots[1].bezel.texture==C.ART.."Portrait" and slots[2].bezel.texture==C.ART.."Portrait")
+ assert(math.abs(slots[1].bezel.w-34*.91)<1e-6 and math.abs(slots[2].bezel.w-22*.91)<1e-6)
+ assert(slots[1].bezel.color[1]==C.BRONZE.rim[1] and slots[1].bezel.point[1]=="CENTER")
+ assert(slots[2].circleParts[1].visible and not slots[2].coolParts[1].visible)
+ local count=#created
+ step(8);assert(#created==count,"settled pet strip allocated extra regions")
+ -- Add/delete rows; the default party anchor stays linked to the changing bottom.
+ local defaultPoint=party.point
+ table.insert(groups,{key="imp",name="Imp",count=1})
+ step();assert(pet.h==167 and party.point==defaultPoint and party.point[2]==pet)
+ table.remove(groups);step();assert(pet.h==112)
+ -- Manually saved party position is not re-anchored by the pet.
+ C.Root().pos.party={x=300,y=500};C.ApplyPos(partyMover)
+ local saved=party.point
+ groups={groups[1]};step();assert(pet.h==57 and party.point==saved and party.point[2]==UIParent)
+ groups={};step(15);assert(not pet.visible and pet.h==53 and party.point==saved)
+ C.Root().pos.party=nil;C.ApplyPos(partyMover);assert(party.point[2]==pet)
+ -- Real controllable pet actions retain the old 30-unit slots and row pitch.
+ GetPetActionInfo=function(i)
+  if i<=6 then return "Action "..i,nil,"Interface\\Icons\\INV_Misc_QuestionMark",false,i==1,true,i==2 end
+ end
+ PetHasActionBar=function() return true end
+ GetPetActionCooldown=function(i) if i==1 then return 0,2,1 end return 0,0,0 end
+ local cast,auto
+ CastPetAction=function(i) cast=i end
+ TogglePetAutocast=function(i) auto=i end
+ step()
+ assert(pet.h==104 and slots[1].button.w==30 and slots[6].button.point[5]==-58)
+ assert(slots[1].glow.visible and slots[2].glow.visible and slots[1].coolParts[20].visible)
+ arg1="LeftButton";slots[1].button.scripts.OnClick();assert(cast==1)
+ arg1="RightButton";slots[2].button.scripts.OnClick();assert(auto==2)
+ petPart.setScale(1.25);assert(math.abs(pet:GetScale()-1)<1e-6 and party.point[2]==pet)
+ petPart.set(false);assert(pet.h==53 and not pet.visible and party.point[2]==pet)
+ petPart.set(true);step();assert(pet.h==104 and pet.visible)
+ print("PASS: pet portrait/ability/action sizes, matching bronze ring, row geometry, cooldown/clicks, pool reuse, independent scale, and default/custom party anchors")
+ return
+end
 -- Real timer with the unknown-zone fallback used by Onyxia's Lair and
 -- with a known particle theme. Test motion, clock accuracy, pause and resize.
 if arg and arg[1]=="timer-animation" then

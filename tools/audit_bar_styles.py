@@ -143,7 +143,7 @@ def main() -> None:
         pretty = class_name.capitalize()
         assets.extend((f"PanelEmblem{pretty}L.blp", f"PanelEmblem{pretty}R.blp",
                        f"PanelRail{pretty}T.blp", f"PanelRail{pretty}B.blp"))
-    for name in assets + ["SkillEmpty.blp", "SkillRim.blp"]:
+    for name in assets + ["SkillEmpty.blp", "Portrait.blp"]:
         path = ROOT / "Art" / name
         if not path.is_file(): fail(f"Missing art: {name}")
         raw = path.read_bytes()
@@ -154,7 +154,7 @@ def main() -> None:
             fail(f"Invalid BLP2 dimensions, pixel payload or alpha: {name}")
         if name.startswith("PanelEmblem") and (w,h) != (512,256):
             fail("measured class ring requires 512x256 source canvas: " + name)
-    print("PASS: all 36 original class art files and 2 active pet BLP mirrors validated")
+    print("PASS: all 36 original class art files and the pet backing BLP mirror and shared portrait ring validated")
     for name in ("Core.lua", "Core/Panels.lua", "Core/Options.lua", "SkillBar/Bar.lua", "SkillBar/Styles.lua", "SkillBar/StylesData.lua"):
         count = count_chunk_level_locals(source(name))
         if count >= 180:
