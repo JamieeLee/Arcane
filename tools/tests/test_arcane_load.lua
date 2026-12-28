@@ -25,6 +25,7 @@ local function region(parent,name,kind)
  function functions:SetChecked(v)self.checked=v end
  function functions:GetChecked()return self.checked end
  function functions:SetVertexColor(...)self.color={...} end
+ function functions:SetAlpha(v)self.alpha=v end
  function functions:SetHeight(v)self.h=v end
  function functions:SetScript(k,v)self.scripts[k]=v end
  function functions:GetScript(k)return self.scripts[k]end
@@ -214,8 +215,11 @@ if arg and arg[1]=="boss-layout" then
  local firstRow=active()[1]
  local entrance=firstRow.point[5]
  assert(entrance>0 and entrance<10,"boss entrance animation was removed")
+ local entranceAlpha=firstRow.alpha
+ assert(entranceAlpha>0 and entranceAlpha<1,"boss must fade in")
  step(.05);checkRows(6)
  assert(firstRow.point[5]>0 and firstRow.point[5]<entrance,"boss entrance did not glide")
+ assert(firstRow.alpha>entranceAlpha and firstRow.alpha<1,"entrance fade must progress during motion")
  for i=1,30 do step(.05);checkRows(6) end
  near(firstRow.point[5],0)
  local firstHeight=root.h
@@ -228,10 +232,24 @@ if arg and arg[1]=="boss-layout" then
  for i=1,30 do step(.05);checkRows(6) end
  assert(root.h<firstHeight)
  near(secondRow.point[5],oldY+22)
+ local function icons(f)
+  local n=0
+  for _,icon in ipairs(created) do if icon.p==f and icon.data and icon:IsShown() then n=n+1 end end
+  return n
+ end
  bosses[1].debuffs=debuffs;step(.1);checkRows(6);near(root.h,firstHeight)
- -- Preserve an entire fading row's physical space until the fade completes.
+ assert(secondRow.point[5]<oldY+22 and secondRow.point[5]>oldY,"debuff expansion must glide, not jump")
+ assert(icons(firstRow)==0,"new icons appeared before the neighboring bar moved")
+ for i=1,40 do step(.025);checkRows(6) end
+ near(secondRow.point[5],oldY); assert(icons(firstRow)>0,"reserved debuffs did not appear")
+ -- Keep an entire dying row's slot until the original death fade completes.
  table.remove(bosses,1);step(.1);checkRows(6)
- for i=1,150 do step(.05);checkRows(#active()) end
+ assert(firstRow.alpha>0 and firstRow.alpha<1,"death fade missing")
+ near(secondRow.point[5],oldY);near(root.h,firstHeight)
+ for i=1,150 do
+  step(.05);checkRows(#active())
+  if firstRow:IsShown() then near(secondRow.point[5],oldY) end
+ end
  checkRows(5);assert(root.h<firstHeight)
  -- Guardian re-pairing must keep the horizontal spring, including
  -- a lone former left-hand guardian gliding toward the center.
@@ -248,12 +266,82 @@ if arg and arg[1]=="boss-layout" then
  if width>=340 then assert(gx<0 and crossed and thirdGuardian.point[4]==0,"guardian re-pair slide was removed") end
  -- Reinsert the missing guardian, including the intermediate crossing.
  guards[4]=unit("G5",true)
- step(.1);checkRows(5)
- for i=1,40 do step(.05);checkRows(5) end
- if width>=340 then near(thirdGuardian.point[4],gx) end
- table.insert(bosses,unit("B3",false,true));step(.1);checkRows(6)
- for i=1,40 do step(.05);checkRows(6) end
- print("PASS: animated boss scale matrix, spring transitions and non-overlapping live/debuff/fading rows at width "..width)
+ step(.1);checkRows(#active())
+ if width>=340 then
+  assert(#active()==4,"new guardian must wait while its partner glides out of the way")
+  assert(thirdGuardian.point[4]<0 and thirdGuardian.point[4]>gx,"existing guardian must glide before the newcomer appears")
+ end
+ local appeared=false
+ for i=1,60 do
+  step(.025);checkRows(#active())
+  if #active()==5 and not appeared then
+   appeared=true
+   local newcomer
+   for _,f in ipairs(active()) do
+    if f~=thirdGuardian and f.point[4]>0 and math.abs(f.point[5]-thirdGuardian.point[5])<15 then newcomer=f end
+   end
+   if width>=340 then assert(newcomer and newcomer.alpha>0 and newcomer.alpha<1,"new guardian must fade in beside its partner") end
+  end
+ end
+ checkRows(5)
+ if width>=340 then near(thirdGuardian.point[4],gx);assert(appeared,"guardian never entered") end
+ table.insert(bosses,unit("B3",false,true));step(.1);checkRows(#active())
+ for i=1,60 do step(.025);checkRows(#active()) end
+ checkRows(6)
+ -- Clear the encounter, then exercise a real one-to-two-to-one transition
+ -- at 60 FPS, including removal of the FIRST guardian, not only the last.
+ bosses,guards={},{}
+ for i=1,150 do step(.025);checkRows(#active()) end
+ checkRows(0)
+ local function namedRow(id)
+  for _,f in ipairs(active()) do
+   for _,fs in ipairs(created) do
+    if fs.kind=="FontString" and fs.point and fs.point[2] and fs.point[2].p==f
+       and fs.text=="Long "..id.." Enemy" then return f end
+   end
+  end
+ end
+ guards={unit("Solo",true)}
+ for i=1,80 do step(1/60);checkRows(#active()) end
+ checkRows(1)
+ local solo=namedRow("Solo");assert(solo);near(solo.point[4],0)
+ guards[2]=unit("Partner",true)
+ local newcomer
+ local visibleWhileMoving=false
+ for i=1,80 do
+  step(1/60);checkRows(#active())
+  local f=namedRow("Partner")
+  if f and not newcomer then
+   newcomer=f;assert(f.alpha>0 and f.alpha<1,"paired entrant must fade")
+   if width>=340 then
+    assert(f.point[4]>0 and solo.point[4]<0,"second guardian entered before splitting")
+   end
+  end
+  if f and f.alpha<1 and f.point[4]>0 then visibleWhileMoving=true end
+ end
+ checkRows(2);assert(newcomer)
+ if width>=340 then assert(visibleWhileMoving and solo.point[4]<0 and newcomer.point[4]>0) end
+ local liveX,liveY=newcomer.point[4],newcomer.point[5]
+ guards={guards[2]}
+ local moved=false
+ for i=1,120 do
+  step(1/60);checkRows(#active())
+  if solo:IsShown() then
+   near(newcomer.point[4],liveX);near(newcomer.point[5],liveY)
+   assert(namedRow("Solo")==solo,"departing unit lost its original name during fade")
+  elseif (width>=340 and newcomer.point[4]>0 and newcomer.point[4]<liveX)
+      or (width<340 and newcomer.point[5]>liveY and newcomer.point[5]<0) then moved=true end
+ end
+ checkRows(1);assert(moved,"surviving guardian must slide after the departing one fades")
+ near(newcomer.point[4],0);near(newcomer.point[5],0)
+ -- A newcomer that disappears before its delayed fade must not leave
+ -- a ghost slot, nor prevent the surviving guardian from recentering.
+ guards[2]=unit("Transient",true)
+ for i=1,7 do step(1/60);checkRows(#active()) end
+ guards[2]=nil
+ for i=1,120 do step(1/60);checkRows(#active()) end
+ checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
+ print("PASS: boss scale, fade-slide arrivals/departures, reserved debuffs and non-overlapping live rows at width "..width)
  return
 end
 local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0
