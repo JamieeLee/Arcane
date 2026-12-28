@@ -10,8 +10,7 @@ C.DEFAULT_PAL = {
 	mc = { 0.75, 0.88, 1.00 },
 }
 C.palStamp = 0
--- Arcane and Hybrid keep the shared bronze treatment. Full Class opts the rest of the UI into the
--- active class palette; the boss timer keeps its own zone palette either way.
+-- Shared bronze treatment; the boss timer retains its zone palette.
 C.BRONZE = {
 	title = { 0.98, 0.85, 0.52 }, rim = { 0.95, 0.79, 0.44 }, gem = { 1.00, 0.78, 0.32 },
 	glow = { 1.00, 0.80, 0.45 }, trough = { 0.07, 0.05, 0.03 }, mc = { 1.00, 0.88, 0.60 },
@@ -28,10 +27,6 @@ function C.BasePal()
 end
 
 function C.Pal()
-	local styles = C.BarStyles
-	if styles and styles.Mode and styles.Palette and styles.Mode() == styles.FULL_CLASS then
-		return styles.Palette()
-	end
 	return C.BasePal()
 end
 

@@ -20,7 +20,7 @@ required = (
     ('f:SetPoint("BOTTOM", jewel, "CENTER", 0, 24)', "center the stored-level box on the top rail jewel"),
     ('saved.pos.levelups = nil', "migrate only the old stored-level box position"),
     ('local bronze = { C.PanelMetal(pal) }', "use the same metallic gold as the action panel"),
-    ('local jewel = theme and theme.gem or bronze', "use the action panel's class jewel colors"),
+    ('local jewel = theme and (theme.jewel or theme.gem) or bronze', "use the action panel's class jewel colors"),
     ('f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 118)', "retain the original fallback if the skill bar is unavailable"),
     ('C.Call(GetBindingKey, "AZS_OPENLEVELS")', "read the native binding action, not a hard-coded key"),
     ('root.label:SetPoint("CENTER", root, "CENTER", 0, 0)', "center the level-up label"),

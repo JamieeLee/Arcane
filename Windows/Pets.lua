@@ -14,7 +14,7 @@ local DEFAULTS = { enabled = true, scale = 1 }
 -- and skills get their own row, with every second row slightly offset.
 local K = { slot = 30, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
 	columns = 5, actions = 10, skills = 4, groups = 4 }
-local ART = "Interface\\AddOns\\Arcane\\Themes\\Controller\\Art\\"
+local ART = C.ART
 local ROUND_STEPS = 20 -- same slice geometry as Controller's circular pet slots
 
 -- Each summon's own face, by a word in its name: the first that matches wins (the Spirit Wolf

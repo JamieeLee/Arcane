@@ -7,7 +7,7 @@ local WIDTH, HEIGHT = 144, 36
 local TEXT_WIDTH, TEXT_HEIGHT = 120, 20
 
 local db, frame, readout, mover
-local themeState = { palStamp = -1, styleStamp = -1 }
+local themeState = { palStamp = -1 }
 
 local function SuppressCtrlRToggle()
 	-- Match the game's existing FPS binding only. Never overwrite a different Ctrl+R action.
@@ -43,10 +43,10 @@ end
 
 local function ApplyTheme()
 	local pal = C.Pal()
-	local styleStamp = C.BarStyles and C.BarStyles.Stamp and C.BarStyles.Stamp() or 0
+
 	local palStamp = C.palStamp or 0
-	if themeState.palStamp == palStamp and themeState.styleStamp == styleStamp then return end
-	themeState.palStamp, themeState.styleStamp = palStamp, styleStamp
+	if themeState.palStamp == palStamp then return end
+	themeState.palStamp = palStamp
 	C.TextColor(readout, pal.title[1], pal.title[2], pal.title[3])
 end
 

@@ -105,7 +105,7 @@ for key,theme in pairs(C.BarStyleData) do
   cls=string.upper(key); C.palStamp=C.palStamp+1;tick()
   assert(root.visible==true)
   for i=1,4 do color(root.deco.metal[i],{.95,.79,.44}) end
-  for i=5,12,2 do color(root.deco.metal[i],{.95,.79,.44});color(root.deco.metal[i+1],theme.gem) end
+  for i=5,12,2 do color(root.deco.metal[i],{.95,.79,.44});color(root.deco.metal[i+1],theme.jewel or theme.gem) end
   color(root.gem,{1,.3,.2})
   color(root.deco.fill,{.521,.485,.449})
   color(root.label,{.98,.85,.52})

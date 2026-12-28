@@ -43,7 +43,7 @@ def blp_bytes(source: bytes, name: str) -> tuple[bytes, int, int]:
 
 
 def run(root: Path, verify_only: bool) -> int:
-    roots = (root / "Art", root / "Themes")
+    roots = (root / "Art",)
     tgas = sorted(path for parent in roots if parent.is_dir()
                   for path in parent.rglob("*.tga") if path.is_file())
     if not tgas:

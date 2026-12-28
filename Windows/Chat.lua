@@ -186,9 +186,9 @@ local CLEAR_GAP, CLEAR_MIN = 6, 200
 
 local function Medallion()
 	local bar = ArcaneBar
-	local d = bar and bar.deco and bar.deco.sigils and bar.deco.sigils[1]
-	if not (d and bar:IsShown() and d.GetRight and d:GetRight()) then return nil end
-	return d, bar
+	local panel = bar and bar.panel
+	if not (panel and bar:IsShown() and panel:GetLeft() and panel:GetTop() and panel:GetHeight()) then return nil end
+	return panel, bar
 end
 
 local function Clear(f, d, bar)
@@ -199,7 +199,8 @@ local function Clear(f, d, bar)
 	local want = natural
 	if d then
 		local k = bar:GetEffectiveScale() / f:GetEffectiveScale() -- a texture is in its frame's scale
-		local dl, dt = d:GetRight() * k, d:GetTop() * k -- the full medallion's right edge
+		local dl = (d:GetLeft() + C.PANEL_CHAT_X) * k
+		local dt = (d:GetTop() - d:GetHeight() / 2 + C.PANEL_CHAT_Y) * k
 		local l, b = f:GetLeft(), f:GetBottom()
 		if b - 6 < dt and l + natural + 8 > dl - CLEAR_GAP then
 			want = math.max(CLEAR_MIN, math.min(natural, dl - CLEAR_GAP - 8 - l))
@@ -417,7 +418,12 @@ local function Step(dt)
 	S.clearClock = (S.clearClock or 0) - dt
 	if S.clearClock <= 0 then
 		S.clearClock = 0.5
-		if Medallion() then ClearAll(true) end -- while the bar steps aside for the cards, as it was
+		local barDB = ArcaneDB and ArcaneDB.bar
+		if barDB and barDB.enabled == false then
+			ClearAll(false) -- restore width when the bar is explicitly disabled
+		elseif Medallion() then
+			ClearAll(true) -- retain width while the bar temporarily steps aside for cards
+		end
 	end
 	-- the game can show its own pieces again (a chat window made later, a reloaded border)
 	S.keepClock = S.keepClock - dt

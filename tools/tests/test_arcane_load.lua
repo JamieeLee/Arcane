@@ -74,6 +74,7 @@ function GetScreenWidth()return 1600 end
 function GetScreenHeight()return 900 end
 SlashCmdList={}
 UISpecialFrames={}
+ArcaneDB={bar={style=3,medallionSide="LEFT",scale=1},pos={stats={x=123,y=456}}}
 local n=0
 for line in io.lines('Arcane.toc') do
  if line:match('%.lua$') then
@@ -113,8 +114,9 @@ assert(ArcaneOptions:IsShown())
 -- module registrations. The hub above is deliberately usable pre-init.
 for _,init in ipairs(C.inits) do
  local file=debug.getinfo(init,"S").source
- if file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/RunBanners.lua" then init() end
+ if file=="@Frames/Units.lua" or file=="@Windows/Chat.lua" or file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/RunBanners.lua" then init() end
 end
+assert(ArcaneDB.bar.style==nil and ArcaneDB.bar.medallionSide==nil and ArcaneDB.pos.stats.x==123)
 -- Verify every original class asset against independent measured ring geometry.
 -- The mock records actual renderer anchors, sizes and texture references.
 local measurements={
@@ -138,6 +140,8 @@ local function anchor(region,point,relative,x,y)
 end
 local initialW,initialH=deco.frame:GetWidth(),deco.frame:GetHeight()
 local originalClass,originalScale=UnitClass,ArcaneBar:GetScale()
+local initialRegions=#created
+assert(#deco.metal==4 and not deco.sigils and not deco.ends and not deco.hybridArcane)
 local gem1,gem2=deco.classGems[1].point,deco.classGems[2].point
 for _,scale in ipairs({.64,.8,1.12}) do
  ArcaneBar:SetScale(scale)
@@ -157,6 +161,13 @@ for _,scale in ipairs({.64,.8,1.12}) do
     anchor(emblem,"TOPLEFT",side,(i==1 and 36 or -24)-m[1]*u,m[2]*u)
     if class=="hunter" then almost(u,baseU) end
    end
+   local theme=C.BarStyleData[class]
+   local expected=theme.jewel or theme.gem
+   for i=1,2 do for c=1,3 do almost(deco.classGems[i].color[c],expected[c]) end end
+   if class=="rogue" then
+    almost(expected[1],.90);almost(expected[2],.74);almost(expected[3],.32)
+    almost(C.BarStyles.Palette().gem[1],.67)
+   end
    local railY=(16*76/110-(C.PANEL_RAIL or 8))/2
    anchor(deco.railT,"TOPLEFT","TOPLEFT",44,railY)
    anchor(deco.railT,"TOPRIGHT","TOPRIGHT",-24,railY)
@@ -169,17 +180,62 @@ for _,scale in ipairs({.64,.8,1.12}) do
   end
  end
 end
--- Class switches must not leave the Universal backing in a legacy style.
-C.UniversalUX=false
-C.BarStyles.Apply(deco)
-anchor(deco.fill,"TOPLEFT","TOPLEFT",2,-2)
-anchor(deco.fill,"BOTTOMRIGHT","BOTTOMRIGHT",-2,2)
-C.UniversalUX=true
+assert(#created==initialRegions,"class switch allocated new regions")
 UnitClass=originalClass
 ArcaneBar:SetScale(originalScale)
 deco.frame:SetWidth(initialW)
 C.BarStyles.Theme(deco,C.BarStyles.Palette())
-print("PASS: all 18 original class emblems, uniform ring diameter and anchors at three scales/two widths, both backing seams, unchanged gem anchors, and Classic restoration")
+print("PASS: all 18 original emblems, uniform ring anchors across scales and widths, fixed seams, class jewels, and no hidden retired regions or repeated allocation")
+-- Class changes must still propagate with the skill bar disabled and while
+-- the native run loadout is not yet available.
+local barRow=rows.bar
+barRow.set(false)
+local ctx={runId="test-run",localOwnerId="me"}
+function AZS_GetMeterContext() return ctx end
+local loadoutReady=false
+function AZS_GetMeterLoadout()
+ if loadoutReady then return {actors={me={classKey="rogue"}}} end
+end
+UnitClass=function() return "Hunter","HUNTER" end
+local function pollClass()
+ assert(C.Poll.Kick("class.theme"))
+ ArcanePollDriver.scripts.OnUpdate()
+end
+pollClass()
+assert(C.BarStyles.BookClassSuffix()=="Hunter")
+local stamp=C.palStamp
+loadoutReady=true
+pollClass()
+assert(C.BarStyles.BookClassSuffix()=="Rogue" and C.palStamp>stamp)
+arg1=.05
+ArcaneUnitsDriver.scripts.OnUpdate()
+local badge,portrait
+for _,f in ipairs(created) do
+ if f.texture==C.ART.."Badge" then badge=f end
+ if f.texture==C.ART.."Portrait" then portrait=f end
+end
+assert(badge and portrait)
+almost(badge.color[1],.90);almost(badge.color[2],.74);almost(badge.color[3],.32)
+almost(portrait.color[1],.95);almost(portrait.color[2],.79);almost(portrait.color[3],.44)
+AZS_GetMeterContext=nil;AZS_GetMeterLoadout=nil;UnitClass=originalClass
+for _,world in ipairs(C.worlds) do
+ if debug.getinfo(world,"S").source=="@SkillBar/Styles.lua" then world() end
+end
+barRow.set(true)
+-- Exercise native chat width clearing and restoration without hidden textures.
+local chat=region(UIParent,"ChatFrame1","MessageFrame")
+chat.w=430
+rows.chat.set(true)
+assert(chat:GetWidth()<430 and chat:GetWidth()>=200)
+barRow.set(false)
+arg1=.1;ArcaneChatDriver.scripts.OnUpdate()
+assert(chat:GetWidth()==430 and chat.arcaneW==nil)
+barRow.set(true)
+rows.chat.set(true)
+assert(chat:GetWidth()<430)
+rows.chat.set(false)
+assert(chat:GetWidth()==430 and chat.arcaneW==nil)
+print("PASS: class propagation with skill bar disabled, delayed loadout retry, Rogue player badge/bronze portrait ring, and chat clearance restoration")
 -- The XP caption is tied to the actual trough in both dimensions.
 local xpCaption
 for _,f in ipairs(created) do
@@ -263,6 +319,14 @@ assert(rows.hudSize.getScale()==1)
 scaleRow.less.scripts.OnClick()
 assert(scaleRow.size.text=='100%')
 assert(rows.hudSize.getScale()==1)
+local hudRow
+for _,row in ipairs(ArcaneOptions.rows) do if row.info.key=='hudSize' then hudRow=row end end
+assert(hudRow and hudRow.more and hudRow.less)
+hudRow.more.scripts.OnClick()
+assert(hudRow.size.text=="105%" and rows.uiScale.getScale()==1)
+assert(math.abs(ArcaneBar:GetScale()-.84)<1e-6)
+hudRow.less.scripts.OnClick()
+assert(hudRow.size.text=="100%" and rows.uiScale.getScale()==1)
 -- Exercise Creed's original nameplate option controls through the live hub button.
 local function click(f)
  assert(f and f.scripts.OnClick,"missing clickable control")

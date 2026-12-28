@@ -16,7 +16,6 @@ on:
       - "**.toc"
       - "**.md"
       - "Art/**"
-      - "Themes/**"
       - "Fonts/**"
       - "ATTRIBUTION.txt"
       - "ArcaneNameplates-LICENSE.txt"
@@ -30,7 +29,6 @@ on:
       - "**.toc"
       - "**.md"
       - "Art/**"
-      - "Themes/**"
       - "Fonts/**"
       - "ATTRIBUTION.txt"
       - "ArcaneNameplates-LICENSE.txt"
@@ -73,29 +71,13 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install Pillow for the Classic medallion texture build
+      - name: Install Pillow for active pet texture mirrors
         run: python -m pip install --disable-pip-version-check Pillow
 
       - name: Install Lua 5.1 compiler
         run: |
           sudo apt-get update
           sudo apt-get install --yes lua5.1 zip unzip
-
-      - name: Generate class-specific Hybrid medallion variants
-        run: python tools/build_hybrid_medallion_variants.py
-
-      - name: Build the single-source Classic medallion texture
-        run: python tools/build_default_medallion.py
-
-      - name: Build natural leather and gold DEV spellbook
-        run: |
-          python tools/build_tome_natural.py
-          python tools/build_tome_natural.py --check
-
-      - name: Build nine class gemstone and ribbon book variants
-        run: |
-          python tools/build_tome_classes.py
-          python tools/build_tome_classes.py --check
 
       - name: Build and verify browser-compatible BLP2 mirrors for TGA artwork
         run: |
@@ -107,9 +89,8 @@ jobs:
 
       - name: Audit skill-bar style modules and class artwork
         run: python tools/audit_bar_styles.py
-      - name: Audit universal DEV UX invariants
-        if: startsWith(github.ref, 'refs/heads/dev/')
-        run: python tools/audit_universal_dev.py
+      - name: Audit final unified UX and active asset closure
+        run: python tools/audit_universal_ux.py
 
       - name: Audit current release metadata consistency
         run: python tools/audit_release_metadata.py
@@ -189,7 +170,6 @@ jobs:
             cp "$file" "$addon/$relative"
           done < <(find . -type f \( -name '*.lua' -o -name '*.toc' \) -not -path './.git/*' -not -path './tools/*' -print0)
           cp -R Art Fonts "$addon/"
-          if [[ -d Themes ]]; then cp -R Themes "$addon/"; fi
           cp ATTRIBUTION.txt ArcaneNameplates-LICENSE.txt "$addon/"
 
           cd "$stage"
@@ -201,21 +181,9 @@ jobs:
             "Arcane/Arcane.toc" \
             "Arcane/Core.lua" \
             "Arcane/Art/Diamond.blp" \
-            "Arcane/Art/PanelDefaultMedallion.blp" \
-            "Arcane/Themes/Controller/Controller.lua" \
-            "Arcane/Themes/Controller/Art/Tome.blp" \
-            "Arcane/Themes/Controller/Art/TomeNatural.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalWarrior.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalPaladin.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalHunter.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalRogue.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalPriest.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalShaman.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalMage.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalWarlock.blp" \
-            "Arcane/Themes/Controller/Art/TomeNaturalDruid.blp" \
-            "Arcane/Themes/Controller/Art/TomeNatural.tga" \
-            "Arcane/Themes/Controller/Art/BookGoldOrbit.blp" \
+            "Arcane/Art/SkillEmpty.blp" \
+            "Arcane/Art/SkillRim.blp" \
+            "Arcane/Core/ScaleOptions.lua" \
             "Arcane/Fonts/Letters.ttf" \
             "Arcane/Fonts/LettersCJK.ttf" \
             "Arcane/Fonts/LICENSE.txt" \
@@ -224,6 +192,10 @@ jobs:
             "Arcane/ArcaneNameplates-LICENSE.txt"; do
             grep -Fxq "$required" "$entries" || { echo "Missing package entry: $required"; exit 1; }
           done
+          if grep -Eq '(^Arcane/Themes/|PanelHybridArcane|PanelDefaultMedallion|PanelGlass\.blp|PanelSigil\.blp)' "$entries"; then
+            echo "Retired UX files leaked into the installer."
+            exit 1
+          fi
           if grep -Evq '^Arcane/' "$entries"; then
             echo "ZIP contains entries outside the Arcane install folder."
             exit 1

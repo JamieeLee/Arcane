@@ -160,14 +160,6 @@ RefreshHub = function()
 		b.selected = b.code == C.lang
 		PaintButton(b)
 	end
-	if hub.barStyleButtons and C.BarStyles then
-		local mode = C.BarStyles.Mode()
-		for i = 1, table.getn(hub.barStyleButtons) do
-			local b = hub.barStyleButtons[i]
-			b.selected = b.mode == mode
-			PaintButton(b)
-		end
-	end
 end
 C.RefreshHub = function() RefreshHub() end
 
@@ -278,13 +270,6 @@ local function BuildHub()
 	end)
 	C.LText(langButton.text, "Language")
 	langButton:SetPoint("TOPLEFT", o, "TOPLEFT", 168, y)
-	-- DEV: one Universal UX; prior style renderers remain in source but are not selectable.
-	local styleY = y - 30
-	local styleLabel = HubText(o, 10, 0.82, 0.76, 0.61)
-	styleLabel:SetPoint("TOPLEFT", o, "TOPLEFT", 326, styleY - 4)
-	C.LText(styleLabel, "Universal UX (DEV)")
-
-	o.barStyleButtons = nil
 	-- the language: a button that opens the list of them, each in its own words
 	o.lang = langButton
 	local menu = CreateFrame("Frame", "ArcaneLanguageMenu", o)

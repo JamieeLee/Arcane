@@ -2,7 +2,6 @@
 local AUI = Arcane
 local N = AUI.Numbers
 local S = N.Anchors
-local C = N.Config
 
 ------------------------------------------------------------------------------
 -- Where things are on screen

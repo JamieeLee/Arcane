@@ -371,7 +371,7 @@ C.OnLogout(function()
 end)
 
 C.RegisterPart({
-	key = "minimap", name = "Minimap", profileIndependent = true,
+	key = "minimap", name = "Minimap",
 	note = "Move and resize the minimap with Arcane's normal controls. The border, zone name, clock, and edge buttons follow the map.",
 	get = function() return db and db.enabled end,
 	set = function(on)

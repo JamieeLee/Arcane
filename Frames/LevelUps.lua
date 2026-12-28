@@ -77,7 +77,7 @@ local function Theme(pal)
 	local suffix = styles and styles.BookClassSuffix and styles.BookClassSuffix()
 	local theme = suffix and C.BarStyleData and C.BarStyleData[string.lower(suffix)]
 	local bronze = { C.PanelMetal(pal) }
-	local jewel = theme and theme.gem or bronze
+	local jewel = theme and (theme.jewel or theme.gem) or bronze
 	local metal = root.deco.metal
 	-- The shared panel contains four straight rails, then four corner
 	-- segment/diamond pairs. Only the decorative diamonds get class tint;

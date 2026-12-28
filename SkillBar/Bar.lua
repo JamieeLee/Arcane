@@ -23,7 +23,6 @@ local QUALITY = {
 	[0] = { 0.62, 0.62, 0.62 }, [1] = { 0.92, 0.92, 0.92 }, [2] = { 0.12, 1.00, 0.00 },
 	[3] = { 0.00, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1.00, 0.50, 0.00 },
 }
-local XP_COLORS = { { 0.34, 0.22, 0.02 }, { 0.86, 0.64, 0.10 }, { 1.00, 0.92, 0.46 } } -- gold
 
 local db
 local root, slots, jewels, xp = nil, {}, {}, nil
@@ -518,26 +517,11 @@ end
 local function Theme(pal)
 	local rim = pal.rim
 	Styles.Theme(root.deco, pal)
-	local mr, mg, mb = Styles.PanelMetal(pal)
+	local mr, mg, mb = C.PanelMetal(pal)
 	for i = 1, 3 do root.dividers[i]:SetVertexColor(mr, mg, mb) end
-	for i = 1, 7 do
-		local s = slots[i]
-		if s.kind == "racial" and Styles.Mode() == Styles.CLASSIC then
-			s.bezel:SetVertexColor(0.95, 0.79, 0.44)
-		else
-			s.bezel:SetVertexColor(rim[1], rim[2], rim[3])
-		end
-	end
-	if Styles.Mode() == Styles.CLASSIC then
-		C.BarColors(xp, XP_COLORS[1], XP_COLORS[2], XP_COLORS[3])
-	else
-		C.BarColors(xp, pal.fillA, pal.fillM, pal.fillB)
-	end
-	if Styles.Mode() == Styles.HYBRID or Styles.Mode() == Styles.UNIVERSAL then
-		C.BarTheme(xp, C.BRONZE)
-	else
-		C.BarTheme(xp, pal)
-	end
+	for i = 1, 7 do slots[i].bezel:SetVertexColor(rim[1], rim[2], rim[3]) end
+	C.BarColors(xp, pal.fillA, pal.fillM, pal.fillB)
+	C.BarTheme(xp, C.BRONZE)
 end
 
 local function JewelRim(j)
@@ -629,7 +613,7 @@ local function StepXP(dt, now)
 	C.TextColor(xp.text, 1, 0.95 + 0.05 * f, 0.84 + 0.16 * f)
 end
 
-local stamp, styleStamp = -1, -1
+local stamp = -1
 -- While the cards are up (or the game is paused) the run stands still, and so do the cooldowns:
 -- they hold where they were (the game's own numbers jump about then) and go on from there after.
 local FROZEN = { choosing = true, paused = true }
@@ -671,11 +655,9 @@ local function Step(dt)
 			ReadJewelry(not frozen)
 		end
 	end
-	Styles.Update(dt)
 	local pal = Styles.Palette()
-	local nextStyleStamp = Styles.Stamp()
-	if stamp ~= C.palStamp or styleStamp ~= nextStyleStamp then
-		stamp, styleStamp = C.palStamp, nextStyleStamp
+	if stamp ~= C.palStamp then
+		stamp = C.palStamp
 		Theme(pal)
 		for i = 1, table.getn(jewels) do jewels[i].palStamp = nil end
 	end
@@ -801,12 +783,12 @@ C.OnInit(function()
 	end
 	C.Vis(root.dividers[3], false)
 	xp = C.NewBar(root, 400, 8, true)
-	C.BarColors(xp, XP_COLORS[1], XP_COLORS[2], XP_COLORS[3])
 	xp.text = C.Text(xp.top, C.FONT, 10, "OUTLINE", "CENTER", 400)
 	-- Align both axes to the actual XP trough, not a padded rail or a baseline offset.
 	xp.text:SetPoint("CENTER", xp.frame, "CENTER", 0, 0)
 	Layout()
 	Levels()
+	Theme(Styles.Palette())
 	C.Movable(root, "bar", "Skill bar", function(f)
 		f:ClearAllPoints()
 		f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 12)
