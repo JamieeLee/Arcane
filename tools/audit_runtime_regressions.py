@@ -62,3 +62,7 @@ print("PASS: production nameplate lifecycle and swarm cost regression")
 
 for test in ("test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
     subprocess.run([lua, str(ROOT / "tools" / "tests" / test)], cwd=ROOT, check=True)
+
+# Exercise default, narrow-single and paired guardian threshold layouts.
+for width in (240, 339, 340, 380, 700):
+    subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "boss-layout", str(width)], cwd=ROOT, check=True)

@@ -7,10 +7,10 @@
 local C = Arcane
 local DEFAULTS = { enabled = true, scale = 1, width = 380, guardians = true }
 local MAX_ROWS = 6
-local BIGGER = 1.2         -- boss and mini-boss bars 20% larger; user scale applies on top
 local BAR_H = 12          -- the trough, as the timer's
 local ROW_H = 38          -- name line + bar
-local ROW_GAP = 2
+local ROW_GAP = 6         -- solid sockets/rims and the next row must not touch
+local TIMER_GAP = 20      -- timer-relative units, including its move-mode hint
 local GUARD_PAIR_MIN = 340 -- below this width, use one readable guardian per line
 local DATA_EVERY = 0.1
 local DB_SIZE, DB_GAP, DB_MAX, DB_ROW = 18, 4, 10, 22 -- the debuff icons under a bar
@@ -48,7 +48,7 @@ end
 ------------------------------------------------------------------------ a row
 local function NewRow()
 	local w = db.width
-	local r = { key = nil, y = nil, yv = 0, alpha = 0, rage = 0, hp = 1, hpm = 1, frac = 1, gone = false,
+	local r = { key = nil, alpha = 0, rage = 0, hp = 1, hpm = 1, frac = 1, gone = false,
 		colA = { 0, 0, 0 }, colM = { 0, 0, 0 }, colB = { 0, 0, 0 } }
 	local f = CreateFrame("Frame", nil, root)
 	r.frame = f
@@ -135,12 +135,10 @@ end
 local function StepDebuffs(r, list, since)
 	local n = 0
 	local cap = r.look.dbMax or DB_MAX
-	if r.look.half then
-		-- The player can make the root much narrower than the default width.
-		-- Never let debuffs cross into the adjacent guardian's half.
-		local width = r.frame:GetWidth()
-		cap = math.min(cap, math.max(0, math.floor((width - 16 + DB_GAP) / (r.look.db + DB_GAP))))
-	end
+	-- A narrow full-width boss or guardian can also run out of room.
+	-- Reserve the initial inset and never draw icons across a neighboring row.
+	local width = r.frame:GetWidth()
+	cap = math.min(cap, math.max(0, math.floor((width - 16 + DB_GAP) / (r.look.db + DB_GAP))))
 	if type(list) == "table" then
 		for i = 1, table.getn(list) do
 			local data = list[i]
@@ -208,12 +206,17 @@ local function Look(r, guardian)
 		r.value:SetPoint("CENTER", r.bar.frame, "CENTER", 0, 0)
 	else
 		-- Preserve the original full-width boss name + health placement.
-		r.name:SetWidth(math.max(80, w - 130))
-		r.value:SetWidth(220)
+		-- Reserve separate, non-overlapping text lanes. At narrow saved
+		-- widths, fit the health numbers rather than laying two strings
+		-- across each other.
+		local valueWidth = math.min(220, math.floor(w * 0.48 + 0.5))
+		r.name:SetWidth(w - 16 - 8 - valueWidth)
+		r.value:SetWidth(valueWidth)
 		r.value:ClearAllPoints()
 		r.value:SetPoint("BOTTOMRIGHT", r.bar.frame, "TOPRIGHT", 0, 4)
 	end
 	r.name:SetHeight(L.font + 4) -- one line; no text wrapping into the bar
+	r.value:SetHeight((L.valueFont or L.font) + 3)
 	C.SetFace(r.name, C.FONT, L.font, "OUTLINE")
 	C.SetFace(r.value, C.FONT, L.valueFont or L.font, "OUTLINE")
 	r.mark:SetWidth(L.gem)
@@ -309,13 +312,10 @@ local SAMPLE = {
 ------------------------------------------------------------------------ drawing
 local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	Look(r, r.kind == "guardian")
-	-- gliding into its place in the stack (and across, when the guardians pair up again)
-	if not r.y then r.y, r.x = slotY - 10, slotX end
-	r.y, r.yv = C.Spring(r.y, r.yv, slotY, 13, dt)
-	if math.abs(r.y - slotY) < 0.05 and math.abs(r.yv) < 0.05 then r.y, r.yv = slotY, 0 end
-	r.x, r.xv = C.Spring(r.x or slotX, r.xv or 0, slotX, 13, dt)
-	if math.abs(r.x - slotX) < 0.05 and math.abs(r.xv) < 0.05 then r.x, r.xv = slotX, 0 end
-	C.Place(r.frame, "TOP", root, "TOP", math.floor(r.x + 0.5), -r.y)
+	-- Snap the layout, not the health animation. Interpolating positions
+	-- independently lets new rows, re-paired guardians and fading rows
+	-- travel through each other's visible text/debuffs.
+	C.Place(r.frame, "TOP", root, "TOP", slotX, -slotY)
 
 	local want = r.gone and 0 or 1
 	r.alpha = C.Toward(r.alpha, want, want > r.alpha and 7 or 5, dt)
@@ -328,7 +328,7 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	C.BarStep(r.bar, frac, dt, now)
 	-- its debuffs, just under the bar; the row makes room for them
 	local nd = StepDebuffs(r, (not r.gone) and e.debuffs or nil, since or 0)
-	r.dh = C.Toward(r.dh or 0, nd > 0 and r.look.dbRow or 0, 10, dt)
+	r.dh = nd > 0 and r.look.dbRow or 0
 
 	-- colors: an enraged boss shifts toward orange and pulses
 	r.rage = C.Toward(r.rage, r.enraged and 1 or 0, 4, dt)
@@ -380,6 +380,12 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	if r.valueText ~= v then
 		r.valueText = v
 		C.SetText(r.value, v)
+		local size = r.look.valueFont or r.look.font
+		if r.value.csize ~= size then C.SetFace(r.value, C.FONT, size, "OUTLINE") end
+		while r.value:GetStringWidth() > r.value:GetWidth() and size > 8 do
+			size = size - 0.5
+			C.SetFace(r.value, C.FONT, size, "OUTLINE")
+		end
 	end
 end
 
@@ -430,8 +436,7 @@ local function Step(dt)
 				SetLevels()
 			end
 			if r then
-				r.key, r.y, r.yv, r.alpha, r.gone, r.drain, r.dh = e.key, nil, 0, 0, false, false, 0
-				r.x, r.xv = nil, 0
+				r.key, r.alpha, r.gone, r.drain, r.dh = e.key, 0, false, false, 0
 				r.bar.snap = true
 				r.rage, r.colorsFor, r.palStamp, r.valueText = 0, nil, nil, nil
 				byKey[e.key] = r
@@ -483,14 +488,13 @@ local function Step(dt)
 	local since = (phase == "playing" and S.readAt) and (now - S.readAt) or 0
 	for i = 1, table.getn(order) do
 		local r = order[i]
-		local weight = r.gone and C.Smooth(r.alpha) or 1
 		if r.kind == "guardian" then
 			k = k + 1
 			local x = 0
 			if paired and not (k == guards and col == 0) then x = (col == 0) and -half or half end
 			StepRow(r, r.entry or SAMPLE[1], x, y, dt, now, pal, since)
 			local L = r.look
-			lineH = math.max(lineH, (L.row + (r.dh or 0) + L.gap) * weight)
+			lineH = math.max(lineH, L.row + (r.dh or 0) + L.gap)
 			col = col + 1
 			if not paired or col == 2 or k == guards then
 				y, col, lineH = y + lineH, 0, 0
@@ -498,11 +502,15 @@ local function Step(dt)
 		else
 			StepRow(r, r.entry or SAMPLE[1], 0, y, dt, now, pal, since)
 			local L = r.look or LOOKS.boss
-			y = y + (L.row + (r.dh or 0) + L.gap) * weight
+			y = y + L.row + (r.dh or 0) + L.gap
 		end
 		any = true
 	end
 
+	-- The root is the actual stack bounds, including complete debuff rows.
+	-- Keep full slots for fading rows until they are released, so a visible
+	-- departing boss cannot collapse into the one below it.
+	C.Size(root, db.width + 48, any and y or 2 * (ROW_H + ROW_GAP))
 	local want = (any and db.enabled and not C.cardsUp) and 1 or 0 -- away while the cards are up
 	S.alpha = C.Toward(S.alpha, want, want > S.alpha and 6 or 4, dt)
 	if want == 1 and S.alpha > 0.997 then S.alpha = 1 end
@@ -525,18 +533,29 @@ end
 local function Anchor(f)
 	f:ClearAllPoints()
 	if C.timerRoot then
-		-- Keep the mover centered, with its top edge below the timer's drag hint.
-		f:SetPoint("TOP", C.timerRoot, "BOTTOM", 0, -20)
+		-- The anchor offsets use the boss frame's units, but clearance
+		-- belongs to the timer (its next-boss line and move-mode hint).
+		-- Both roots are direct UIParent children with independent scales.
+		local timerScale = C.timerRoot:GetEffectiveScale()
+		local bossScale = f:GetEffectiveScale()
+		f:SetPoint("TOP", C.timerRoot, "BOTTOM", 0, -TIMER_GAP * timerScale / bossScale)
 	else
 		f:SetPoint("TOP", UIParent, "TOP", 0, -88)
 	end
 end
 
-local function ApplyScale()
-	C.SetPartScale(root, db.scale * BIGGER)
+-- The timer has its own scale slider. Recompute only the dependent
+-- anchor when it changes, preserving any separately saved boss position.
+function C.RefreshBossAnchor()
+	if not root then return end
 	for i = 1, table.getn(C.movers) do
-		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
+		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]); return end
 	end
+end
+
+local function ApplyScale()
+	C.SetPartScale(root, db.scale)
+	C.RefreshBossAnchor()
 end
 
 local function SetEnabled(on)
@@ -553,9 +572,9 @@ C.OnInit(function()
 	db.width = C.Clamp(tonumber(db.width) or 380, 240, 700)
 	root = CreateFrame("Frame", "ArcaneBosses", UIParent)
 	root:SetFrameStrata("MEDIUM")
-	root:SetWidth(db.width + 40)
+	root:SetWidth(db.width + 48)
 	root:SetHeight(2 * (ROW_H + ROW_GAP))
-	C.SetPartScale(root, db.scale * BIGGER)
+	C.SetPartScale(root, db.scale)
 	root:Hide()
 	C.Movable(root, "bosses", "Boss and mini-boss bars", Anchor)
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
@@ -583,9 +602,7 @@ C.OnWorld(function()
 	if not db then return end
 	if db.enabled then C.TakeHud("bosses") end
 	-- the timer is built now, so the bars can sit under it
-	for i = 1, table.getn(C.movers) do
-		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
-	end
+	C.RefreshBossAnchor()
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
 	if root:IsShown() then SetLevels() end
 end)

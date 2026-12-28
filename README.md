@@ -1,8 +1,8 @@
 # Arcane UI
 
-**Current release: v0.8.1**
+**Current release: v0.8.2-dev.1**
 
-*Unified UX release candidate. Public release remains v0.8.0 until manually approved after in-game testing.*
+*Development checkpoint. Public release remains v0.8.1; this build is for in-game testing only.*
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -14,7 +14,7 @@ A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethu
 
 - **Boss timer:** a themed countdown to each boss, with the run's time.
 - **Arcane Nameplates:** Arcane's built-in replacement for the game's enemy plates, with 75%-size regular bars, Arcane's shared FRIZQT typography, one-line health values and a right-side enemy-level badge. Bosses and guardians keep their full-size styling and debuffs below. The game's **V** key controls plate visibility, and Arcane's replacement follows it. Its settings window is draggable like the other Arcane submenus.
-- **Boss and mini-boss bars:** red bars with real health numbers and debuffs. Guardians sit in compact pairs below full-width bosses, with the name above each bar and HP/percent on the bar. Very narrow layouts use single full-width guardians instead of squeezing the labels.
+- **Boss and mini-boss bars:** animated red bars with real health numbers and debuffs, using the same global scale baseline as the rest of Arcane. Guardians sit in compact pairs below full-width bosses, with the name above each bar and HP/percent on the bar. Very narrow layouts use single full-width guardians instead of squeezing the labels.
 - **Skulls and cache markers:** a horned skull with red eyes floats over each boss, a plainer one over each awake guardian, and a glowing gold chest marks every cache waiting on the field. Markers scale with distance and fade when their target is gone; cache markers share the Boss skulls toggle.
 - **Party shields:** detected absorbs show as a glass-and-stripe overlay on each party health bar.
 - **Downed friends (co-op):** a warning and a sound when a friend goes down, a glowing mark with their class crest where you can revive them, and an arrow at the screen's edge with the distance while they're off it.
@@ -43,11 +43,11 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The release candidate installer asset is named `ArcaneV0.8.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The development installer asset is named `ArcaneV0.8.2-dev.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
-1. Download the latest stable version from [Releases](../../releases). For the **unreleased v0.8.1 candidate**, obtain the verified `Arcane-v0.8.1-test-...` CI artifact, extract the inner installer ZIP and install it locally for testing only. Do not mistake it for a published update.
+1. Download the latest stable version from [Releases](../../releases). For the **unreleased v0.8.2-dev.1 candidate**, obtain the verified `Arcane-v0.8.2-dev.1-test-...` CI artifact, extract the inner installer ZIP and install it locally for testing only. Do not mistake it for a published update.
 2. Unzip it into your game's `Interface/AddOns` folder. You should end up with `Interface/AddOns/Arcane/Arcane.toc`.
 3. The folder must stay named `Arcane`: the game loads it by that name, and your settings are kept under it.
 
@@ -276,6 +276,15 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.2-dev.1 — December 27, 2026
+
+**DEV TEST — do not publish or promote until live testing.**
+
+- Compact static enemy nameplates preserve art, names, health and levels while eliminating unused HUD animation layers, duplicate health reads, hidden-pool work and per-spawn boss-index rebuilding.
+- Fix animated HUD boss and mini-boss bars at the same calibrated scale as the rest of Arcane (remove the obsolete 1.2 multiplier). The independent boss size control still works; timer-relative clearance follows either slider.
+- Reserve complete debuff rows immediately, keep fading rows in non-intersecting slots and update the mover to the actual stack height. Boss name and HP use separate text lanes, even at narrow saved widths; keep the animated HP fill, glow, gem, fade and death-drain effects.
+- Add live-module layout tests at five widths and varied game, universal, timer and boss scales, with six units, debuff changes, death fades, guardian pairing and saved positions. The simulated swarm and layout tests supplement, not replace, live FPS and visual verification.
+
 ### v0.8.1 — December 27, 2026
 
 **Unified UX and release cleanup.**
@@ -284,7 +293,6 @@ For every new beta or release, increment the version beyond the last stable tag;
 - Restore the original stored-level box, centered above the top HUD ornament, with the assigned key binding and pending count. Center the XP caption and give run announcements their own themed, movable and resizable lane.
 - Calibrate the compact defaults and provide an independent universal UI scale with individual part sizes. Retain the original round, staggered pet group presentation.
 - Repair nameplate visibility, native health anchors and fast level resolution; retain boss/regular color controls, native fallback and performance improvements from the DEV branch.
-- DEV swarm-performance candidate: compact static enemy nameplates preserve artwork, names, health and levels while eliminating redundant HUD animation layers, repeated health reads and per-spawn boss-index rebuilds. Live stress testing is required before promotion.
 - Remove disabled renderers, unused texture assets and obsolete generators; keep all original class artwork, active pet textures, credits and working settings. Strengthen the CI runtime, artwork and scale regression audits on all branches.
 - Publication remains manual after in-game testing.
 

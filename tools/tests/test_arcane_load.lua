@@ -84,6 +84,149 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
+-- Separate execution mode exercises the actual timer and animated boss rows
+-- without the rest of the hub test changing their fixtures.
+if arg and arg[1]=="boss-layout" then
+ local width=tonumber(arg[2]) or 380
+ ArcaneDB.bosses={width=width}
+ local now=1
+ GetTime=function() return now end
+ local bosses,guards={},{}
+ AZS_GetPhase=function() return "playing" end
+ AZS_GetRunTime=function() return now end
+ AZS_GetBosses=function() return bosses end
+ AZS_GetGuardians=function() return guards end
+ local reports={}
+ C.Print=function(message) table.insert(reports,message) end
+ event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
+ assert(C.timerRoot,"real timer must initialize")
+ for _,init in ipairs(C.inits) do
+  if debug.getinfo(init,"S").source=="@Frames/Bosses.lua" then init() end
+ end
+ local root=ArcaneBosses
+ local parts={}
+ for _,part in ipairs(C.parts) do parts[part.key]=part end
+ local function near(a,b)
+  assert(math.abs(a-b)<1e-6,tostring(a).." ~= "..tostring(b))
+ end
+ local function anchorGap()
+  assert(root.point[1]=="TOP" and root.point[2]==C.timerRoot and root.point[3]=="BOTTOM")
+  near(-root.point[5]*root:GetEffectiveScale(),20*C.timerRoot:GetEffectiveScale())
+ end
+ -- Vary game/client scale, Arcane-wide scale and each local setting.
+ for _,game in ipairs({.65,.8,1,1.2}) do
+  UIParent.s=game
+  for _,global in ipairs({.5,.8,1,1.25,1.8}) do
+   C.SetUIScale(global)
+   for _,timerScale in ipairs({.6,1,1.6}) do
+    parts.timer.setScale(timerScale)
+    for _,bossScale in ipairs({.6,1,1.6}) do
+     parts.bosses.setScale(bossScale)
+     near(root:GetScale(),.8*global*bossScale)
+     near(C.timerRoot:GetScale(),.8*global*timerScale)
+     anchorGap()
+    end
+   end
+  end
+ end
+ -- Resetting the timer itself must refresh the clearance, even without an
+ -- Arcane-wide scaling or frame-position update.
+ C.timerReset();anchorGap()
+ ArcaneDB.pos.bosses={x=123,y=456}
+ parts.timer.setScale(.6)
+ assert(root.point[1]=="TOPLEFT" and root.point[2]==UIParent)
+ near(root.point[4]*root:GetScale(),123)
+ near(root.point[5]*root:GetScale(),456)
+ C.SetUIScale(.8)
+ near(root.point[4]*root:GetScale(),123)
+ near(root.point[5]*root:GetScale(),456)
+ ArcaneDB.pos.bosses=nil
+ C.SetUIScale(1);parts.timer.setScale(1);parts.bosses.setScale(1);UIParent.s=1
+ anchorGap()
+ near(root:GetScale(), .8)
+ local function step(dt)
+  now=now+dt;arg1=dt;ArcaneBossesDriver.scripts.OnUpdate()
+  assert(#reports==0,reports[1])
+ end
+ local debuffs={}
+ for i=1,10 do debuffs[i]={icon="Spell"..i,remaining=8,duration=10,stacks=2} end
+ local function unit(id,guardian,final)
+  return {id=id,name="Long "..id.." Enemy",hp=543210,hpm=987654,awake=guardian,final=final,debuffs=debuffs}
+ end
+ local function active()
+  local out={}
+  for _,f in ipairs(created) do
+   if f.p==root and f:IsShown() and f.point and f.point[1]=="TOP" and f.point[2]==root then
+    table.insert(out,f)
+   end
+  end
+  return out
+ end
+ local function checkRows(expected)
+  local list=active()
+  assert(#list==expected,"expected "..expected.." visible rows, got "..#list)
+  local bounds={}
+  for _,f in ipairs(list) do
+   local x,y=f.point[4],-f.point[5]
+   local b={left=x-f.w/2,right=x+f.w/2,top=y,bottom=y+f.h}
+   -- Include all visible debuff icons and their time labels, not only the nominal row.
+   for _,icon in ipairs(created) do
+    if icon.p==f and icon.data and icon:IsShown() then
+     local a=icon.point
+     assert(a and a[1]=="TOPLEFT" and a[3]=="BOTTOMLEFT")
+     local bar=a[2]
+     local barTop=-bar.point[5]
+     local iconLeft=b.left+a[4]
+     local bottom=y+barTop+bar.h-a[5]+icon.h+3
+     assert(iconLeft>=b.left and iconLeft+icon.w<=b.right+.01,"debuff crossed row's width")
+     b.bottom=math.max(b.bottom,bottom)
+    end
+   end
+   -- Real name and value FontStrings occupy either different non-overlapping
+   -- lanes above a boss or the name above/health inside a guardian.
+   local name,value
+   for _,fs in ipairs(created) do
+    if fs.kind=="FontString" and fs.point and fs.point[2] and fs.point[2].p==f
+       and fs.point[2].point and fs.point[2].point[1]=="TOPLEFT" then
+     if fs.point[1]=="BOTTOMLEFT" then name=fs
+     elseif fs.point[1]=="BOTTOMRIGHT" or fs.point[1]=="CENTER" then value=fs end
+    end
+   end
+   assert(name and value,"boss row labels missing")
+   if value.point[1]=="BOTTOMRIGHT" then
+    assert(name.point[4]+name.w<=f.w-value.w,"boss name and HP lanes intersect")
+   end
+   assert(b.bottom<=root.h+.01,"row extends beyond mover")
+   table.insert(bounds,b)
+  end
+  for i=1,#bounds do for j=i+1,#bounds do
+   local a,b=bounds[i],bounds[j]
+   assert(a.right<=b.left or b.right<=a.left or a.bottom<=b.top or b.bottom<=a.top,
+      "animated boss/guardian rows intersect")
+  end end
+ end
+ -- Every visible row has ten debuffs offered, including at the narrowest width.
+ bosses={unit("B1",false,true),unit("B2",false,false)}
+ guards={unit("G1",true),unit("G2",true),unit("G3",true),unit("G4",true)}
+ step(.1);checkRows(6)
+ local firstHeight=root.h
+ assert(firstHeight>2*44,"root must grow beyond two rows")
+ -- Add/remove debuffs while units are already visible.
+ bosses[1].debuffs=nil;step(.1);checkRows(6)
+ assert(root.h<firstHeight)
+ bosses[1].debuffs=debuffs;step(.1);checkRows(6);near(root.h,firstHeight)
+ -- Preserve an entire fading row's physical space until the fade completes.
+ table.remove(bosses,1);step(.1);checkRows(6)
+ for i=1,150 do step(.05) end
+ checkRows(5);assert(root.h<firstHeight)
+ -- The guardian pair changes on the same frame, including insertion of a boss.
+ guards={guards[1],guards[2],guards[3]};step(.1);checkRows(5)
+ for i=1,150 do step(.05) end
+ checkRows(4)
+ table.insert(bosses,unit("B3",false,true));step(.1);checkRows(5)
+ print("PASS: animated boss scale matrix and non-overlapping live/debuff/fading rows at width "..width)
+ return
+end
 local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0
 local failRegistration, failHide=false,false
 function AZS_IsHudShown(part) if part=="banners" then return nativeBanners end end
