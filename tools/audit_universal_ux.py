@@ -16,7 +16,7 @@ for old in ("PanelHybridArcane", "PanelDefaultMedallion", "PanelGlass", "PanelSi
 # Literal asset names plus the three known families selected dynamically.
 classes=("Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid")
 assets={p.stem for p in (R/"Art").glob("*.blp")}
-dynamic={f"PanelEmblem{c}{d}" for c in classes for d in ("L","R")} | {f"PanelRail{c}{d}" for c in classes for d in ("T","B")} | {"PanelCorner"+d for d in ("TL","TR","BL","BR")}
+dynamic={f"PanelEmblem{c}{d}" for c in classes for d in ("L","R")} | {f"PanelRail{c}{d}" for c in classes for d in ("T","B")} | {"PanelCorner"+d for d in ("TL","TR","BL","BR")} | {f"NumGilded{c}" for c in classes}
 refs=set(re.findall(r'(?:C\.ART|AUI\.ART|ART)\s*\.\.\s*"([A-Za-z0-9_]+)"',code))
 test(not (refs-assets-{"PanelEmblem","PanelRail","PanelCorner"}), "literal art missing: "+str(refs-assets-{"PanelEmblem","PanelRail","PanelCorner"}))
 test(dynamic<=assets, "dynamic class or corner art missing")

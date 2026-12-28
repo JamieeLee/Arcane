@@ -1062,6 +1062,66 @@ for _,entry in ipairs({{timerButton,"ArcaneTimerOptions"},{numbersButton,"Arcane
  scaleRow.less.scripts.OnClick()
  click(entry[1]);assert(not popup:IsShown())
 end
+-- Royal is the first-run/reset default, not a forced profile migration. Use
+-- actual class updates and draw a live critical-hit widget through Animation.
+local N=C.Numbers
+local cfg=N.Config
+assert(cfg.db.look=="royal" and cfg.db.royalJewels==true,"fresh profile must use class Royal")
+local freshNumbers=ArcaneDB.numbers
+ArcaneDB.numbers={look="custom",font=3,backdrop="gilded",royalJewels=false,enabled=false}
+cfg.InitDB()
+assert(cfg.db.look=="custom" and cfg.db.font==3 and cfg.db.backdrop=="gilded" and cfg.db.enabled==false and cfg.db.royalJewels==false)
+assert(N.Looks.Backdrop({crit=true})=="NumGilded" and N.Looks.Font({crit=true})==3)
+ArcaneDB.numbers={look="comic",font=2}
+cfg.InitDB();assert(cfg.db.look=="comic" and cfg.db.font==2 and N.Looks.Backdrop({crit=true})=="NumBurst")
+ArcaneDB.numbers=freshNumbers;cfg.InitDB()
+click(numbersButton)
+local popup=ArcaneNumbersOptions
+popup.ShowPage("appearance")
+N.Options.RefreshOptions()
+assert(popup.royalJewels:IsShown() and popup.royalJewels.mark:IsShown())
+local savedClass=UnitClass
+local crit={born=1,lastHit=1,total=799,shown=799,count=1,crit=true,direct=true,onScreen=true,vis=1,
+ bump=0,nudge=0,nudgeGoal=0,x=300,y=200,id=123}
+assert(N.Combat.nLabels==0)
+N.Combat.labels[1]=crit;N.Combat.nLabels=1
+UnitClass=function()return "Hunter","HUNTER"end;pollClass()
+N.Animation.Render(1.1,.016)
+local widget=crit.w
+assert(widget.backShown and widget.back.texture==C.ART.."NumGildedHunter" and widget.flashShown)
+local regionCount=#created
+local originalClassLookup=C.BarStyles.BookClassSuffix
+local classReads=0
+C.BarStyles.BookClassSuffix=function()classReads=classReads+1;return originalClassLookup()end
+for class,theme in pairs(C.BarStyleData) do
+ UnitClass=function()return class,string.upper(class)end
+ pollClass()
+ local expected="NumGilded"..theme.emblem
+ N.Animation.Render(1.12,.016)
+ local reads=classReads
+ for j=1,30 do assert(N.Looks.Backdrop(crit)==expected)end
+ assert(classReads==reads,"class lookup repeated on stationary crits")
+ assert(crit.w==widget and widget.back.texture==C.ART..expected and #created==regionCount,
+        "Royal class switch must reuse the same backdrop region")
+end
+C.BarStyles.BookClassSuffix=originalClassLookup
+click(popup.royalJewels)
+assert(not cfg.db.royalJewels and not popup.royalJewels.mark:IsShown())
+N.Animation.Render(1.15,.016)
+assert(widget.back.texture==C.ART.."NumGilded" and widget.flashShown and #created==regionCount)
+C.NumbersSlash("elemental")
+assert(not popup.royalJewels:IsShown() and N.Looks.Backdrop({crit=true,school=4})=="NumFlame")
+C.NumbersSlash("custom")
+assert(not popup.royalJewels:IsShown() and N.Looks.Backdrop(crit)==nil)
+C.NumbersSlash("reset")
+assert(cfg.db.look=="royal" and cfg.db.royalJewels and popup.royalJewels:IsShown() and popup.royalJewels.mark:IsShown())
+-- A non-crit does not acquire Royal plaque art, and retirement still uses the
+-- original widget pool; the optional texture adds no regions.
+crit.crit=false;N.Animation.Render(1.18,.016);assert(not widget.backShown and not widget.flashShown)
+N.Combat.ClearAll();assert(not widget.holder:IsShown() and N.Combat.nLabels==0)
+UnitClass=savedClass;pollClass()
+click(numbersButton)
+print("PASS: Royal defaults, saved choices, all nine class plaques, live pooled crit rendering, gold toggle, reset and class-cache stability")
 for _,init in ipairs(C.inits) do
  if debug.getinfo(init,"S").source=="@Windows/Stats.lua" then init() end
 end

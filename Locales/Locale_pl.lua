@@ -426,6 +426,7 @@ Arcane.AddLanguage("pl", "Polski", Arcane.FACE_LETTERS, {
 	["Flame"] = "Płomień",
 	["Storm"] = "Burza",
 	["None"] = "Brak",
+	["Royal class-colored jewels"] = "Królewskie klejnoty w kolorze klasy",
 	["Critical hit backdrop"] = "Tło krytyków",
 	["Motion"] = "Ruch",
 	["Smooth"] = "Płynnie",

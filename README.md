@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.4-dev.2** (development test; stable release remains v0.8.3)
+**Current release: v0.8.4-dev.3** (development test; stable release remains v0.8.3)
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -26,7 +26,7 @@ A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethu
 - **Character window:** gear slots lit in their rarity color and your run's stats grouped beside it (zeros dimmed, changes flashing); its Talents tab opens Arcane UI's talent window (your trees, points and learned talents with their ranks).
 - **Standalone Stats window:** independently track the run's 29 stats in customizable groups; choose which values appear and see changes flash green or red.
 - **Chat:** dressed to match, and kept clear of the skill bar's class ornaments.
-- **Damage numbers:** calm and readable; a spell hitting a crowd adds up into one number a second, and a number that keeps stacking grows. Pick a **look** in their options (`/Arcane numbers`): **Custom** (your own font and critical-hit backdrop), **Elemental** (every spell school in its color, and each school's crit in its own letters, colors and burst), **Comic**, **Royal** or **Grim**. A look's crits shimmer between two colors and land in a flash of light.
+- **Damage numbers:** calm and readable; a spell hitting a crowd adds up into one number a second, and a number that keeps stacking grows. Pick a **look** in their options (`/Arcane numbers`): **Custom** (your own font and critical-hit backdrop), **Elemental** (every spell school in its color, and each school's crit in its own letters, colors and burst), **Comic**, **Royal** or **Grim**. Royal is the default for new number profiles and Reset: the four plaque jewels follow the shared class palette. The Royal-only jewel toggle keeps the original gold diamonds available, and existing saved looks and custom picks are preserved. A look's crits shimmer between two colors and land in a flash of light.
 - **FPS display:** an Arcane-owned readout inside the standard movable-frame system, with a larger grab target in Move frames mode. Toggle it from Arcane Options; Ctrl+R is disabled while Arcane is loaded.
 - **Run announcements:** a movable and resizable Arcane-styled banner feed keeps gameplay announcements below the native zone-title lane while preserving native fallback.
 - **Native game text:** positive buff/cast and healing feedback use Arcane's known-good text colors and font. Zone announcements such as “Tower of Azora” remain completely original; gameplay notices keep their existing Arcane theme.
@@ -41,7 +41,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The development installer asset is named `ArcaneV0.8.4-dev.2.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The development installer asset is named `ArcaneV0.8.4-dev.3.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -267,13 +267,22 @@ The retired Classic, Hybrid and Controller artwork remains in Git history, not i
 
 The optional damage-number font choices include six bundled fonts adapted from the corresponding open font releases. Their original copyright notices and SIL Open Font License terms are retained in [Fonts/NumberFonts-LICENSE.txt](Fonts/NumberFonts-LICENSE.txt); the font files are not relicensed by Arcane.
 
-The optional critical-hit backdrops reuse six effect textures from the synced Creed working base. Three more (Steel, Burst and Gilded) are original artwork drawn for Arcane by `tools/build_crit_backdrops.py`. They are only used behind critical damage numbers when selected; they do not recolor Arcane's panels, bars, medallions, or overall bronze/gold theme.
+The optional critical-hit backdrops reuse six effect textures from the synced Creed working base. Three more (Steel, Burst and Gilded) are original artwork drawn for Arcane by `tools/build_crit_backdrops.py`. They are only used behind critical damage numbers when selected; they do not recolor Arcane's panels, bars, medallions, or overall bronze/gold theme. Royal also has nine pre-rendered Gilded variants generated from the existing shared class jewel palette in `SkillBar/StylesData.lua`. Only the four jewel faces differ; the original Gilded art, backdrop alpha and dimensions, gold frame, glow, font and animation are unchanged. The renderer chooses the class texture when the shared palette stamp changes and reuses the same pooled backdrop region, without adding any per-crit textures or polling.
 
 ## Consolidated release history
 
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.4-dev.3 — December 28, 2026
+
+**Royal damage numbers with class jewels**
+
+- Royal's four plaque diamonds follow the same nine class palettes as the HUD, including Hunter's dark green, Warlock's violet, and Rogue's metallic gold. The gold trim, dark glass, crit text, glow and animation remain unchanged.
+- Royal starts as the default on new damage-number profiles and Reset. Existing saved looks and custom settings remain intact. A Royal-only checkbox switches between class-colored and original gold jewels.
+- Each class uses a pre-rendered variant of the original plaque, selected through the shared class palette and drawn with the existing pooled backdrop. No additional per-crit render layers or class polling are introduced.
+- Includes the earlier boss-name fitting and announcement-spacing changes. Stable v0.8.3 is unchanged.
+
 ### v0.8.4-dev.2 — December 28, 2026
 
 **More breathing room for zone and run announcements**

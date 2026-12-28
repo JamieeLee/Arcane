@@ -147,6 +147,8 @@ S.RefreshOptions = function()
 	o.fontText:SetAlpha(own)
 	o.backdropHead:SetAlpha(own)
 	o.backText:SetAlpha(own)
+	-- Royal has a separate jewel preference; other looks keep their original art.
+	if look == "royal" then o.royalJewels:Show() else o.royalJewels:Hide() end
 	for i = 1, table.getn(o.checks) do
 		local check = o.checks[i]
 		if C.db[check.key] then
@@ -375,6 +377,11 @@ local function BuildOptions()
 	o.backText:SetJustifyH("CENTER")
 	local nextBackdrop = MakeButton(appearance, 22, 22, ">", function() ChangeBackdrop(1) end)
 	nextBackdrop:SetPoint("LEFT", previousBackdrop, "RIGHT", 92, 0)
+
+	-- Leave traditional all-gold Royal available without changing its font,
+	-- shimmer or motion. This setting is independent of the Custom backdrop.
+	o.royalJewels = MakeCheck(appearance, -340, "Royal class-colored jewels", "royalJewels")
+	table.insert(o.checks, o.royalJewels)
 
 	local preview = MakeButton(o, 160, 26, "Preview", function()
 		N.Preview.StartTest()

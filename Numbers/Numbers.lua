@@ -167,7 +167,7 @@ C.LOOKS = {
 		comic = { font = "Bangers", critScale = 1.28, flash = true, pulse = 11, back = "burst",
 			normal = { 1.00, 1.00, 1.00 }, dot = { 0.80, 0.86, 0.92 }, heat = { 1.00, 0.86, 0.24 },
 			crit = { { 1.00, 0.93, 0.25 }, { 1.00, 1.00, 0.85 } } },
-		royal = { font = "Cinzel", critScale = 1.18, flash = true, pulse = 4.5, back = "gilded",
+		royal = { font = "Cinzel", critScale = 1.18, flash = true, pulse = 4.5, back = "gilded", classJewels = true,
 			normal = { 1.00, 0.95, 0.84 }, dot = { 0.84, 0.79, 0.68 }, heat = { 1.00, 0.86, 0.50 },
 			crit = { { 1.00, 0.76, 0.22 }, { 1.00, 0.95, 0.62 } } },
 		grim = { font = "Pirata One", critFont = "Creepster", critScale = 1.22, flash = true, pulse = 3.6, back = "shadow",
@@ -200,7 +200,7 @@ C.MOTION_NOTES = {
 
 C.DEFAULTS = {
 	enabled = true,
-	preset = "clean", motion = "smooth", backdrop = "none", look = "custom",
+	preset = "clean", motion = "smooth", backdrop = "none", look = "royal", royalJewels = true,
 	maxLabels = 12, group = false, mergeAge = 0.9, misses = false, minShare = 0,
 	size = 1.0, font = 1,
 	short = true, spread = true, count = false, school = false, icons = true,

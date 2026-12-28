@@ -998,6 +998,7 @@ local ROWS = {
 	{ "Flame", "Flamme", "Flamme", "Llama", "Chama" },
 	{ "Storm", "Orage", "Sturm", "Tormenta", "Tempestade" },
 	{ "None", "Aucun", "Keiner", "Ninguno", "Nenhum" },
+	{ "Royal class-colored jewels", "Joyaux royaux aux couleurs de classe", "Königliche Edelsteine in Klassenfarben", "Joyas reales del color de clase", "Joias reais na cor da classe" },
 	{ "Critical hit backdrop", "Fond des critiques", "Krit-Hintergrund", "Fondo de críticos", "Fundo de críticos" },
 	{ "Motion", "Mouvement", "Bewegung", "Movimiento", "Movimento" },
 	{ "Smooth", "Douce", "Sanft", "Suave", "Suave" },

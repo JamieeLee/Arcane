@@ -426,6 +426,7 @@ Arcane.AddLanguage("ru", "Русский", Arcane.FACE_LETTERS, {
 	["Flame"] = "Пламя",
 	["Storm"] = "Гроза",
 	["None"] = "Нет",
+	["Royal class-colored jewels"] = "Королевские камни цвета класса",
 	["Critical hit backdrop"] = "Фон критов",
 	["Motion"] = "Движение",
 	["Smooth"] = "Плавно",

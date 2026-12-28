@@ -7,6 +7,7 @@ that came with the Creed working base (Flame, Frost, Arcane, Holy, Shadow, Storm
   NumSteel   crossing blade slashes with sparks: a physical crit (the Elemental look)
   NumBurst   a comic-book starburst: the Comic look
   NumGilded  a dark glass plaque in a gold rim with diamond tips: the Royal look
+  NumGilded<class>  the same plaque with only its diamond faces class-tinted
 
 They are written to Art/ as BLP2 (uncompressed BGRA, one mip), the format the game reads.
 The .blp files are kept in the repository; this script is here so they can be drawn again.
@@ -16,6 +17,7 @@ It needs numpy and Pillow, and takes an optional folder for PNG copies to look a
 """
 from __future__ import annotations
 
+import re
 import struct
 import sys
 from pathlib import Path
@@ -210,7 +212,7 @@ def lozenge(cx, cy, w, h):
     return (np.abs(x - cx) / w + np.abs(y - cy) / h - 1) * min(w, h)
 
 
-def gilded() -> None:
+def gilded(name: str = "NumGilded", jewel=None) -> None:
     """A plaque for a crit: dark glass in a gold rim, cut to a point at each end, with a gold
     diamond on each point, small ones over and under the middle, and a fine line inside the rim."""
     a, b, cut = 1.50, 0.50, 0.50  # half width, half height, how far in the points start
@@ -243,16 +245,36 @@ def gilded() -> None:
     for cx, cy, w, h in ((-a, 0, 0.17, 0.17), (a, 0, 0.17, 0.17), (0, b - 0.01, 0.085, 0.085), (0, -b + 0.01, 0.085, 0.085)):
         d = lozenge(cx, cy, w, h)
         col, alpha = over(col, alpha, [0.20, 0.12, 0.03], cover(d - 0.022))            # a dark seat
-        face = mix([0.70, 0.46, 0.12], [1.00, 0.90, 0.55], np.clip(0.5 + (y - cy) / h * 0.7 - (x - cx) / w * 0.25, 0, 1))
+        light = np.clip(0.5 + (y - cy) / h * 0.7 - (x - cx) / w * 0.25, 0, 1)
+        if jewel is None:
+            face = mix([0.70, 0.46, 0.12], [1.00, 0.90, 0.55], light)
+            highlight = [1.0, 0.97, 0.80]
+        else:
+            # Match the HUD's neutral-facet vertex tint: its exact class jewel
+            # color at the brightest point, with the carved facets shaded darker.
+            face = mix(np.array(jewel) * 0.55, jewel, light)
+            highlight = jewel
         col, alpha = over(col, alpha, face, cover(d))
-        col, alpha = over(col, alpha, [1.0, 0.97, 0.80], cover(lozenge(cx, cy + h * 0.18, w * 0.30, h * 0.30)) * 0.85)
+        col, alpha = over(col, alpha, highlight, cover(lozenge(cx, cy + h * 0.18, w * 0.30, h * 0.30)) * 0.85)
     # a few motes of gold light off the points
     motes = sparks(14, 81, lambda g: (g.choice([-1, 1]) * g.uniform(1.52, 1.95), g.normal(0, 0.22)), 0.022)
     col, alpha = over(col, alpha, [1.0, 0.90, 0.55], motes * 0.9)
-    finish("NumGilded", col, alpha * 0.97)
+    finish(name, col, alpha * 0.97)
 
 
-steel()
-burst()
-gilded()
-print("wrote NumSteel, NumBurst and NumGilded to", ART)
+def class_jewels():
+    """Read the one shared HUD palette, including Rogue's explicit jewel tint."""
+    source = (ROOT / "SkillBar" / "StylesData.lua").read_text(encoding="utf-8")
+    for _, record in re.findall(r"^\t(\w+) = \{\n(.*?)^\t\},", source, re.M | re.S):
+        emblem = re.search(r'emblem = "(\w+)"', record).group(1)
+        color = re.search(r"\bjewel = \{([^}]+)\}", record) or re.search(r"\bgem = \{([^}]+)\}", record)
+        yield emblem, tuple(float(v.strip()) for v in color.group(1).split(","))
+
+
+if __name__ == "__main__":
+    steel()
+    burst()
+    gilded()
+    for emblem, jewel in class_jewels():
+        gilded("NumGilded" + emblem, jewel)
+    print("wrote NumSteel, NumBurst, NumGilded and class jewel variants to", ART)

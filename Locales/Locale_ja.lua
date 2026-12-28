@@ -426,6 +426,7 @@ Arcane.AddLanguage("ja", "日本語", Arcane.FACE_CJK, {
 	["Flame"] = "炎",
 	["Storm"] = "嵐",
 	["None"] = "なし",
+	["Royal class-colored jewels"] = "ロイヤルの宝石をクラス色にする",
 	["Critical hit backdrop"] = "クリティカル背景",
 	["Motion"] = "動き",
 	["Smooth"] = "なめらか",

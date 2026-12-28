@@ -426,6 +426,7 @@ Arcane.AddLanguage("ko", "한국어", Arcane.FACE_CJK, {
 	["Flame"] = "불꽃",
 	["Storm"] = "폭풍",
 	["None"] = "없음",
+	["Royal class-colored jewels"] = "왕실 보석에 직업 색상 적용",
 	["Critical hit backdrop"] = "치명타 배경",
 	["Motion"] = "움직임",
 	["Smooth"] = "부드럽게",

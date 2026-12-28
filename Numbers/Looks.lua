@@ -156,6 +156,19 @@ S.Color = function(label, now)
 	return color[1], color[2], color[3]
 end
 
+-- Royal's class variants have the same gold frame, dimensions and alpha as
+-- Gilded. Only the four jewels are pre-tinted. Reuse the existing single
+-- backdrop texture, and resolve the class only when the shared palette changes.
+local royalStamp, royalTexture
+local function RoyalBackdrop()
+	local stamp = AUI.palStamp
+	if royalTexture == nil or royalStamp ~= stamp then
+		royalTexture = "NumGilded" .. AUI.BarStyles.BookClassSuffix()
+		royalStamp = stamp
+	end
+	return royalTexture
+end
+
 -- A crit's backdrop: its art's name (nil for none), and a color to tint it with (or nil).
 S.Backdrop = function(label)
 	if not label.crit then
@@ -164,6 +177,9 @@ S.Backdrop = function(label)
 	local look = S.Current()
 	if not look then
 		return C.CRIT_BACKDROPS.tex[C.db.backdrop or "none"]
+	end
+	if look.classJewels and C.db.royalJewels then
+		return RoyalBackdrop()
 	end
 	local school = SchoolLook(look, label)
 	local key = (school and school.back) or look.back

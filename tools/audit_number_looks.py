@@ -85,6 +85,55 @@ for key, tex in back_tex.items():
 if not (ROOT / "tools/build_crit_backdrops.py").is_file():
     fail("the script that draws NumSteel, NumBurst and NumGilded must stay in tools/")
 
+# Royal variants have the exact original alpha, dimensions, and outside
+# pixels. The four diamond faces use the same palette as the class HUD.
+palette = source("SkillBar/StylesData.lua")
+original = (ROOT / "Art/NumGilded.blp").read_bytes()
+width, height = struct.unpack("<II", original[12:20])
+offset = struct.unpack("<I", original[20:24])[0]
+base = original[offset:]
+assert len(base) == width * height * 4
+diamonds = ((-1.50, 0, .17, .17), (1.50, 0, .17, .17),
+            (0, .49, .085, .085), (0, -.49, .085, .085))
+# Match only the four original diamonds, allowing one pixel of antialiasing.
+inside = []
+for yy in range(height):
+    for xx in range(width):
+        x, y = (xx + .5) / width * 4 - 2, 1 - (yy + .5) / height * 2
+        if any(abs(x - cx) / (w + .025) + abs(y - cy) / (h + .025) <= 1
+               for cx, cy, w, h in diamonds):
+            inside.append(True)
+        else:
+            inside.append(False)
+variants = set()
+for _, record in re.findall(r"^\t(\w+) = \{\n(.*?)^\t\},", palette, re.M | re.S):
+    emblem = re.search(r'emblem = "(\w+)"', record).group(1)
+    match = re.search(r"\bjewel = \{([^}]+)\}", record) or re.search(r"\bgem = \{([^}]+)\}", record)
+    rgb = [float(v.strip()) for v in match.group(1).split(",")]
+    variant = ROOT / "Art" / f"NumGilded{emblem}.blp"
+    variants.add(variant)
+    if not variant.is_file():
+        fail(f"missing Royal class plaque: {variant.name}")
+    data = variant.read_bytes()
+    if data[:offset] != original[:offset] or len(data) != len(original):
+        fail(f"{variant.name}: altered texture geometry or layout")
+    pixels = data[offset:]
+    if pixels[3::4] != base[3::4]:
+        fail(f"{variant.name}: Royal fade/alpha changed")
+    if any(pixels[4*i:4*i+3] != base[4*i:4*i+3] for i, jewel in enumerate(inside) if not jewel):
+        fail(f"{variant.name}: changed gold frame, glass, or glow outside the jewels")
+    # Sample each jewel's opaque interior: the same palette hue, only its
+    # luminance varies with the facet. This catches drift from shared HUD RGB.
+    for cx, cy, _, _ in diamonds:
+        xx, yy = int((cx + 2) / 4 * width), int((1 - cy) / 2 * height)
+        i = (yy * width + xx) * 4
+        actual = [pixels[i+2], pixels[i+1], pixels[i]]
+        lum = actual[rgb.index(max(rgb))] / (255 * max(rgb))
+        if lum < .5 or lum > 1.01 or any(abs(a - x * lum * 255) > 2 for a, x in zip(actual, rgb)):
+            fail(f"{variant.name}: one of its four diamond faces does not match the class jewel palette")
+if len(variants) != 9 or variants != set((ROOT / "Art").glob("NumGilded?*.blp")):
+    fail("Royal class plaques must cover exactly the nine shared HUD classes")
+
 # --- the looks
 table = block(numbers, "C.LOOKS = ")
 if strings_in(block(table, "order = ")) != LOOK_ORDER:
@@ -113,8 +162,8 @@ for school in SCHOOLS:
         fail(f"Elemental must give school {school}'s crits letters, a backdrop and colors")
 
 # --- Custom keeps the numbers as they were; a saved look that no longer exists becomes Custom
-if 'look = "custom"' not in block(numbers, "C.DEFAULTS = "):
-    fail("the numbers must start on the Custom look")
+if 'look = "royal"' not in block(numbers, "C.DEFAULTS = ") or "royalJewels = true" not in block(numbers, "C.DEFAULTS = "):
+    fail("new profiles and Reset must select Royal with class-colored jewels")
 if not re.search(r'if not C\.LOOKS\.names\[C\.db\.look or ""\] then\s*C\.db\.look = "custom"', numbers):
     fail("a saved look that no longer exists must become Custom")
 for fragment, message in (
@@ -122,6 +171,9 @@ for fragment, message in (
     ("return C.CRIT_BACKDROPS.tex[C.db.backdrop or \"none\"]", "Custom must keep the player's own crit backdrop"),
     ("color = C.COLOR_CRIT", "Custom crits must stay gold"),
     ("return look and look.critScale or 1.15", "Custom crits must keep their size"),
+    ('"NumGilded" .. AUI.BarStyles.BookClassSuffix()', "Royal must use the actual shared class"),
+    ("royalStamp ~= stamp", "Royal must cache class texture resolution"),
+    ("if look.classJewels and C.db.royalJewels then", "original gold Royal must remain selectable"),
 ):
     if fragment not in looks:
         fail(message)
@@ -152,6 +204,7 @@ for fragment, message in (
     ('C.LText(lookHead, "Look")', "the options must offer the looks"),
     ("OwnPicks()", "picking a font or backdrop by hand must go back to Custom"),
     ("o.fontHead:SetAlpha(own)", "your own font and backdrop must show they wait while a look is on"),
+    ('MakeCheck(appearance, -340, "Royal class-colored jewels", "royalJewels")', "Royal must have its own jewel preference"),
 ):
     if fragment not in options:
         fail(message)
@@ -184,7 +237,7 @@ for fragment, message in (
 
 # --- every word a look shows, in every language
 phrases = set(look_names.values()) | set(look_notes.values()) | set(back_names.values())
-phrases |= {"Look", "Behavior", "Appearance", "Critical hit backdrop", "number look: ",
+phrases |= {"Look", "Behavior", "Appearance", "Critical hit backdrop", "Royal class-colored jewels", "number look: ",
             "/Arcane numbers custom | elemental | comic | royal | grim - pick a look"}
 english = source("Locales/Locale.lua")
 for phrase in sorted(phrases):
@@ -197,4 +250,4 @@ for phrase in sorted(phrases):
             fail(f"Locales/Locale_{code}.lua must translate {phrase!r}")
 
 print(f"PASS: {len(LOOK_ORDER)} damage-number looks, {len(back_tex)} crit backdrops and {len(phrases)} words "
-      "check out; Custom keeps the player's own picks")
+      "check out; nine exact class jewel variants, Custom keeps the player's own picks")

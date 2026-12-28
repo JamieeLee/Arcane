@@ -426,6 +426,7 @@ Arcane.AddLanguage("tr", "Türkçe", Arcane.FACE_LETTERS, {
 	["Flame"] = "Alev",
 	["Storm"] = "Fırtına",
 	["None"] = "Yok",
+	["Royal class-colored jewels"] = "Kraliyet mücevherleri sınıf renginde",
 	["Critical hit backdrop"] = "Kritik arka planı",
 	["Motion"] = "Hareket",
 	["Smooth"] = "Yumuşak",

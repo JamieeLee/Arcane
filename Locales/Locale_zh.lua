@@ -426,6 +426,7 @@ Arcane.AddLanguage("zh", "中文", Arcane.FACE_CJK, {
 	["Flame"] = "烈焰",
 	["Storm"] = "风暴",
 	["None"] = "无",
+	["Royal class-colored jewels"] = "皇家样式职业配色宝石",
 	["Critical hit backdrop"] = "暴击背景",
 	["Motion"] = "动态",
 	["Smooth"] = "平滑",
