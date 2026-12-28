@@ -34,7 +34,8 @@ local function IsDrawable(frame)
 end
 
 local function HideShrunkNameLabel(frame)
-	if frame.arcaneNameplatesShrunkLabelHolder then frame.arcaneNameplatesShrunkLabelHolder:Hide() end
+	local text = frame.arcaneNameplatesShrunkLabel
+	if text then C.Vis(text, false) end
 end
 
 local function UpdateShrunkNameLabel(frame)
@@ -44,27 +45,21 @@ local function UpdateShrunkNameLabel(frame)
 		HideShrunkNameLabel(frame)
 		return
 	end
-	local holder = frame.arcaneNameplatesShrunkLabelHolder
-	if not holder then
-		holder = CreateFrame("Frame", nil, frame)
-		holder:SetAllPoints(frame)
-		holder:SetFrameLevel(frame:GetFrameLevel() + 10)
-		local text = C.Text(holder, C.FONT, 10, "OUTLINE", "CENTER", 160)
-		text:SetHeight(12)
-		text:SetTextColor(1, 0.86, 0.78)
-		holder.text = text
-		frame.arcaneNameplatesShrunkLabelHolder = holder
-	end
-	local anchor = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesSourceBar or frame
-	holder.text:ClearAllPoints()
+	-- A regular enemy name is just one FontString on the bar. It does not
+	-- need a second full-size frame above every native projection.
+	local text = frame.arcaneNameplatesShrunkLabel
+	local anchor = frame.arcaneNameplatesOverlay
 	local scale = PlateScale()
-	holder.text:SetPoint("BOTTOM", anchor, "TOP", 0, 2 * scale)
-	C.SetFace(holder.text, C.FONT, 10 * scale, "OUTLINE")
-	holder.text:SetWidth(160 * scale)
-	holder.text:SetHeight(12 * scale)
-	holder.text:SetText(name)
-	holder.text:SetAlpha(1)
-	holder:Show()
+	if not text then
+		text = C.Text(anchor, C.FONT, 10 * scale, "OUTLINE", "CENTER")
+		text:SetTextColor(1, 0.86, 0.78)
+		frame.arcaneNameplatesShrunkLabel = text
+	end
+	C.Place(text, "BOTTOM", anchor, "TOP", 0, 2 * scale)
+	if text.csize ~= 10 * scale then C.SetFace(text, C.FONT, 10 * scale, "OUTLINE") end
+	C.Size(text, 160 * scale, 12 * scale)
+	C.SetText(text, name)
+	C.Vis(text, true)
 end
 
 local function UpdateNamePlaceholder(frame)
@@ -132,22 +127,24 @@ local function FitHealthText(frame, width, baseSize)
 	end
 
 	local size = baseSize
-	C.SetFace(text, C.FONT, size, "OUTLINE")
+	if text.csize ~= size then C.SetFace(text, C.FONT, size, "OUTLINE") end
 	local measured = text:GetStringWidth() or 0
 	while measured > width and size > 6 do
 		size = size - 0.5
 		C.SetFace(text, C.FONT, size, "OUTLINE")
 		measured = text:GetStringWidth() or 0
 	end
-	text:SetHeight(size * 1.6)
-	frame.arcaneNameplatesHealthTextSize = size
+	if frame.arcaneNameplatesHealthTextSize ~= size then
+		text:SetHeight(size * 1.6)
+		frame.arcaneNameplatesHealthTextSize = size
+	end
 	frame.arcaneNameplatesHealthTextBaseSize = baseSize
 	frame.arcaneNameplatesHealthTextFitWidth = width
 	frame.arcaneNameplatesHealthTextFitValue = frame.arcaneNameplatesHealthTextValue
 	frame.arcaneNameplatesHealthTextFitMaximum = frame.arcaneNameplatesHealthTextMaximum
 end
 
-local function UpdatePlateHealthText(frame, source)
+local function UpdatePlateHealthText(frame, value, maximum)
 	if not P.Option("showHealthText") then
 		if frame.arcaneNameplatesHealthText and frame.arcaneNameplatesHealthText:IsShown() then
 			frame.arcaneNameplatesHealthText:Hide()
@@ -165,8 +162,6 @@ local function UpdatePlateHealthText(frame, source)
 		frame.arcaneNameplatesHealthTextWidth = width
 	end
 
-	local _, maximum = source:GetMinMaxValues()
-	local value = source:GetValue()
 	if frame.arcaneNameplatesHealthTextValue ~= value
 			or frame.arcaneNameplatesHealthTextMaximum ~= maximum then
 		C.SetText(frame.arcaneNameplatesHealthText, PlateHealthText(value, maximum))
@@ -215,6 +210,12 @@ local function UpdatePlateLevelBadge(frame)
 		if badge and badge:IsShown() then badge:Hide() end
 		return
 	end
+	local level = frame.arcaneNameplatesPlateLevel
+	if type(level) ~= "number" or level < 1 then
+		local badge = frame.arcaneNameplatesLevelBadge
+		if badge and badge:IsShown() then badge:Hide() end
+		return
+	end
 	local badge = EnsureLevelBadge(frame)
 	if not badge then return end
 	local scale = PlateScale()
@@ -228,12 +229,6 @@ local function UpdatePlateLevelBadge(frame)
 		badge:SetFrameLevel(frame.arcaneNameplatesOverlay:GetFrameLevel() + 5)
 		frame.arcaneNameplatesLevelBadgeFrameLevel = frame.arcaneNameplatesOverlay:GetFrameLevel() + 5
 	end
-	local level = frame.arcaneNameplatesPlateLevel
-	if type(level) ~= "number" or level < 1 then
-		if badge:IsShown() then badge:Hide() end
-		return
-	end
-
 	local levelText = tostring(math.floor(level))
 	if frame.arcaneNameplatesLevelBadgeText ~= levelText then
 		C.SetText(badge.text, levelText)
@@ -277,7 +272,6 @@ local function ApplyPlateStyle(frame)
 	local height = frame.arcaneNameplatesOverlayHeight
 	if bar.w ~= width or bar.h ~= height then C.BarLayout(bar, width, height) end
 	overlay:SetFrameLevel(math.max(frame:GetFrameLevel() + 2, source:GetFrameLevel() + 1))
-	C.BarLevels(bar, overlay:GetFrameLevel())
 	UpdatePlateLevelBadge(frame)
 	if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
 		C.BarTheme(bar, C.Pal())
@@ -285,14 +279,16 @@ local function ApplyPlateStyle(frame)
 	end
 	local stops = PlateColorStops(special and "boss" or "regular")
 	C.BarColors(bar, stops[1], stops[2], stops[3])
-	UpdatePlateHealthText(frame, source)
 	-- Draw the initial health before transferring ownership to the replacement.
 	local minimum, maximum = source:GetMinMaxValues()
 	local value = source:GetValue()
 	local range = (maximum or 0) - (minimum or 0)
 	if type(value) ~= "number" or range <= 0 then return false end
-	bar.snap = true
-	C.BarStep(bar, C.Clamp((value - minimum) / range, 0, 1), 0.1, GetTime())
+	C.PlateBarStep(bar, (value - minimum) / range)
+	UpdatePlateHealthText(frame, value, maximum)
+	frame.arcaneNameplatesLastValue = value
+	frame.arcaneNameplatesLastMaximum = maximum
+	frame.arcaneNameplatesLastMinimum = minimum
 	UpdateNamePlaceholder(frame)
 	if not overlay:IsShown() then overlay:Show() end
 	return IsDrawable(frame)
@@ -318,7 +314,7 @@ local function CreatePlateOverlay(frame)
 	if visualScale == 1 then offsetX, offsetY = 0, 0 end
 
 	if not frame.arcaneNameplatesHealthBar then
-		local bar = C.NewBar(frame, width, height, true)
+		local bar = C.NewPlateBar(frame, width, height)
 		frame.arcaneNameplatesHealthBar = bar
 		frame.arcaneNameplatesOverlay = bar.frame
 		bar.frame:Hide()
@@ -343,42 +339,42 @@ local function Apply(frame)
 	return ApplyPlateStyle(frame)
 end
 
-local lastOverlaySyncTime
-
-local function SyncOne(frame, dt, now)
+local function SyncOne(frame)
 	local bar = frame.arcaneNameplatesHealthBar
 	local source = frame.arcaneNameplatesSourceBar
-	if not (bar and source and frame.arcaneNameplatesAppliedCategory and frame:IsVisible()
-			and frame.arcaneNameplatesOverlay and frame.arcaneNameplatesOverlay:IsShown()) then return end
+	if not (bar and source and frame.arcaneNameplatesOverlay) then return end
 	if not IsDrawable(frame) then error("nameplate anchor unavailable") end
 	local sourceWidth, sourceHeight = source:GetWidth(), source:GetHeight()
 	if math.abs(sourceWidth - (frame.arcaneNameplatesSourceOriginalWidth or 0)) > 0.5
 			or math.abs(sourceHeight - (frame.arcaneNameplatesSourceOriginalHeight or 0)) > 0.5 then
 		if not Apply(frame) then error("nameplate geometry unavailable") end
+		return -- Apply already drew the current health and labels.
 	end
 	local minimum, maximum = source:GetMinMaxValues()
 	local range = (maximum or 0) - (minimum or 0)
 	local value = source:GetValue()
 	if type(value) ~= "number" or range <= 0 then error("nameplate health unavailable") end
-	C.BarStep(bar, C.Clamp((value - minimum) / range, 0, 1), dt, now)
-	UpdatePlateHealthText(frame, source)
-	UpdatePlateLevelBadge(frame)
+	if value ~= frame.arcaneNameplatesLastValue
+			or maximum ~= frame.arcaneNameplatesLastMaximum
+			or minimum ~= frame.arcaneNameplatesLastMinimum then
+		C.PlateBarStep(bar, (value - minimum) / range)
+		UpdatePlateHealthText(frame, value, maximum)
+		frame.arcaneNameplatesLastValue = value
+		frame.arcaneNameplatesLastMaximum = maximum
+		frame.arcaneNameplatesLastMinimum = minimum
+	end
 	if frame.arcaneNameplatesBarThemeStamp ~= C.palStamp then
 		C.BarTheme(bar, C.Pal())
 		frame.arcaneNameplatesBarThemeStamp = C.palStamp
+		UpdatePlateLevelBadge(frame)
 	end
 end
 
-local function SyncOverlayValues(orderedPlates, onError)
-	local now = GetTime()
-	local dt = 0.1
-	if lastOverlaySyncTime then dt = math.min(now - lastOverlaySyncTime, 0.2) end
-	if dt <= 0 then dt = 0.1 end
-	lastOverlaySyncTime = now
-	for i = 1, table.getn(orderedPlates) do
-		local frame = orderedPlates[i]
+local function SyncOverlayValues(activePlates, onError)
+	for i = 1, table.getn(activePlates) do
+		local frame = activePlates[i]
 		if frame.arcaneNameplatesAppliedCategory and frame:IsVisible() then
-			local ok, err = pcall(SyncOne, frame, dt, now)
+			local ok, err = pcall(SyncOne, frame)
 			if not ok then onError(frame, err) end
 		end
 	end

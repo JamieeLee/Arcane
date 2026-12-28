@@ -220,6 +220,10 @@ Source contract: [Azeroth Survivors addon API — banners](https://github.com/He
 
 Regular Arcane Nameplates replacement bars use 75% of the native health-bar width and height (the previous regular scale was 50%). The health FontString is constrained to the bar's inner width so current/maximum health stays inside the bar rather than spilling past its edges.
 
+World-space health bars use a compact static renderer: the same metal rim, red/custom three-stop fill, gloss, dimensions and native-relative anchors, but no HUD spring, damage echo, flowing light, spark or shield layers. Health is read once per visible plate per 100 ms poll; unchanged health generates no drawing writes. Optional ordinary enemy names are FontStrings on the overlay, and missing levels do not allocate a badge until numeric metadata appears. Hidden pooled slots get only a visibility check; visible name and level changes still take effect on the very same UI update. Special-target snapshots are refreshed on world transitions and the existing 250 ms debuff poll, coalescing bursts of AZSUNITS events instead of rebuilding the boss index for each ordinary spawn.
+
+The Lua 5.1 swarm regression models 150 active enemies (names, health and levels enabled), 500 hidden pool entries, and 120 UI updates/second. Compared with the prior v0.8.1 candidate, it creates 300 rather than 900 replacement frames and 1,350 rather than 2,250 textures. Stationary health reads fall from 3,000 to 1,500 per simulated second, flowing texture-coordinate writes from 1,500 to zero, and the rapid reuse scenario makes four rather than 120 boss API calls. This measures Lua/client API operations under a controlled mock, not live engine FPS; validate in Onyxia's Lair before promoting the candidate.
+
 The native 1.12 nameplate exposes its level as a numeric root FontString, separate from the name. `Nameplates/State.lua` reads and caches that value before the native labels are hidden, refreshing it as pooled plates are reused. `Nameplates/Visuals.lua` displays it in a compact square glass-and-metal badge attached to the right side of the replacement bar. The badge uses the shared Arcane `rim`, `trough` and `title` palette and is parented to the replacement overlay, so it follows the game's native V visibility and pooled-frame lifecycle. If the native plate has no numeric level, the badge stays hidden.
 
 The WorldFrame plate's root size, scale, projected position and anchor remain game-owned; Arcane only enlarges its child replacement visual.
@@ -280,6 +284,7 @@ For every new beta or release, increment the version beyond the last stable tag;
 - Restore the original stored-level box, centered above the top HUD ornament, with the assigned key binding and pending count. Center the XP caption and give run announcements their own themed, movable and resizable lane.
 - Calibrate the compact defaults and provide an independent universal UI scale with individual part sizes. Retain the original round, staggered pet group presentation.
 - Repair nameplate visibility, native health anchors and fast level resolution; retain boss/regular color controls, native fallback and performance improvements from the DEV branch.
+- DEV swarm-performance candidate: compact static enemy nameplates preserve artwork, names, health and levels while eliminating redundant HUD animation layers, repeated health reads and per-spawn boss-index rebuilds. Live stress testing is required before promotion.
 - Remove disabled renderers, unused texture assets and obsolete generators; keep all original class artwork, active pet textures, credits and working settings. Strengthen the CI runtime, artwork and scale regression audits on all branches.
 - Publication remains manual after in-game testing.
 

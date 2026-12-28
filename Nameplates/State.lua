@@ -20,7 +20,6 @@ end
 local function IsOwnObject(frame, object)
 	return object == frame.arcaneNameplatesOverlay
 		or object == frame.arcaneNameplatesDebuffRow
-		or object == frame.arcaneNameplatesShrunkLabelHolder
 		or object == frame.arcaneNameplatesBossGuardianLabelHolder
 		or object == frame.arcaneNameplatesBossGuardianLabel
 end
@@ -130,15 +129,18 @@ local function RestoreNativeState(frame)
 			local state = frame.arcaneNameplatesNativeState[i]
 			local object = state.object
 			if object and not IsOwnObject(frame, object) then
-				if object.SetAlpha and state.alpha ~= nil then object:SetAlpha(state.alpha) end
-				if state.shown then object:Show() else object:Hide() end
+				if object.SetAlpha and state.alpha ~= nil and object:GetAlpha() ~= state.alpha then
+					object:SetAlpha(state.alpha)
+				end
+				if state.shown then
+					if not object:IsShown() then object:Show() end
+				elseif object:IsShown() then object:Hide() end
 			end
 		end
 	end
 	-- Root position, scale, size and visibility remain entirely game-owned.
 	if frame.arcaneNameplatesBossGuardianLabel then frame.arcaneNameplatesBossGuardianLabel:Hide() end
 	if frame.arcaneNameplatesBossGuardianLabelHolder then frame.arcaneNameplatesBossGuardianLabelHolder:Hide() end
-	if frame.arcaneNameplatesShrunkLabelHolder then frame.arcaneNameplatesShrunkLabelHolder:Hide() end
 	if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	frame.arcaneNameplatesNativeRestored = true
 end
@@ -163,43 +165,25 @@ local function FallbackNative(frame, delay)
 	frame.arcaneNameplatesRetryAt = GetTime() + (delay or 0.5)
 end
 
-local function HideNameText(frame)
-	local regions = frame.arcaneNameplatesNativeRegions
-	if not regions then return end
-	for i = 3, 4 do
-		local region = regions[i]
-		if region and region:IsShown() then region:Hide() end
-	end
-end
-
-local function HideNativePlate(frame, keep)
-	local regions = frame.arcaneNameplatesNativeRegions
-	if regions then
-		for index = 1, 6 do
-			if index == 1 or index == 2 or index == 5 or index == 6 then
-				local region = regions[index]
-				if region and region:IsShown() then region:Hide() end
-			end
-		end
-	end
-	local bar = frame.arcaneNameplatesNativeBar
-	-- Keep the native source live: hiding a native StatusBar that is the
-	-- relative anchor can invalidate its projected geometry in the client.
-	-- Suppress its pixels only, never its visibility or health updates.
-	if bar and bar ~= keep and bar:GetAlpha() ~= 0 then bar:SetAlpha(0) end
-end
-
 local function HideArcanePresentation(frame)
 	if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
 	if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	if frame.arcaneNameplatesBossGuardianLabelHolder then frame.arcaneNameplatesBossGuardianLabelHolder:Hide() end
 	if frame.arcaneNameplatesBossGuardianLabel then frame.arcaneNameplatesBossGuardianLabel:Hide() end
-	if frame.arcaneNameplatesShrunkLabelHolder then frame.arcaneNameplatesShrunkLabelHolder:Hide() end
 end
 
 local function HideNativePresentation(frame)
-	HideNameText(frame)
-	HideNativePlate(frame, nil)
+	local regions = frame.arcaneNameplatesNativeRegions
+	if regions then
+		for index = 1, 6 do
+			local region = regions[index]
+			if region and region:IsShown() then region:Hide() end
+		end
+	end
+	-- Keep the native health source shown and its projected geometry alive.
+	-- Only hide its pixels after the replacement was validated.
+	local bar = frame.arcaneNameplatesNativeBar
+	if bar and bar:GetAlpha() ~= 0 then bar:SetAlpha(0) end
 end
 
 local function InstallLifecycleHooks(frame)
@@ -224,32 +208,7 @@ local function InstallLifecycleHooks(frame)
 	frame.arcaneNameplatesLifecycleHooks = true
 end
 
-local function RegisterPlate(frame, knownPlates, orderedPlates)
-	if not frame or not frame.GetObjectType or frame:GetObjectType() ~= "Button" then
-		return false, false, false
-	end
-
-	local known = knownPlates[frame] and true or false
-	if not known then
-		if not IdentifyNameplate(frame) then return false, false, false end
-		knownPlates[frame] = true
-		table.insert(orderedPlates, frame)
-		CaptureNativeState(frame)
-		InstallLifecycleHooks(frame)
-		frame.arcaneNameplatesSourceBar = frame.arcaneNameplatesNativeBar
-		frame.arcaneNameplatesAppliedCategory = nil
-		frame.arcaneNameplatesStyleRevision = -1
-	end
-	if not frame.arcaneNameplatesNativeCaptured then CaptureNativeState(frame) end
-	if not frame.arcaneNameplatesNativeCaptured then return false, false, false end
-
-	local visible = frame.IsShown and frame:IsShown()
-		and frame.IsVisible and frame:IsVisible()
-	if not visible then
-		frame.arcaneNameplatesWasShown = false
-		return true, false, false
-	end
-
+local function RefreshIdentity(frame)
 	local currentName = GetPlateName(frame)
 	local currentLevel = GetPlateLevel(frame)
 	local oldName = frame.arcaneNameplatesPlateName
@@ -259,9 +218,9 @@ local function RegisterPlate(frame, knownPlates, orderedPlates)
 	-- A reused plate may have no name for its first frame. Clearing the
 	-- previous unit name avoids showing a stale boss-style overlay.
 	local nameChanged = currentName ~= oldName
-	local changed = not known or nameChanged or reactivated
+	local changed = nameChanged or reactivated
 
-	if known and changed then
+	if changed and not frame.arcaneNameplatesNativeRestored then
 		-- Restore the one original snapshot before reapplying Arcane's child visuals.
 		-- The native pool keeps the same six regions and StatusBar for the frame's lifetime.
 		RestoreNativeState(frame)
@@ -289,9 +248,39 @@ local function RegisterPlate(frame, knownPlates, orderedPlates)
 		frame.arcaneNameplatesNativeRestored = false
 		frame.arcaneNameplatesNeedsStyle = true
 		if nameChanged then frame.arcaneNameplatesNameChangedPending = true end
-		if frame.arcaneNameplatesHealthBar then frame.arcaneNameplatesHealthBar.snap = true end
 	end
 	return true, changed, nameChanged and true or false
+end
+
+local function RegisterPlate(frame, knownPlates, orderedPlates)
+	if not frame or not frame.GetObjectType or frame:GetObjectType() ~= "Button" then
+		return false, false, false
+	end
+
+	local known = knownPlates[frame] and true or false
+	if not known then
+		if not IdentifyNameplate(frame) then return false, false, false end
+		-- Register only after capturing a valid reversible snapshot. A failed
+		-- discovery must never enter the fast identity path without it.
+		CaptureNativeState(frame)
+		if not frame.arcaneNameplatesNativeCaptured then return false, false, false end
+		InstallLifecycleHooks(frame)
+		knownPlates[frame] = true
+		table.insert(orderedPlates, frame)
+		frame.arcaneNameplatesSourceBar = frame.arcaneNameplatesNativeBar
+		frame.arcaneNameplatesAppliedCategory = nil
+		frame.arcaneNameplatesStyleRevision = -1
+	end
+	if not frame.arcaneNameplatesNativeCaptured then CaptureNativeState(frame) end
+	if not frame.arcaneNameplatesNativeCaptured then return false, false, false end
+
+	local visible = frame.IsVisible and frame:IsVisible()
+	if not visible then
+		frame.arcaneNameplatesWasShown = false
+		return true, false, false
+	end
+
+	return RefreshIdentity(frame)
 end
 
 P.State.NormalizeName = NormalizeName
@@ -304,7 +293,6 @@ P.State.CacheNativeParts = CacheNativeParts
 P.State.CaptureNativeState = CaptureNativeState
 P.State.RestoreNativeState = RestoreNativeState
 P.State.FallbackNative = FallbackNative
-P.State.HideNameText = HideNameText
-P.State.HideNativePlate = HideNativePlate
 P.State.HideNativePresentation = HideNativePresentation
 P.State.RegisterPlate = RegisterPlate
+P.State.RefreshIdentity = RefreshIdentity

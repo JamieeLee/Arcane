@@ -1,0 +1,397 @@
+-- Real Arcane modules with a deterministic legacy-frame API model.
+-- Optional argument is a directory containing the pre-change modules;
+-- benchmark-only mode prints operation counts for direct prior/current comparison.
+local baseline = arg and arg[1] ~= "" and arg[1] or nil
+local loadModule = dofile
+local function dofile(path)
+    if baseline and (string.find(path,"^Nameplates/") or path=="Core/Bars.lua") then
+        return loadModule(baseline.."/"..path)
+    end
+    return loadModule(path)
+end
+local counts={}
+local function call(k) counts[k]=(counts[k] or 0)+1 end
+local function reset() counts={} end
+local now=0
+function GetTime() return now end
+local function obj(kind,parent,w,h)
+    call("create:"..kind)
+    local f={kind=kind,p=parent,w=w or 100,h=h or 20,shown=true,alpha=1,scale=1,
+             children={},regions={},scripts={},level=1}
+    local m={}
+    function m:GetObjectType() call("type");return self.kind end
+    function m:GetName() return nil end
+    function m:GetParent() return self.p end
+    function m:GetChildren() call("children");return unpack(self.children) end
+    function m:GetNumChildren() return table.getn(self.children) end
+    function m:GetRegions() return unpack(self.regions) end
+    function m:GetScript(k) return self.scripts[k] end
+    function m:SetScript(k,v) self.scripts[k]=v end
+    function m:Hide() local old=self.shown; self.shown=false; if old and self.scripts.OnHide then self.scripts.OnHide() end end
+    function m:Show() local old=self.shown; self.shown=true; if not old and self.scripts.OnShow then self.scripts.OnShow() end end
+    function m:IsShown() call("shown");return self.shown end
+    function m:IsVisible() call("visible");return self.shown and (not self.p or self.p.shown) end
+    function m:GetAlpha() call("alphaRead");return self.alpha end
+    function m:SetAlpha(v) call("alphaWrite");self.alpha=v end
+    function m:GetScale() return self.scale end
+    function m:SetScale(v) call("scaleWrite");self.scale=v end
+    function m:GetWidth() return self.w end
+    function m:GetHeight() return self.h end
+    function m:SetWidth(v) call("widthWrite");self.w=v;self.widthWritten=true end
+    function m:SetHeight(v) call("heightWrite");self.h=v;self.heightWritten=true end
+    function m:GetFrameLevel() return self.level end
+    function m:SetFrameLevel(v) self.level=v end
+    function m:SetText(v) call("textWrite");self.text=v end
+    function m:GetText() call("text");return self.text end
+    function m:SetFont(face,size,flags) call("fontWrite");self.face=face;self.font=size;self.flags=flags end
+    function m:GetFont() return self.face or "font",self.font or 10,self.flags or "" end
+    function m:GetStringWidth() call("measure");return string.len(tostring(self.text or ""))*(self.font or 10)*.5 end
+    function m:GetValue() call("hp");return self.hp end
+    function m:GetMinMaxValues() call("range");return 0,self.maxhp end
+    function m:CreateTexture() local t=obj("Texture",self);table.insert(self.regions,t);return t end
+    function m:CreateFontString() local t=obj("FontString",self);table.insert(self.regions,t);return t end
+    function m:SetPoint(...) call("anchorWrite");self.point={...} end
+    function m:SetTexCoord(...) call("texCoordWrite") end
+    function m:GetPoint() return unpack(self.point or {}) end
+    function m:GetEffectiveScale() return self.scale * (self.p and self.p:GetEffectiveScale() or 1) end
+    -- Model projected native anchors becoming unavailable when a StatusBar is
+    -- hidden, and the legacy client's mixed-scale coordinate displacement.
+    function m:GetCenter()
+        call("center")
+        if self.badCenter then return nil,nil end
+        if self.point and type(self.point[2])=="table" then
+            local rel=self.point[2]
+            if not rel:IsShown() or rel.badCenter then return nil,nil end
+            local x,y=rel:GetCenter()
+            if not x then return nil,nil end
+            return x+(self.point[4] or 0),y+(self.point[5] or 0)
+        end
+        return 600,400
+    end
+    local noop=function() end
+    return setmetatable(f,{__index=function(_,k)
+        if m[k] then return m[k] end
+        if string.find(k,"^Set") or string.find(k,"^Clear") or string.find(k,"^Register") then return noop end
+    end})
+end
+WorldFrame=obj("Frame")
+UIParent=obj("Frame")
+local drivers={}
+function CreateFrame(kind,name,parent)
+    local f=obj(kind,parent)
+    if parent then table.insert(parent.children,f) end
+    if name then drivers[name]=f end
+    return f
+end
+Arcane={FONT="font",ART="art/",FLAT="flat",Nameplates={},palStamp=0}
+local C=Arcane
+dofile("Core/Math.lua")
+dofile("Core/Storage.lua")
+dofile("Core/Rendering.lua")
+dofile("Core/Bars.lua")
+dofile("Core/Theme.lua")
+function C.SetFace(f,face,size,flags) f.csize=size;f:SetFont(face,size,flags) end
+function C.L(x) return x end
+local errors={}
+function C.Print(msg) table.insert(errors,msg) end
+local opts={showHealthText=true, showLevelBadges=true, showShrunkName=false, hideBossName=false}
+function C.ArcaneNameplatesOption(k) return opts[k] end
+C.Poll={tasks={},Add=function(k,_,f) C.Poll.tasks[k]=f end,Kick=function() end}
+function AZS_GetPhase() call("phase");return "playing" end
+function AZS_GetBosses() call("bossAPI");return {} end
+function AZS_GetGuardians() call("guardianAPI");return {} end
+AZS_UNITS={{name="Boss",kind="boss",id="boss"}}
+dofile("Nameplates/State.lua")
+dofile("Nameplates/SpecialTargets.lua")
+dofile("Nameplates/Visuals.lua")
+dofile("Nameplates/ArcaneNameplates.lua")
+for _,f in ipairs(C.inits) do f() end
+local function make(name,visible)
+    local f=obj("Button",WorldFrame,185,30)
+    table.insert(WorldFrame.children,f)
+    f.regions={obj("Texture",f),obj("Texture",f),obj("FontString",f),obj("FontString",f),obj("Texture",f),obj("Texture",f)}
+    f.regions[3].text=name;f.regions[4].text="5"
+    local bar=obj("StatusBar",f,100,12);bar.hp=80;bar.maxhp=100
+    f.children={bar};f.shown=visible
+    return f,bar
+end
+local driver=drivers.ArcaneNameplatesDriver
+local function scan() driver.scripts.OnUpdate() end
+local function sync() C.Poll.tasks["nameplates.overlay"]() end
+local function debuffs() C.Poll.tasks["nameplates.debuffs"]() end
+local function n(k) return counts[k] or 0 end
+local function benchmark()
+    -- 150 foes and a high-water pool of 500 hidden slots, 120 UI frames per
+    -- second. Same constant native data in both revisions; no game FPS claim.
+    local active,hidden=150,500
+    opts.showShrunkName=arg and arg[3]=="names" or false
+    for i=1,active do make("Whelp",true) end
+    for i=1,hidden do make("Dormant",false) end
+    reset();scan();sync();debuffs()
+    local frames,textures=n("create:Frame"),n("create:Texture")
+    local stationary,changed,spawn
+    local function collect()
+        return {visible=n("visible"),type=n("type"),shown=n("shown"),
+            health=n("hp"),range=n("range"),flow=n("texCoordWrite"),
+            font=n("fontWrite"),measure=n("measure"),width=n("widthWrite"),
+            height=n("heightWrite"),anchors=n("anchorWrite"),boss=n("bossAPI")}
+    end
+    local function report(k,t)
+        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss"}
+        local out={}
+        for _,key in ipairs(keys) do table.insert(out,key.."="..t[key]) end
+        print(k.." "..table.concat(out," "))
+    end
+    -- One second each: idle swarm, active combat and rapid pooled reuse.
+    for phase=1,3 do
+        reset()
+        for tick=1,120 do
+            now=now+1/120
+            if phase==2 and math.mod(tick,12)==1 then
+                for i=1,active do
+                    local source=WorldFrame.children[i].arcaneNameplatesNativeBar
+                    source.hp=80-math.floor(tick/12)*3
+                end
+            elseif phase==3 then
+                local f=WorldFrame.children[math.mod(tick-1,active)+1]
+                f:Hide();f.regions[3].text="Whelp "..tick;f.regions[4].text=nil;f:Show()
+                AZS_UNITS_UPDATED=tick
+                event="CHAT_MSG_ADDON";arg1="AZSUNITS";driver.scripts.OnEvent()
+            end
+            scan()
+            if phase==3 then
+                local f=WorldFrame.children[math.mod(tick-1,active)+1]
+                assert(f.arcaneNameplatesOverlay:IsShown())
+                f.regions[4].text="14"
+                scan()
+                assert(f.arcaneNameplatesLevelBadge:IsShown()
+                    and f.arcaneNameplatesLevelBadge.text.text=="14",
+                    "swarm late level must be same-frame")
+            end
+            if math.mod(tick,12)==0 then sync() end
+            if math.mod(tick,30)==0 then debuffs() end
+        end
+        if phase==1 then stationary=collect()
+        elseif phase==2 then changed=collect()
+        else spawn=collect() end
+    end
+    print("swarm names="..tostring(opts.showShrunkName).." frames="..frames.." textures="..textures)
+    report("stationary",stationary);report("combat",changed);report("reuse",spawn)
+    if not baseline then
+        -- Two frames/plate (bar + level badge); nine textures (seven bar
+        -- regions plus badge border/background). No absent-name widgets.
+        assert(frames==active*2 and textures==active*9)
+        assert(stationary.type==0 and stationary.health==active*10
+            and stationary.range==active*10 and stationary.flow==0
+            and stationary.font==0 and stationary.measure==0 and stationary.width==0)
+        assert(stationary.visible<=120*(hidden+active*2)+active*20+100,
+            "hidden pool repeated visibility or full discovery work")
+        assert(changed.health==active*10 and changed.range==active*10 and changed.flow==0)
+        assert(spawn.boss<=4,"boss/guardian index refreshed per spawn instead of coalesced")
+        assert(#errors==0,"swarm produced runtime errors")
+    end
+end
+if baseline or (arg and arg[2]=="benchmark") then benchmark();return end
+local f,bar=make("Boss",true)
+for i=2,40 do make("Enemy"..i,true) end
+for i=41,250 do make("Enemy"..i,false) end
+scan();sync()
+assert(f.arcaneNameplatesAppliedCategory=="boss")
+assert(f.arcaneNameplatesHealthBar.fillA:GetWidth()+f.arcaneNameplatesHealthBar.fillB:GetWidth()==80)
+assert(f.arcaneNameplatesBossGuardianLabel:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+local regular=WorldFrame.children[2]
+assert(regular.arcaneNameplatesAppliedCategory=="regular")
+assert(regular.arcaneNameplatesOverlay:IsShown())
+assert(regular.arcaneNameplatesOverlay:GetWidth()==75)
+assert(regular.arcaneNameplatesOverlay:GetScale()==1)
+assert(regular.arcaneNameplatesLevelBadge.text.text=="5")
+-- A live scale change must resize in native units, not change WorldFrame
+-- child coordinate scale. Check the same geometry and visible native anchor.
+C.SetUIScale(.8);scan();sync()
+assert(regular.arcaneNameplatesOverlay:GetWidth()==60)
+assert(regular.arcaneNameplatesOverlay:GetScale()==1)
+assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+C.SetUIScale(1);scan();sync()
+assert(regular.arcaneNameplatesOverlay:GetWidth()==75)
+-- Late native level metadata can arrive after the first successful style.
+-- Crucially, do NOT invoke the slow health poll between these scans.
+regular:Hide(); regular:Show()
+regular.arcaneNameplatesLevelRegion.text=nil
+scan()
+assert(regular.arcaneNameplatesOverlay:IsShown())
+assert(not regular.arcaneNameplatesLevelBadge:IsShown(), "reused plate must clear old level")
+regular.arcaneNameplatesLevelRegion.text="12"
+now=now+.016;scan()
+assert(regular.arcaneNameplatesLevelBadge:IsShown() and regular.arcaneNameplatesLevelBadge.text.text=="12",
+       "late level must appear on the same frame, before the 100ms health poll")
+regular.arcaneNameplatesLevelRegion.text="13"
+now=now+.016;scan()
+assert(regular.arcaneNameplatesLevelBadge.text.text=="13", "changed level must not wait for health poll")
+-- A pooled plate that first has incomplete native health must retry on the
+-- next frame, not inherit a half-second failure cooldown.
+local native=regular.arcaneNameplatesNativeBar
+regular:Hide();regular:Show();native.maxhp=0
+scan()
+assert(native:IsShown() and native:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+native.maxhp=100
+now=now+.016;scan()
+assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0,
+       "newly ready pooled plate must take over on the very next frame")
+-- A genuinely unready plate cannot trigger expensive re-styling forever.
+regular:Hide();regular:Show();native.maxhp=0
+for i=1,4 do now=now+.016;scan() end
+assert(regular.arcaneNameplatesRetryAt>now)
+native.maxhp=100;now=now+.016;scan()
+assert(not regular.arcaneNameplatesOverlay:IsShown())
+now=now+.11;scan()
+assert(regular.arcaneNameplatesOverlay:IsShown())
+
+-- Exercise the default 80%-as-100% UI calibration against the native plate
+-- coordinate space. A game scale change is external; Arcane must not write
+-- any projected frame scale, nor multiply the 0.8 HUD baseline into plates.
+opts.showShrunkName=true;opts.showDebuffs=true
+AZS_UNITS[1].debuffs={{icon="spell",stacks=3,remaining=5},{icon="spell2",permanent=true}}
+local function near(a,b) assert(math.abs(a-b)<.000001, tostring(a).." ~= "..tostring(b)) end
+local errorsBefore=#errors
+reset()
+for _,gameScale in ipairs({.65,.8,1,1.2}) do
+    WorldFrame.scale=gameScale
+    UIParent.scale=gameScale
+    for _,userScale in ipairs({.5,.8,1,1.25,1.8,1}) do
+        C.SetUIScale(userScale);scan();sync();C.Poll.tasks["nameplates.debuffs"]()
+        near(C.UIScaleFactor(), .8*userScale)
+        near(WorldFrame:GetScale(),gameScale)
+        near(UIParent:GetScale(),gameScale)
+        near(regular:GetScale(),1)
+        near(native:GetScale(),1)
+        near(regular.arcaneNameplatesOverlay:GetScale(),1)
+        near(f.arcaneNameplatesOverlay:GetScale(),1)
+        near(regular.arcaneNameplatesOverlay:GetEffectiveScale(),gameScale)
+        near(regular.arcaneNameplatesOverlay:GetWidth(),75*userScale)
+        near(regular.arcaneNameplatesOverlay:GetHeight(),9*userScale)
+        near(f.arcaneNameplatesOverlay:GetWidth(),100*userScale)
+        near(f.arcaneNameplatesOverlay:GetHeight(),12*userScale)
+        near(native:GetWidth(),100);near(native:GetHeight(),12)
+        assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0)
+        assert(f.arcaneNameplatesOverlay:IsShown() and bar:GetAlpha()==0)
+        local badge=regular.arcaneNameplatesLevelBadge
+        near(badge:GetWidth(),18*userScale)
+        assert(badge.text.text=="13" and badge:IsShown())
+        assert(not badge.text.widthWritten and not badge.text.heightWritten)
+        assert(badge.text:GetStringWidth()<=badge:GetWidth()-2*userScale)
+        local rname=regular.arcaneNameplatesShrunkLabel
+        assert(rname:IsShown())
+        near(rname.font,10*userScale)
+        near(f.arcaneNameplatesBossGuardianLabel.font,11*userScale)
+        near(regular.arcaneNameplatesHealthText.font,8*userScale)
+        near(f.arcaneNameplatesHealthText.font,10*userScale)
+        local row=f.arcaneNameplatesDebuffRow
+        assert(row and row:IsShown())
+        near(row:GetWidth(),34*userScale)
+        near(row:GetHeight(),16*userScale)
+        local icon=f.arcaneNameplatesDebuffIcons[1]
+        near(icon:GetWidth(),16*userScale)
+        near(icon.stacks.font,10*userScale)
+        near(icon.duration.font,8*userScale)
+        assert(icon.stacks.text==3 and icon.duration.text==5)
+    end
+end
+assert(counts.scaleWrite==nil, "native-relative nameplate scaling must never call SetScale")
+assert(#errors==errorsBefore, "scale matrix caused a runtime error")
+WorldFrame.scale=1; UIParent.scale=1; C.SetUIScale(1)
+opts.showShrunkName=false;opts.showDebuffs=false;scan();sync();C.Poll.tasks["nameplates.debuffs"]()
+print("PASS: 24 native/game and Arcane scale combinations, immediate late-level update and bounded ready retries")
+-- A shown replacement with no resolved screen position is not drawable.
+regular.arcaneNameplatesOverlay.badCenter=true
+now=now+.1;sync()
+assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0)
+assert(regular.arcaneNameplatesLevelRegion:IsShown())
+assert(not regular.arcaneNameplatesOverlay:IsShown())
+regular.arcaneNameplatesOverlay.badCenter=false
+now=now+.6;scan();sync()
+assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+reset()
+for i=1,100 do scan() end
+assert(counts.children==nil, "steady-state scans must not enumerate WorldFrame")
+assert(counts.text==8000, "visible identity checked every frame")
+f:Hide();f:Show();f.regions[3].text="Enemy";f.regions[4].text="7";bar.hp=13
+scan();now=now+.1;sync()
+assert(f.arcaneNameplatesAppliedCategory=="regular")
+assert(f.arcaneNameplatesOverlay:IsShown())
+assert(math.abs(f.arcaneNameplatesHealthBar.fillA:GetWidth()+f.arcaneNameplatesHealthBar.fillB:GetWidth()-75*.13)<.000001)
+assert(f.arcaneNameplatesLevelBadge.text.text=="7")
+-- Native V hides the parent, therefore the replacement inherits its visibility.
+f:Hide();scan();assert(not f.arcaneNameplatesOverlay:IsShown())
+f:Show();f.regions[3].text="Boss";bar.hp=45
+scan();now=now+.1;sync()
+assert(f.arcaneNameplatesAppliedCategory=="boss")
+assert(f.arcaneNameplatesOverlay:IsShown())
+assert(math.abs(f.arcaneNameplatesHealthBar.fillA:GetWidth()+f.arcaneNameplatesHealthBar.fillB:GetWidth()-45)<.000001)
+opts.showHealthText=false;opts.showLevelBadges=false;C.ArcaneNameplatesRefresh(true);scan()
+assert(not f.arcaneNameplatesHealthText:IsShown() and not f.arcaneNameplatesLevelBadge:IsShown())
+-- Existing regular-name option must show a label above ordinary enemies, not only bosses.
+opts.showShrunkName=true; C.ArcaneNameplatesRefresh(true);scan()
+assert(regular.arcaneNameplatesShrunkLabel:IsShown())
+opts.showShrunkName=false; C.ArcaneNameplatesRefresh(true);scan()
+assert(not regular.arcaneNameplatesShrunkLabel:IsShown())
+-- Simulate a failing renderer and a silent rejection, including pooled hidden-first entries.
+local apply=C.Nameplates.Visuals.Apply
+C.Nameplates.Visuals.Apply=function(frame)
+    if frame==f then error("renderer failure") end
+    if frame==regular then return false end
+    return apply(frame)
+end
+C.ArcaneNameplatesRefresh(true);scan()
+assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
+assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+assert(f.arcaneNameplatesAppliedCategory==nil and regular.arcaneNameplatesAppliedCategory==nil)
+assert(#errors>=1)
+scan();assert(bar:IsShown()) -- no immediate re-hide during retry interval
+f:Hide();f:Show();assert(bar:IsShown()) -- pooled OnShow must not suppress native while replacement is unavailable
+C.Nameplates.Visuals.Apply=apply;now=now+.6;scan();sync()
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+-- A single failed health read cannot stop subsequent plates from updating.
+local read=bar.GetValue
+bar.GetValue=function() error("health API failure") end
+regular.arcaneNameplatesNativeBar.hp=42
+now=now+.1;sync()
+assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
+assert(math.abs(regular.arcaneNameplatesHealthBar.fillA:GetWidth()+regular.arcaneNameplatesHealthBar.fillB:GetWidth()-75*.42)<.000001)
+bar.GetValue=read;now=now+.6;scan();sync()
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+-- Simulate a late resize into invalid geometry; do not hide both native and replacement.
+bar:SetWidth(0);now=now+.1;sync()
+assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
+bar:SetWidth(100);now=now+.6;scan();sync()
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+-- Saved theme settings are read by the real options module and survive reload.
+dofile("Nameplates/ArcaneNameplatesOptions.lua")
+local db=C.DB("nameplates")
+db.bossBarColorOn=true;db.bossBarColor={.1,.2,.3}
+db.regularBarColorOn=true;db.regularBarColor={.4,.5,.6}
+assert(C.ArcaneNameplatesBarColor("boss")[2]==.2)
+assert(C.ArcaneNameplatesBarColor("regular")[3]==.6)
+C.ArcaneNameplatesRefresh(true);scan();sync()
+assert(f.arcaneNameplatesHealthBar.headB < regular.arcaneNameplatesHealthBar.headB)
+assert(f.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesOverlay:IsShown())
+
+-- An enemy can become a boss when a new unit snapshot arrives, with no
+-- name or visibility change on its native frame.
+-- Unknown levels must not allocate badge widgets until numeric metadata arrives.
+local fresh, freshSource=make("Late Boss",true)
+fresh.regions[4].text=nil
+opts.showLevelBadges=true
+scan()
+assert(not fresh.arcaneNameplatesLevelBadge)
+fresh.regions[4].text="19"
+scan()
+assert(fresh.arcaneNameplatesLevelBadge and fresh.arcaneNameplatesLevelBadge.text.text=="19")
+assert(fresh.arcaneNameplatesAppliedCategory=="regular")
+table.insert(AZS_UNITS,{name="Late Boss",kind="boss",id="late"})
+AZS_UNITS_UPDATED=2
+event="CHAT_MSG_ADDON";arg1="AZSUNITS";driver.scripts.OnEvent()
+now=now+.25;debuffs();scan()
+assert(fresh.arcaneNameplatesAppliedCategory=="boss")
+assert(fresh.arcaneNameplatesOverlay:GetWidth()==100 and freshSource:GetAlpha()==0)
+print("PASS: nameplate reuse, native fallback, theme options and late boss metadata")

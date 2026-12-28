@@ -269,8 +269,12 @@ P.State.RegisterPlate=function(frame,known,ordered)
     known[frame]=true
     table.insert(ordered,frame)
     frame.arcaneNameplatesNeedsStyle=true
-    return true,true,true,true
+    frame.knownGeneration=frame.generation
+    return true,true,true
   end
+  return P.State.RefreshIdentity(frame)
+end
+P.State.RefreshIdentity=function(frame)
   if frame.generation~=frame.knownGeneration then
     frame.knownGeneration=frame.generation
     frame.arcaneNameplatesNeedsStyle=true
@@ -278,9 +282,9 @@ P.State.RegisterPlate=function(frame,known,ordered)
     -- must be invalidated before the new unit is styled.
     frame.arcaneNameplatesAppliedCategory=nil
     frame.arcaneNameplatesStyleRevision=-1
-    return true,true,true,true
+    return true,true,true
   end
-  return true,false,false,false
+  return true,false,false
 end
 P.State.HideNativePresentation=function() hidden=hidden+1 end
 P.State.RestoreNativeState=function() end
