@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.4-dev.4** (development test; stable release remains v0.8.3)
+**Current release: v0.8.4**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -15,6 +15,7 @@ A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethu
 - **Boss and mini-boss bars:** animated red bars with real health numbers and debuffs, using the same global scale baseline as the rest of Arcane. Guardians sit in compact pairs below full-width bosses, with the name above each bar and HP/percent on the bar. Very narrow layouts use single full-width guardians instead of squeezing the labels.
 - **Skulls and cache markers:** a horned skull with red eyes floats over each boss, a plainer one over each awake guardian, and a glowing gold chest marks every cache waiting on the field. Markers scale with distance and fade when their target is gone; cache markers share the Boss skulls toggle.
 - **Party shields:** detected absorbs show as a glass-and-stripe overlay on each party health bar.
+- **Pet bar:** larger summon portraits, smooth bronze rings matching the player frame, compact ability icons and live hit values. Default party frames follow the pet group; custom positions remain independent.
 - **Downed friends (co-op):** a warning and a sound when a friend goes down, a glowing mark with their class crest where you can revive them, and an arrow at the screen's edge with the distance while they're off it.
 - **Unified UI:** one permanent class-themed HUD with bronze metal, all eighteen original class emblems at Hunter-calibrated visible ring sizes and shared anchors, class-engraved rails and class jewels. The level/XP caption is centered in the trough. Rogue jewels have a clearer metallic-gold accent. Skills, jewelry and XP use the same renderer for keyboard and controller.
 - **Kills, gold and cache:** in the panel; hover for what each gives.
@@ -30,7 +31,7 @@ A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethu
 - **FPS display:** an Arcane-owned readout inside the standard movable-frame system, with a larger grab target in Move frames mode. Toggle it from Arcane Options; Ctrl+R is disabled while Arcane is loaded.
 - **Run announcements:** a movable and resizable Arcane-styled banner feed keeps gameplay announcements below the native zone-title lane while preserving native fallback.
 - **Native game text:** positive buff/cast and healing feedback use Arcane's known-good text colors and font. Zone announcements such as “Tower of Azora” remain completely original; gameplay notices keep their existing Arcane theme.
-- **Damage-number customization:** six optional custom typefaces and six selectable critical-hit backdrops (Flame, Frost, Arcane, Holy, Shadow and Storm); existing defaults remain unchanged.
+- **Damage-number customization:** six optional custom typefaces and nine selectable critical-hit backdrops (Flame, Frost, Arcane, Holy, Shadow, Storm, Steel, Burst and Gilded); existing Custom settings remain unchanged.
 - **Run summary:** when a run ends, your time, level, kills, bosses, damage dealt and taken, gold and caches appear on one panel. In co-op, the summary keeps its initial results while teammates continue fighting; closing it stays effective until a new outcome or run.
 
 Every optional HUD part can be turned on or off, sized and moved. UI Scale adjusts the entire Arcane interface; 100% is calibrated to the familiar compact layout, and the HUD Size and individual part scales are independent of it and the game's UI Scale. Arcane Nameplates follows the game's native **V** visibility control instead of adding a second toggle.
@@ -41,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The development installer asset is named `ArcaneV0.8.4-dev.4.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The stable installer asset is named `ArcaneV0.8.4.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -274,6 +275,18 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.4 — December 28, 2026
+
+**A little more Arcane polish**
+
+- **Royal damage numbers:** Critical-hit plaques now feature class-colored jewels that match the HUD, with the same gold frame, glow and animation. Royal is the default for new damage-number profiles and settings resets. Prefer the original all-gold design? Turn off **Royal class-colored jewels** under Damage Numbers → Appearance, or choose another look. Existing choices are preserved.
+- **Pet bar:** Larger summon portraits and smoother bronze rings make pet portraits and abilities easier to distinguish. Ability icon sizes, staggered layout, damage values and cooldowns stay the same. Default party frames move with the pet group's height; saved custom positions are untouched.
+- **Boss and guardian names:** Long names fit their bars without being cut off, while short names keep their normal size. Paired guardian layouts and their transitions remain intact.
+- **Cleaner announcements:** Gameplay warnings and run announcements leave room for native zone and subzone titles, reducing overlapping text when entering a new area or starting a run.
+
+All class art, existing customization and the performance improvements from v0.8.3 are retained.
+
+
 ### v0.8.4-dev.4 — December 28, 2026
 
 **Polished pet portraits and ability icons**
@@ -281,6 +294,7 @@ For every new beta or release, increment the version beyond the last stable tag;
 - The pet bar shares the smooth bronze ring used by the player portrait. Summon portraits are slightly larger (34 instead of 30 logical units); skill icons stay at 22 and controllable pet action buttons stay at 30.
 - Keep the staggered rows, independent pet-bar scale, saved positions, damage values, tooltips and cooldown/autocast behavior. The default party stack follows the actual pet group height and returns to its compact reservation when the pet group disappears. Custom party positions stay untouched.
 - Includes all dev.1–dev.3 changes. Main remains on stable v0.8.3 pending in-game testing.
+
 ### v0.8.4-dev.3 — December 28, 2026
 
 **Royal damage numbers with class jewels**
