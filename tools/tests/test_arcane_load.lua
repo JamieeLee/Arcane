@@ -575,9 +575,45 @@ end
 function AZS_UnregisterBannerHandler(fn)
  assert(bannerHandler==fn); bannerHandler=nil; unregistrations=unregistrations+1
 end
-RaidBossEmoteFrame=region(UIParent,'RaidBossEmoteFrame','MessageFrame')
-ZoneTextFrame=region(UIParent,'ZoneTextFrame','Frame')
-function ZoneTextFrame:GetBottom()return 440 end
+-- A native zone splash is a chain of FontStrings that is taller than
+-- its parent frames. The legacy Region API exposes their owner's scale,
+-- not GetEffectiveScale on the FontStrings themselves.
+RaidWarningFrame=region(UIParent,'RaidWarningFrame','Frame')
+RaidBossEmoteFrame=region(UIParent,'RaidBossEmoteFrame','Frame')
+RaidWarningFrame.s=.85;RaidWarningFrame.h=36
+RaidBossEmoteFrame.s=1.1;RaidBossEmoteFrame.h=28
+local function relative(f) return f:GetEffectiveScale()/UIParent:GetEffectiveScale() end
+local function anchoredTop(f)
+ local p=f.point or {"TOP",UIParent,"TOP",0,-136}
+ local ref=p[2]
+ local y=p[3]=="BOTTOM" and ref:GetBottom()*relative(ref) or
+  (ref==UIParent and UIParent:GetHeight() or ref:GetTop()*relative(ref))
+ return (y+(p[5] or 0)*relative(f))/relative(f)
+end
+for _,f in ipairs({RaidWarningFrame,RaidBossEmoteFrame}) do
+ f.GetTop=anchoredTop
+ f.GetBottom=function(self)return self:GetTop()-self:GetHeight() end
+end
+ZoneTextFrame=region(UIParent,'ZoneTextFrame','Frame');ZoneTextFrame.s=.8
+SubZoneTextFrame=region(UIParent,'SubZoneTextFrame','Frame');SubZoneTextFrame.s=1.15
+function ZoneTextFrame:GetBottom()return 750/relative(self) end
+function SubZoneTextFrame:GetBottom()return 730/relative(self) end
+local function nativeLine(parent,name,top,bottom,size)
+ local f=region(parent,name,"FontString");f.GetEffectiveScale=false
+ f.top,f.bottom,f.fontSize=top,bottom,size
+ f.GetTop=function(self)return self.top/relative(self:GetParent()) end
+ f.GetBottom=function(self)return self.bottom/relative(self:GetParent()) end
+ return f
+end
+ZoneTextString=nativeLine(ZoneTextFrame,"ZoneTextString",715,660,55)
+PVPInfoTextString=nativeLine(ZoneTextFrame,"PVPInfoTextString",660,625,35)
+-- At startup there may only be a standalone subzone, before the full splash.
+SubZoneTextString=nativeLine(SubZoneTextFrame,"SubZoneTextString",715,680,30)
+ZoneTextString:SetText("Duskwood")
+PVPInfoTextString:SetText("Contested Territory")
+SubZoneTextString:SetText("Raven Hill Cemetery")
+local function nativeBottom(f)return f:GetBottom()*relative(f) end
+local function nativeTop(f)return f:GetTop()*relative(f) end
 assert(#C.parts==29,'part count '..tostring(#C.parts))
 local rows={}
 for _,part in ipairs(C.parts) do rows[part.key]=part end
@@ -661,7 +697,7 @@ print("PASS: complete grouped hub; native four-step spell effects setting, readb
 -- module registrations. The hub above is deliberately usable pre-init.
 for _,init in ipairs(C.inits) do
  local file=debug.getinfo(init,"S").source
- if file=="@Frames/Units.lua" or file=="@Windows/Chat.lua" or file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/RunBanners.lua" then init() end
+ if file=="@Frames/Units.lua" or file=="@Windows/Chat.lua" or file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/NativeText.lua" or file=="@Frames/RunBanners.lua" then init() end
 end
 assert(ArcaneDB.bar.style==nil and ArcaneDB.bar.medallionSide==nil and ArcaneDB.pos.stats.x==123)
 -- Verify every original class asset against independent measured ring geometry.
@@ -812,7 +848,26 @@ assert(nativeBanners and not run:IsShown() and not bannerHandler)
 failHide=false;runWorld()
 assert(not nativeBanners and run:IsShown() and bannerHandler)
 assert(run.point[1]=="TOP" and run.point[2]==UIParent and run.point[3]=="TOP")
-assert(-run.point[5]*run:GetScale() >= UIParent:GetHeight()-ZoneTextFrame:GetBottom()+16)
+-- The warning must already clear a potential three-line splash before the
+-- native subzone changes its anchor. No dependency on visibility or fade.
+assert(nativeTop(RaidWarningFrame)<=590-16+1e-6,"native warning overlaps the reserved three-line location splash")
+assert(nativeTop(RaidBossEmoteFrame)<=nativeBottom(RaidWarningFrame)-12+1e-6)
+local function runTop()return UIParent:GetHeight()+run.point[5]*run:GetScale() end
+assert(runTop()<=nativeBottom(RaidBossEmoteFrame)-16+1e-6)
+-- Now the native client seats the subzone under the territory; its rendered
+-- edge extends further below the parent than previously reserved.
+SubZoneTextString.top,SubZoneTextString.bottom=625,570
+event="ZONE_CHANGED_NEW_AREA";ArcaneNativeTextTheme.scripts.OnEvent()
+assert(nativeTop(RaidWarningFrame)<=570-16+1e-6,"native warning overlaps the actual subzone line")
+assert(runTop()<=nativeBottom(RaidBossEmoteFrame)-16+1e-6)
+local settled = runTop()
+-- Fade-out alone never changes the lane or touches native text.
+ZoneTextFrame:Hide();SubZoneTextFrame:Hide()
+event="ZONE_CHANGED";ArcaneNativeTextTheme.scripts.OnEvent()
+assert(runTop()==settled and ZoneTextString:GetText()=="Duskwood")
+assert(SubZoneTextString:GetText()=="Raven Hill Cemetery")
+assert(not ZoneTextFrame:IsShown() and not SubZoneTextFrame:IsShown())
+print("PASS: native warning and run banners reserve the full three-line location splash across scale, event order and fade")
 assert(run.justifyH=="CENTER" and run.justifyV=="TOP" and run.face==C.Face(C.FONT))
 local p=C.Pal().title
 bannerHandler({id=1,boss=true,text="|cffff0000Hogger is defeated!|r"})
@@ -826,6 +881,10 @@ C.SetUnlocked(true);assert(bannerMover.box:IsShown())
 C.SetUnlocked(false);assert(not bannerMover.box:IsShown())
 local previous=C.Root().pos or {}; C.Root().pos=previous
 previous.runBanners={x=266,y=422}; C.ApplyPos(bannerMover)
+local savedPoint=run.point
+event="ZONE_CHANGED_INDOORS";ArcaneNativeTextTheme.scripts.OnEvent()
+assert(run.point==savedPoint,"location update must not override saved banner position")
+
 assert(run.point[1]=="TOPLEFT" and run.point[2]==UIParent)
 bannerRow.more.scripts.OnClick()
 assert(math.abs(run:GetScale()-.84)<1e-6 and bannerRow.size.text=="105%")

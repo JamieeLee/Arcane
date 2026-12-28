@@ -26,26 +26,24 @@ local function Supported()
 end
 
 local function DefaultPosition(f)
-	-- Separate the run banner from both stock warning feeds. Place the top
-	-- about 46% down the screen, or below the native text's actual lower edge.
+	-- Keep the custom feed in the next lane after the native location and
+	-- warning text, including FontStrings outside their parent rectangles.
 	local h = UIParent:GetHeight()
 	local scale = f:GetScale()
-	local y = h * .46
-	-- Read geometry only: location/PvP messages retain their native rendering.
-	local lanes = { "RaidWarningFrame", "RaidBossEmoteFrame", "ZoneTextFrame", "SubZoneTextFrame" }
-	for i = 1, table.getn(lanes) do
-		local native = getglobal(lanes[i])
-		if native and type(native.GetBottom) == "function" and type(native.GetEffectiveScale) == "function" then
-			local bottom = native:GetBottom()
-			if bottom then
-				local k = native:GetEffectiveScale() / UIParent:GetEffectiveScale()
-				y = math.max(y, h - bottom * k + 16)
-			end
-		end
-	end
+	local y = math.max(h * .46, C.NativeAnnouncementDepth() + 16)
 	y = math.min(y, math.max(0, h - f:GetHeight() * scale - 12))
 	f:ClearAllPoints()
 	f:SetPoint("TOP", UIParent, "TOP", 0, -y / scale)
+end
+
+-- Native zone events can arrive before or after a run banner. Reapply only
+-- the automatic anchor, leaving a user's saved or actively dragged position
+-- alone. Neither native text ownership nor message lifetimes change.
+function C.RefreshDefaultRunBannerPosition()
+	local positions = C.Root().pos
+	if frame and not C.unlocked and not (type(positions) == "table" and positions.runBanners) then
+		DefaultPosition(frame)
+	end
 end
 
 local function Scale()
@@ -66,12 +64,7 @@ end
 local function OnBanner(b)
 	if not owned or faulted or type(b) ~= "table" or type(b.text) ~= "string" or b.text == "" then return end
 	local function Draw()
-		-- A location title may have appeared since world entry. Re-check its
-		-- bounds only when a banner arrives, and never move a custom position.
-		local positions = C.Root().pos
-		if not C.unlocked and not (type(positions) == "table" and positions.runBanners) then
-			DefaultPosition(frame)
-		end
+		C.RefreshDefaultRunBannerPosition()
 		local title = C.Pal().title
 		-- Native localized wording is retained; embedded color escapes cannot
 		-- override the Arcane text color requested for this feed.

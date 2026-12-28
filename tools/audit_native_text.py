@@ -33,12 +33,19 @@ for token in (
 ):
     assert token in THEME, f"Floating combat-text theme is missing {token!r}"
 
-# Zone/subzone announcements must remain entirely Blizzard-owned.
+# The location regions are read for layout clearance only. Neither their
+# own appearance nor their native display/animation lifecycle is changed.
+for token in (
+    '"ZoneTextString"', '"PVPInfoTextString"', '"SubZoneTextString"',
+    '"ZoneTextFrame"', '"SubZoneTextFrame"',
+    'function C.ZoneAnnouncementDepth()',
+    'owner = region:GetParent()',
+    'region[edge](region)',
+    'LineHeight(pvp) + LineHeight(sub)',
+    'function C.NativeAnnouncementDepth()',
+):
+    assert token in THEME, f"Location clearance missing {token!r}"
 for forbidden in (
-    "ZoneTextString",
-    "SubZoneTextString",
-    "ZoneTextFrame",
-    "SubZoneTextFrame",
     "SetZoneText",
     "ZoneFadeInDuration",
     "ZoneHoldDuration",
@@ -50,8 +57,11 @@ for forbidden in (
     "FrameR",
     "CRIMSON_",
     "BANNER_HEIGHT",
+    'region:Set', 'region:ClearAllPoints', 'region:Hide', 'region:Show',
+    'line:Set', 'line:ClearAllPoints', 'line:Hide', 'line:Show',
+    'zone:Set', 'pvp:Set', 'sub:Set', 'arena:Set',
 ):
-    assert forbidden not in THEME, f"Zone announcement code must not be present: {forbidden!r}"
+    assert forbidden not in THEME, f"Zone announcement rendering must remain native: {forbidden!r}"
 
 # Keep native floating message creation, event handling, filters and animation untouched.
 for forbidden in (
@@ -73,14 +83,18 @@ for token in (
     assert token in STOCK, f"Stock gameplay notification theme is missing {token!r}"
 
 # Both original warning feeds remain fully game-controlled; only their anchors
-# move off the hidden stock error frame and into an independent top-center lane.
+# move below the complete native location splash, in independent lanes.
 for token in (
     'local function PositionWarnings()',
     'getglobal("RaidWarningFrame")',
-    'warning:SetPoint("TOP", UIParent, "TOP", 0, -136)',
+    'warning:SetPoint("TOP", UIParent, "TOP", 0, -y / RelativeScale(warning))',
     'getglobal("RaidBossEmoteFrame")',
-    'emote:SetPoint("TOP", warning, "BOTTOM", 0, -12)',
+    'emote:SetPoint("TOP", warning, "BOTTOM", 0, -12 / RelativeScale(emote))',
     "C.OnWorld(PositionWarnings)",
+    'watch:RegisterEvent("ZONE_CHANGED_NEW_AREA")',
+    'watch:RegisterEvent("ZONE_CHANGED")',
+    'watch:RegisterEvent("ZONE_CHANGED_INDOORS")',
+    "C.RefreshDefaultRunBannerPosition()",
 ):
     assert token in THEME, f"Native warning layout is missing {token!r}"
 assert 'UnregisterEvent(' not in THEME
@@ -97,6 +111,9 @@ for token in (
     'C.Movable(frame, "runBanners", "Run announcements", DefaultPosition)',
     'C.SetPartScale(frame, db.scale, false, true)', 'C.ApplyPos(mover)',
     'key = "runBanners"', 'setScale = function(v)',
+    'C.NativeAnnouncementDepth() + 16',
+    'function C.RefreshDefaultRunBannerPosition()',
+    'not C.unlocked and not (type(positions) == "table" and positions.runBanners)',
 ):
     assert token in BANNERS, f"Run banner integration missing {token!r}"
 assert 'SetScript("OnUpdate"' not in BANNERS
@@ -108,5 +125,5 @@ print("PASS XP caption anchors to the true trough center in both axes")
 
 print("PASS positive aura/cast and heal text use the known-good Arcane palette mapping")
 print("PASS Blizzard's floating message creation, filtering, movement and fade remain native")
-print("PASS NativeText.lua leaves zone announcements untouched and spaces native warnings above them")
+print("PASS NativeText.lua leaves zone announcements untouched and reserves clearance beneath their FontStrings for native and Arcane warnings")
 print("PASS stock gameplay notices retain the known-good Arcane font and color treatment")

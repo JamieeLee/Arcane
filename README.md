@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.4-dev.1** (development test; stable release remains v0.8.3)
+**Current release: v0.8.4-dev.2** (development test; stable release remains v0.8.3)
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -41,7 +41,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The development installer asset is named `ArcaneV0.8.4-dev.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The development installer asset is named `ArcaneV0.8.4-dev.2.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -205,12 +205,12 @@ Arcane Nameplates does not own the `WorldFrame` plate root's dimensions, scale o
 
 `Frames/NativeText.lua` styles only the game's existing floating combat-text categories for positive spell/aura messages and healing. It uses the same `C.Pal()` title/accent mapping as the known-good reference build. Blizzard still creates each message, applies its own visibility flags and filters, chooses the message type, moves the text, and runs the original animation/fade. Arcane does not replace `CombatText_AddMessage`, `CombatText_OnEvent` or the client's update function.
 
-**Zone and subzone announcements remain entirely native.** The run banner layout only reads their frame bounds to reserve space; Arcane does not change or hook `ZoneTextString`, `SubZoneTextString`, `ZoneTextFrame`, `SubZoneTextFrame` or `SetZoneText`. The game owns their original wording, font, exact size, contextual fill color, position and fade. No outline, banner, trim, background or other Arcane decoration is added.
+**Zone and subzone announcements remain entirely native.** The announcement layout reads the actual zone, territory and subzone FontString bounds and their owner's effective scale, reserving the full three-line splash even before it appears. Arcane does not change or hook `ZoneTextString`, `SubZoneTextString`, `ZoneTextFrame`, `SubZoneTextFrame` or `SetZoneText`. The game owns their original wording, font, exact size, contextual fill color, position and fade. No outline, banner, trim, background or other Arcane decoration is added.
 
 `Frames/StockErrors.lua` retains the known-good treatment for the game's separate `UIErrorsFrame` gameplay-notification feed: Arcane typography and the active `C.Pal().title` color. Lua script errors are separate from this gameplay-notification feed. Live-client testing remains necessary in Azeroth Survivors 1.12.1 / Lua 5.0.
 
 
-`Frames/RunBanners.lua` handles the separate, native Azeroth Survivors run-banner feed (including large red boss events) via the public `AZS_RegisterBannerHandler` / `AZS_UnregisterBannerHandler` and `AZS_SetHudShown("banners", ...)` API. The localized text goes into Arcane's native MessageFrame with the common gold text palette and outline, below the cream raid/boss warnings and native location text by default. Native wrapping, stacking and fade run in the client; no Lua animation driver, reconstructed messages or history replay. The **Run announcements** option has an independent scale and a saved Move frames position; it also follows UI Scale. Turning the option off restores stock banners. The native HUD is hidden only after successful subscription and usable font setup, with native fallback on unavailable APIs or renderer failure. The legacy cream warnings retain their original wording, timing and color.
+`Frames/RunBanners.lua` handles the separate, native Azeroth Survivors run-banner feed (including large red boss events) via the public `AZS_RegisterBannerHandler` / `AZS_UnregisterBannerHandler` and `AZS_SetHudShown("banners", ...)` API. The localized text goes into Arcane's native MessageFrame with the common gold text palette and outline, below the cream raid/boss warnings and native location text by default. Native wrapping, stacking and fade run in the client; no Lua animation driver, reconstructed messages or history replay. The **Run announcements** option has an independent scale and a saved Move frames position; it also follows UI Scale. Turning the option off restores stock banners. The native HUD is hidden only after successful subscription and usable font setup, with native fallback on unavailable APIs or renderer failure. The legacy cream warnings retain their original wording, timing and color, and are positioned underneath the entire reserved location splash. The gold run feed follows their lower edge. The layout refreshes on location and display changes, and never overrides a saved run-banner position. No new per-frame layout work or message replay.
 
 Source contract: [Azeroth Survivors addon API — banners](https://github.com/HejAsh/azeroth-survivors-addon-skill/blob/main/azeroth-survivors-addon/references/api.md); independent documentation of the two native display paths: [SurvivorsDragonUi run banners](https://github.com/migwynkriid13/SurvivorsDragonUi/blob/main/docs/RUN-BANNERS.md). No third-party code copied. The XP caption is horizontally and vertically centered on the actual XP trough, with its width following the trough.
 
@@ -274,6 +274,14 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.4-dev.2 — December 28, 2026
+
+**More breathing room for zone and run announcements**
+
+- The original zone name, territory and subzone splash stays in its original place. Native cream gameplay warnings now sit below the entire location block, including the first-entry three-line announcement.
+- Arcane's gold run announcements use the next clear lane down. Existing fonts, colors, fades, wording, optional stock notices and custom run-banner positions remain unchanged.
+- Regression coverage checks text regions extending outside their parent frames, owner scaling, event ordering, fade-out and saved positions. Stable v0.8.3 remains unchanged.
+
 ### v0.8.4-dev.1 — December 28, 2026
 
 **Read the whole boss and guardian name**

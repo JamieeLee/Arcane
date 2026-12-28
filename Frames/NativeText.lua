@@ -8,25 +8,101 @@ local HEAL_TYPES = { "HEAL", "HEAL_CRIT", "PERIODIC_HEAL" }
 local themedCombatFonts = false
 local lastPalette = {}
 
--- The vanilla warning feeds are anchored to UIErrorsFrame. When Arcane hides
--- that optional stock frame, their default anchor is still tied to it, and
--- raid/boss messages can coincide with the game's native location and run announcements.
--- Change only the warnings' positions, not message handling, fonts or fades.
+-- Benilla's stock ZoneText.xml seats the territory FontString below the
+-- zone FontString and the subzone below that. The strings can extend beyond
+-- their parent frames, and the subzone can have a different anchor when shown
+-- by itself. Read the actual region edges, in UIParent coordinates.
+local function RelativeScale(region)
+	-- FontStrings share their owner's effective scale; unlike Frames they do
+	-- not expose GetEffectiveScale in the 1.12 region API.
+	local owner = region
+	if not owner.GetEffectiveScale then owner = region:GetParent() end
+	return owner:GetEffectiveScale() / UIParent:GetEffectiveScale()
+end
+
+local function Depth(region, edge)
+	if not region or not region[edge] then return nil end
+	local value = region[edge](region)
+	if type(value) == "number" then
+		return UIParent:GetHeight() - value * RelativeScale(region)
+	end
+end
+
+local function LineHeight(region)
+	if not region then return 0 end
+	local _, size = region:GetFont()
+	local top, bottom = Depth(region, "GetTop"), Depth(region, "GetBottom")
+	local measured = top and bottom and math.max(0, bottom - top) or 0
+	return math.max(measured, (tonumber(size) or 0) * RelativeScale(region))
+end
+
+local locationLines = { "ZoneTextString", "PVPInfoTextString", "SubZoneTextString", "PVPArenaTextString" }
+local locationFrames = { "ZoneTextFrame", "SubZoneTextFrame" }
+local GAP = 16
+
+-- Reserve the full normal three-line splash even when it has not appeared
+-- yet, or the subzone is currently positioned on its own. This avoids a
+-- first-entry collision and keeps later announcements from jumping up or down
+-- simply because the location text fades. A fourth arena line is included
+-- when it actually contains text.
+function C.ZoneAnnouncementDepth()
+	local depth = UIParent:GetHeight() * .32
+	local zone = getglobal(locationLines[1])
+	local pvp = getglobal(locationLines[2])
+	local sub = getglobal(locationLines[3])
+	local arena = getglobal(locationLines[4])
+	local zoneTop, zoneBottom = Depth(zone, "GetTop"), Depth(zone, "GetBottom")
+	if zoneTop or zoneBottom then
+		-- Empty FontStrings can resolve to a one-unit text box before first
+		-- entry. Reserve the zone font's normal height as well.
+		local lineBottom = math.max(zoneBottom or 0, zoneTop and zoneTop + LineHeight(zone) or 0)
+		local full = lineBottom + LineHeight(pvp) + LineHeight(sub)
+		if arena and arena:GetText() and arena:GetText() ~= "" then
+			full = full + LineHeight(arena)
+		end
+		depth = math.max(depth, full)
+	end
+	for i = 1, table.getn(locationLines) do
+		local line = getglobal(locationLines[i])
+		if i ~= 4 or (line and line:GetText() and line:GetText() ~= "") then
+			depth = math.max(depth, Depth(line, "GetBottom") or 0)
+		end
+	end
+	-- Also account for the original frame bounds (including before font
+	-- regions have resolved). No writes to any of the location widgets.
+	for i = 1, table.getn(locationFrames) do
+		depth = math.max(depth, Depth(getglobal(locationFrames[i]), "GetBottom") or 0)
+	end
+	return depth
+end
+
+-- The legacy cream warning feeds used to sit across the location splash.
+-- Keep them native and seat each below the entire reserved location block.
 local function PositionWarnings()
+	local y = C.ZoneAnnouncementDepth() + GAP
 	local warning = getglobal("RaidWarningFrame")
 	if warning and type(warning.ClearAllPoints) == "function" then
 		warning:ClearAllPoints()
-		warning:SetPoint("TOP", UIParent, "TOP", 0, -136)
+		warning:SetPoint("TOP", UIParent, "TOP", 0, -y / RelativeScale(warning))
 	end
 	local emote = getglobal("RaidBossEmoteFrame")
 	if emote and type(emote.ClearAllPoints) == "function" then
 		emote:ClearAllPoints()
 		if warning then
-			emote:SetPoint("TOP", warning, "BOTTOM", 0, -12)
+			emote:SetPoint("TOP", warning, "BOTTOM", 0, -12 / RelativeScale(emote))
 		else
-			emote:SetPoint("TOP", UIParent, "TOP", 0, -188)
+			emote:SetPoint("TOP", UIParent, "TOP", 0, -y / RelativeScale(emote))
 		end
 	end
+	if C.RefreshDefaultRunBannerPosition then C.RefreshDefaultRunBannerPosition() end
+end
+
+-- RunBanners uses the same lane geometry, including both native warnings.
+function C.NativeAnnouncementDepth()
+	local depth = C.ZoneAnnouncementDepth()
+	depth = math.max(depth, Depth(getglobal("RaidWarningFrame"), "GetBottom") or 0)
+	depth = math.max(depth, Depth(getglobal("RaidBossEmoteFrame"), "GetBottom") or 0)
+	return depth
 end
 
 local function SetFont(fs, face)
@@ -94,7 +170,16 @@ C.OnInit(function()
 	local watch = CreateFrame("Frame", "ArcaneNativeTextTheme")
 	watch:RegisterEvent("ADDON_LOADED")
 	watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+	watch:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	watch:RegisterEvent("ZONE_CHANGED")
+	watch:RegisterEvent("ZONE_CHANGED_INDOORS")
+	watch:RegisterEvent("DISPLAY_SIZE_CHANGED")
 	watch:SetScript("OnEvent", function()
+		if event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED"
+			or event == "ZONE_CHANGED_INDOORS" or event == "DISPLAY_SIZE_CHANGED" then
+			PositionWarnings()
+			return
+		end
 		if event == "ADDON_LOADED" then
 			ApplyCombatText(C.Pal())
 		end
@@ -113,5 +198,5 @@ C.OnInit(function()
 end)
 
 -- The native frame roots can be reset on entering a world; re-anchor once
--- per transition, not from a polling or per-frame callback.
+-- per transition or actual location/viewport change, never per frame.
 C.OnWorld(PositionWarnings)
