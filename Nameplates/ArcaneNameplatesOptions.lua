@@ -199,25 +199,18 @@ local function UpdateControls()
 	end
 end
 
-local function BuildPanel(parent)
+local function BuildPanel()
 	if panel then return end
-	panel = CreateFrame("Frame", "ArcaneNameplatesOptions", parent or UIParent)
+	panel = CreateFrame("Frame", "ArcaneNameplatesOptions", UIParent)
 	panel:SetWidth(310)
 	panel:SetHeight(455)
-	if not parent or parent == UIParent then C.SetPartScale(panel, 1, false, true) end
-	panel:SetPoint("TOPLEFT", parent or UIParent, "TOPLEFT", 324, -62)
+	C.SetPartScale(panel, 1, false, true)
+	panel:SetPoint("CENTER", UIParent, "CENTER", 140, 0)
 	panel:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
 	panel:SetBackdropColor(0.05, 0.05, 0.07, 0.98)
 	panel:SetBackdropBorderColor(0.91, 0.70, 0.30, 0.8)
-	panel:EnableMouse(true)
-	panel:SetMovable(true)
-	panel:SetClampedToScreen(true)
-	panel:RegisterForDrag("LeftButton")
-	panel:SetScript("OnDragStart", function() panel:StartMoving() end)
-	panel:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)
-	panel:SetFrameStrata(parent and parent:GetFrameStrata() or "DIALOG")
+	C.MakeSettingsMovable(panel)
 	panel:Hide()
-	-- The panel is a child of the hub; the game's frame hierarchy hides it with the hub.
 	C.AboveHub(panel)
 	if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "ArcaneNameplatesOptions") end
 
@@ -248,10 +241,9 @@ function C.ArcaneNameplatesRefreshOptions()
 	UpdateControls()
 end
 
-function C.ArcaneNameplatesToggleOptions(parent)
-	if not panel then BuildPanel(parent) end
+function C.ArcaneNameplatesToggleOptions()
+	if not panel then BuildPanel() end
 	if panel:IsShown() then panel:Hide() else
-		if parent and panel:GetParent() ~= parent then panel:SetParent(parent) end
 		C.AboveHub(panel)
 		UpdateControls()
 		panel:Show()

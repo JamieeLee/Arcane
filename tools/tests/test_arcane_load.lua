@@ -8,6 +8,23 @@ local frames, created={},{}
 local function region(parent,name,kind)
  local f={p=parent,s=1,w=100,h=100,scripts={},visible=true,name=name,kind=kind}
  local functions={}
+ function functions:SetMovable(v)self.movable=v end
+ function functions:SetClampedToScreen(v)self.clamped=v end
+ function functions:SetToplevel(v)self.topLevel=v end
+ function functions:EnableMouse(v)self.mouse=v end
+ function functions:RegisterForDrag(v)self.dragButton=v end
+ function functions:StartMoving()assert(self.movable);self.moving=true end
+ function functions:StopMovingOrSizing()assert(self.moving);self.moving=false end
+ function functions:SetMinMaxValues(a,b)self.minValue,self.maxValue=a,b end
+ function functions:SetValueStep(v)self.valueStep=v end
+ function functions:SetValue(v)
+  assert(v>=self.minValue and v<=self.maxValue)
+  local old=self.value
+  self.value=v
+  if old~=v and self.scripts.OnValueChanged then self.scripts.OnValueChanged() end
+ end
+ function functions:GetValue()return self.value end
+ function functions:SetThumbTexture(t)self.thumb=t end
  function functions:GetParent()return self.p end
  function functions:GetScale()return self.s end
  function functions:SetScale(v)self.s=v end
@@ -478,8 +495,77 @@ assert(rows.uiScale.getScale()==1 and rows.hudSize.getScale()==1)
 for k,v in pairs(rows) do
  if k~='bar' then assert(v.getScale and v.setScale,'missing scale control: '..k) end
 end
+-- Graphics controls own their CVars; loading/opening Arcane may not change them.
+local cvars={noSpellEffects="0",spellEffectLevel="2"}
+local writes={}
+local rejectCVar, missingCVar
+function GetCVar(k) if k==missingCVar then error("unsupported CVar") end; return cvars[k] end
+function SetCVar(k,v)
+ assert(cvars[k]~=nil)
+ table.insert(writes,{k,v})
+ if k==rejectCVar then error("denied CVar") end
+ cvars[k]=v
+end
 C.ToggleHub()
 assert(ArcaneOptions:IsShown())
+local slider=ArcaneOptions.effects
+assert(slider and slider.mouse and slider.minValue==0 and slider.maxValue==3 and slider.valueStep==1)
+assert(slider:GetValue()==3 and #writes==0)
+slider:SetValue(0)
+assert(cvars.noSpellEffects=="1" and cvars.spellEffectLevel=="2" and #writes==1)
+slider:SetValue(1)
+assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="0" and #writes==3)
+slider:SetValue(2)
+assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="1" and #writes==4)
+slider:SetValue(3)
+assert(cvars.spellEffectLevel=="2" and #writes==5)
+C.ToggleHub()
+cvars.spellEffectLevel="0"
+C.ToggleHub()
+assert(slider:GetValue()==1 and #writes==5,"external graphics setting must be respected")
+C.ToggleHub();missingCVar="spellEffectLevel";C.ToggleHub()
+assert(not slider.mouse and not slider.available and #writes==5)
+slider:SetValue(2);assert(#writes==5)
+C.ToggleHub();missingCVar=nil;C.ToggleHub()
+assert(slider.mouse and slider:GetValue()==1 and #writes==5)
+rejectCVar="spellEffectLevel"
+slider:SetValue(3)
+assert(slider:GetValue()==1 and cvars.spellEffectLevel=="0" and #writes==6)
+rejectCVar=nil
+-- Test actual group layout and control bounds, not the former half-split.
+local seen={}
+assert(#ArcaneOptions.rows==#C.parts)
+for _,row in ipairs(ArcaneOptions.rows) do
+ local key=row.info.key
+ assert(not seen[key],key.." appears twice")
+ seen[key]=true
+ assert(row:IsShown() and row.point[4]>=0 and row.point[5]<=0)
+ assert(-row.point[5]+row.h<=ArcaneOptions.h)
+ if row.more then assert(row.less and row.size and row.point[4]+296<=ArcaneOptions.w) end
+end
+assert(ArcaneOptions.rows[1].info.key=="uiScale" and ArcaneOptions.rows[2].info.key=="hudSize")
+for key in pairs(rows) do assert(seen[key],"hidden settings part "..key) end
+local function assertDraggable(f)
+ assert(f.movable and f.clamped and f.mouse and f.topLevel and f.dragButton=="LeftButton")
+ f.scripts.OnDragStart();assert(f.moving)
+ f:ClearAllPoints();f:SetPoint("CENTER",UIParent,"CENTER",64,48)
+ f.scripts.OnDragStop();assert(not f.moving)
+end
+assertDraggable(ArcaneOptions)
+ArcaneOptions.lang.scripts.OnClick()
+local language=ArcaneLanguageMenu
+assert(language:IsShown() and language:GetParent()==UIParent)
+assertDraggable(language)
+local languagePoint=language.point
+C.ToggleHub()
+assert(language:IsShown(),"language must stay independent of hub")
+C.ToggleHub()
+ArcaneOptions.lang.scripts.OnClick()
+ArcaneOptions.lang.scripts.OnClick()
+assert(language:IsShown() and language.point==languagePoint,"language reopens at dragged position")
+ArcaneOptions.lang.scripts.OnClick()
+print("PASS: complete grouped hub; native four-step spell effects setting, readback, errors and independent language dragging")
+
 -- Initialize the real skill bar and level-up frames, not just their
 -- module registrations. The hub above is deliberately usable pre-init.
 for _,init in ipairs(C.inits) do
@@ -710,10 +796,18 @@ local function findButton(parent,label,y)
      and (not y or (f.point and f.point[5]==y)) then return f end
  end
 end
-local hubButton=findButton(ArcaneOptions,"Arcane Nameplate Settings")
+local hubButton=findButton(ArcaneOptions,"Nameplate settings")
 click(hubButton)
 assert(ArcaneNameplatesOptions and ArcaneNameplatesOptions:IsShown())
-assert(ArcaneNameplatesOptions:GetParent()==ArcaneOptions)
+assert(ArcaneNameplatesOptions:GetParent()==UIParent)
+assertDraggable(ArcaneNameplatesOptions)
+local plateOptionsPoint=ArcaneNameplatesOptions.point
+C.ToggleHub();assert(ArcaneNameplatesOptions:IsShown());C.ToggleHub()
+click(hubButton);click(hubButton)
+assert(ArcaneNameplatesOptions.point==plateOptionsPoint)
+scaleRow.more.scripts.OnClick()
+assert(math.abs(ArcaneNameplatesOptions:GetScale()-.84)<1e-6 and math.abs(language:GetScale()-.84)<1e-6)
+scaleRow.less.scripts.OnClick()
 local panel=ArcaneNameplatesOptions
 local presets={{0,.64,1},{1,.69,0},{.37,.78,1},{1,.44,0},{1,.95,.28},{1,.59,.81}}
 local function eqColor(actual,expected)
@@ -801,4 +895,39 @@ assert(nativeBanners and not run:IsShown() and bannerHandler)
 runWorld()
 assert(not bannerHandler and nativeBanners)
 print("PASS: XP actual trough alignment; run-banner registration, fail-open behavior, native text/color, lower lane, mover, local/global scale and cleanup")
+-- Build actual detailed settings windows via their public hub buttons.
+event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
+local timerButton=findButton(ArcaneOptions,"Boss timer settings")
+local numbersButton=findButton(ArcaneOptions,"Damage number settings")
+for _,entry in ipairs({{timerButton,"ArcaneTimerOptions"},{numbersButton,"ArcaneNumbersOptions"}}) do
+ click(entry[1])
+ local popup=_G[entry[2]]
+ assert(popup and popup:IsShown() and popup:GetParent()==UIParent)
+ assertDraggable(popup)
+ local savedPoint=popup.point
+ click(entry[1]);assert(not popup:IsShown())
+ click(entry[1]);assert(popup:IsShown() and popup.point==savedPoint)
+ C.ToggleHub();assert(popup:IsShown());C.ToggleHub()
+ scaleRow.more.scripts.OnClick();assert(math.abs(popup:GetScale()-.84)<1e-6)
+ scaleRow.less.scripts.OnClick()
+ click(entry[1]);assert(not popup:IsShown())
+end
+for _,init in ipairs(C.inits) do
+ if debug.getinfo(init,"S").source=="@Windows/Stats.lua" then init() end
+end
+ArcaneStats:Show()
+click(ArcaneStats.pick);assert(ArcaneStatsMenu:IsShown())
+assertDraggable(ArcaneStatsMenu)
+local statsPoint=ArcaneStatsMenu.point
+click(ArcaneStats.pick);click(ArcaneStats.pick)
+assert(ArcaneStatsMenu:IsShown() and ArcaneStatsMenu.point==statsPoint)
+rows.stats.setScale(1.05)
+assert(ArcaneStatsMenu.point==statsPoint,"moving/scaling stats must not re-anchor the dragged picker")
+rows.stats.setScale(1)
+C.ToggleTalents()
+assert(ArcaneTalents:IsShown())
+assertDraggable(ArcaneTalents)
+assert(ArcaneDB.pos.talents,"talents drag must update its existing saved position")
+C.ToggleTalents()
+print("PASS: actual timer, damage number, nameplate, language, stats and talent popouts drag; reopening and scaling preserve user placement")
 print('PASS: all '..n..' TOC Lua modules load; 29 hub rows; UI Scale live button click, HUD Size unchanged, and all part sizing controls present')

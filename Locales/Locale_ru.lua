@@ -1,6 +1,18 @@
 -- Arcane UI in Russian: the English phrases (Locale.lua) and their words here.
 -- Drawn in a face of Arcane UI's own (Core, the Fonts folder): Friz Quadrata lacks these letters.
 Arcane.AddLanguage("ru", "Русский", Arcane.FACE_LETTERS, {
+	["Player & party"] = "Игрок и группа",
+	["Windows & tools"] = "Окна и инструменты",
+	["Spell effects"] = "Эффекты заклинаний",
+	["Off"] = "Выкл.",
+	["Low"] = "Низкий",
+	["Medium"] = "Средний",
+	["High"] = "Высокий",
+	["Unavailable"] = "Недоступно",
+	["Language"] = "Язык",
+	["Nameplate settings"] = "Индикаторы имён",
+	["Spell effects setting could not be applied."] = "Не удалось применить настройку эффектов заклинаний.",
+
 	["PART"] = "МОДУЛЬ",
 	["SIZE"] = "РАЗМЕР",
 	["Boss timer settings"] = "Таймер боссов",

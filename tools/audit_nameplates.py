@@ -255,16 +255,11 @@ require("bossGuardianNames = {}" in SPECIAL and "bossGuardianUnitsByName = {}" i
         "boss identity indexes must be rebuilt together")
 require("debuffCache[unitID]" in SPECIAL and "runTimeRead" in SPECIAL,
         "special-target and debuff fallback queries must remain cached")
-require('CreateFrame("Frame", "ArcaneNameplatesOptions", parent or UIParent)' in OPTIONS,
-        "the settings frame must continue to inherit visibility from its parent")
-for token in (
-    "panel:SetMovable(true)",
-    "panel:SetClampedToScreen(true)",
-    'panel:RegisterForDrag("LeftButton")',
-    'panel:SetScript("OnDragStart", function() panel:StartMoving() end)',
-    'panel:SetScript("OnDragStop", function() panel:StopMovingOrSizing() end)',
-):
-    require(token in OPTIONS, f"the Nameplates settings window must support dragging: {token!r}")
+require('CreateFrame("Frame", "ArcaneNameplatesOptions", UIParent)' in OPTIONS
+        and 'C.SetPartScale(panel, 1, false, true)' in OPTIONS,
+        "nameplate settings must be an independently scaled dialog")
+require("C.MakeSettingsMovable(panel)" in OPTIONS,
+        "nameplate settings must use shared drag behavior")
 require('P.Option("hideShrunkPlates")' not in CONTROLLER
         and 'd["hideShrunkPlates"] = nil' in CONTROLLER
         and "hideShrunkPlates" not in VISUALS + OPTIONS,
@@ -275,7 +270,7 @@ require('C.DB("nameplates"' in CONTROLLER and 'C.DB("nameplates"' in OPTIONS,
         "the existing ArcaneDB.nameplates saved-variable contract must remain stable")
 require('arg1 == "AZSUNITS"' in CONTROLLER and "AZS_UNITS" in SPECIAL,
         "game integration identifiers must remain unchanged")
-require('C.LText(nameplatesButton.text, "Arcane Nameplate Settings")' in CORE_OPTIONS,
+require('C.LText(nameplatesButton.text, "Nameplate settings")' in CORE_OPTIONS,
         "the Arcane hub must label the Nameplate Settings button correctly")
 require("C.ArcaneNameplatesToggleOptions" in CORE_OPTIONS,
         "the options hub must call the canonical Arcane entry point")

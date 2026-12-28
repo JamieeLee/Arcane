@@ -1,6 +1,18 @@
 -- Arcane UI in Simplified Chinese: the English phrases (Locale.lua) and their words here.
 -- Drawn in a face of Arcane UI's own (Core, the Fonts folder): Friz Quadrata lacks these letters.
 Arcane.AddLanguage("zh", "中文", Arcane.FACE_CJK, {
+	["Player & party"] = "玩家与队伍",
+	["Windows & tools"] = "窗口与工具",
+	["Spell effects"] = "法术效果",
+	["Off"] = "关闭",
+	["Low"] = "低",
+	["Medium"] = "中",
+	["High"] = "高",
+	["Unavailable"] = "不可用",
+	["Language"] = "语言",
+	["Nameplate settings"] = "姓名板设置",
+	["Spell effects setting could not be applied."] = "无法应用法术效果设置。",
+
 	["PART"] = "模块",
 	["SIZE"] = "大小",
 	["Boss timer settings"] = "计时器设置",

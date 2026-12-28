@@ -1,6 +1,18 @@
 -- Arcane UI in Japanese: the English phrases (Locale.lua) and their words here.
 -- Drawn in a face of Arcane UI's own (Core, the Fonts folder): Friz Quadrata lacks these letters.
 Arcane.AddLanguage("ja", "日本語", Arcane.FACE_CJK, {
+	["Player & party"] = "プレイヤーとパーティー",
+	["Windows & tools"] = "ウィンドウとツール",
+	["Spell effects"] = "呪文エフェクト",
+	["Off"] = "オフ",
+	["Low"] = "低",
+	["Medium"] = "中",
+	["High"] = "高",
+	["Unavailable"] = "利用不可",
+	["Language"] = "言語",
+	["Nameplate settings"] = "ネームプレート設定",
+	["Spell effects setting could not be applied."] = "呪文エフェクトの設定を適用できませんでした。",
+
 	["PART"] = "パーツ",
 	["SIZE"] = "サイズ",
 	["Boss timer settings"] = "ボスタイマー設定",

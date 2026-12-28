@@ -1,6 +1,18 @@
 -- Arcane UI in Polish: the English phrases (Locale.lua) and their words here.
 -- Drawn in a face of Arcane UI's own (Core, the Fonts folder): Friz Quadrata lacks these letters.
 Arcane.AddLanguage("pl", "Polski", Arcane.FACE_LETTERS, {
+	["Player & party"] = "Gracz i drużyna",
+	["Windows & tools"] = "Okna i narzędzia",
+	["Spell effects"] = "Efekty zaklęć",
+	["Off"] = "Wył.",
+	["Low"] = "Niskie",
+	["Medium"] = "Średnie",
+	["High"] = "Wysokie",
+	["Unavailable"] = "Niedostępne",
+	["Language"] = "Język",
+	["Nameplate settings"] = "Ustawienia tabliczek",
+	["Spell effects setting could not be applied."] = "Nie udało się zastosować ustawienia efektów zaklęć.",
+
 	["PART"] = "MODUŁ",
 	["SIZE"] = "ROZMIAR",
 	["Boss timer settings"] = "Ustawienia licznika",

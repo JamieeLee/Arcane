@@ -212,10 +212,11 @@ local function Build()
 	local close = C.Button(root, 20, 20, "x", function() root:Hide() end)
 	close:SetPoint("TOPRIGHT", root, "TOPRIGHT", -10, -10)
 	if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "ArcaneTalents") end
-	C.Movable(root, "talents", "Talents", function(f)
+	local mover = C.Movable(root, "talents", "Talents", function(f)
 		f:ClearAllPoints()
 		f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
 	end)
+	C.MakeSettingsMovable(root, function() C.SavePos(mover) end)
 	-- The window refreshes immediately when opened (ToggleTalents below).
 	-- Later data polls use the shared bus, and do no work while hidden.
 	C.Poll.Add("talents.refresh", READ_EVERY, function()

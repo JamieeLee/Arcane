@@ -1,6 +1,18 @@
 -- Arcane UI in Turkish: the English phrases (Locale.lua) and their words here.
 -- Drawn in a face of Arcane UI's own (Core, the Fonts folder): Friz Quadrata lacks these letters.
 Arcane.AddLanguage("tr", "Türkçe", Arcane.FACE_LETTERS, {
+	["Player & party"] = "Oyuncu ve grup",
+	["Windows & tools"] = "Pencereler ve araçlar",
+	["Spell effects"] = "Büyü efektleri",
+	["Off"] = "Kapalı",
+	["Low"] = "Düşük",
+	["Medium"] = "Orta",
+	["High"] = "Yüksek",
+	["Unavailable"] = "Kullanılamıyor",
+	["Language"] = "Dil",
+	["Nameplate settings"] = "İsim plakaları",
+	["Spell effects setting could not be applied."] = "Büyü efekti ayarı uygulanamadı.",
+
 	["PART"] = "MODÜL",
 	["SIZE"] = "BOYUT",
 	["Boss timer settings"] = "Zamanlayıcı ayarları",

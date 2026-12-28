@@ -1,6 +1,18 @@
 -- Arcane UI in Korean: the English phrases (Locale.lua) and their words here.
 -- Drawn in a face of Arcane UI's own (Core, the Fonts folder): Friz Quadrata lacks these letters.
 Arcane.AddLanguage("ko", "한국어", Arcane.FACE_CJK, {
+	["Player & party"] = "플레이어 및 파티",
+	["Windows & tools"] = "창 및 도구",
+	["Spell effects"] = "주문 효과",
+	["Off"] = "끄기",
+	["Low"] = "낮음",
+	["Medium"] = "보통",
+	["High"] = "높음",
+	["Unavailable"] = "사용 불가",
+	["Language"] = "언어",
+	["Nameplate settings"] = "이름표 설정",
+	["Spell effects setting could not be applied."] = "주문 효과 설정을 적용할 수 없습니다.",
+
 	["PART"] = "모듈",
 	["SIZE"] = "크기",
 	["Boss timer settings"] = "보스 타이머 설정",
