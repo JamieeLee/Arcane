@@ -1,8 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.2-dev.1**
-
-*Development checkpoint. Public release remains v0.8.1; this build is for in-game testing only.*
+**Current release: v0.8.2**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -43,11 +41,11 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The development installer asset is named `ArcaneV0.8.2-dev.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The release installer asset is named `ArcaneV0.8.2.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
-1. Download the latest stable version from [Releases](../../releases). For the **unreleased v0.8.2-dev.1 candidate**, obtain the verified `Arcane-v0.8.2-dev.1-test-...` CI artifact, extract the inner installer ZIP and install it locally for testing only. Do not mistake it for a published update.
+1. Download the latest stable version from [Releases](../../releases). To try a development build, use the matching CI test artifact instead.
 2. Unzip it into your game's `Interface/AddOns` folder. You should end up with `Interface/AddOns/Arcane/Arcane.toc`.
 3. The folder must stay named `Arcane`: the game loads it by that name, and your settings are kept under it.
 
@@ -222,7 +220,7 @@ Regular Arcane Nameplates replacement bars use 75% of the native health-bar widt
 
 World-space health bars use a compact static renderer: the same metal rim, red/custom three-stop fill, gloss, dimensions and native-relative anchors, but no HUD spring, damage echo, flowing light, spark or shield layers. Health is read once per visible plate per 100 ms poll; unchanged health generates no drawing writes. Optional ordinary enemy names are FontStrings on the overlay, and missing levels do not allocate a badge until numeric metadata appears. Hidden pooled slots get only a visibility check; visible name and level changes still take effect on the very same UI update. Special-target snapshots are refreshed on world transitions and the existing 250 ms debuff poll, coalescing bursts of AZSUNITS events instead of rebuilding the boss index for each ordinary spawn.
 
-The Lua 5.1 swarm regression models 150 active enemies (names, health and levels enabled), 500 hidden pool entries, and 120 UI updates/second. Compared with the prior v0.8.1 candidate, it creates 300 rather than 900 replacement frames and 1,350 rather than 2,250 textures. Stationary health reads fall from 3,000 to 1,500 per simulated second, flowing texture-coordinate writes from 1,500 to zero, and the rapid reuse scenario makes four rather than 120 boss API calls. This measures Lua/client API operations under a controlled mock, not live engine FPS; validate in Onyxia's Lair before promoting the candidate.
+The Lua 5.1 swarm regression models 150 active enemies (names, health and levels enabled), 500 hidden pool entries, and 120 UI updates/second. Compared with the prior v0.8.1 candidate, it creates 300 rather than 900 replacement frames and 1,350 rather than 2,250 textures. Stationary health reads fall from 3,000 to 1,500 per simulated second, flowing texture-coordinate writes from 1,500 to zero, and the rapid reuse scenario makes four rather than 120 boss API calls. This measures Lua/client API operations under a controlled mock, not live engine FPS; compare live FPS in Onyxia's Lair for the actual performance impact.
 
 The native 1.12 nameplate exposes its level as a numeric root FontString, separate from the name. `Nameplates/State.lua` reads and caches that value before the native labels are hidden, refreshing it as pooled plates are reused. `Nameplates/Visuals.lua` displays it in a compact square glass-and-metal badge attached to the right side of the replacement bar. The badge uses the shared Arcane `rim`, `trough` and `title` palette and is parented to the replacement overlay, so it follows the game's native V visibility and pooled-frame lifecycle. If the native plate has no numeric level, the badge stays hidden.
 
@@ -276,14 +274,18 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
-### v0.8.2-dev.1 — December 27, 2026
+### v0.8.2 — December 27, 2026
 
-**DEV TEST — do not publish or promote until live testing.**
+**Smoother boss bars and lighter enemy nameplates**
 
-- Compact static enemy nameplates preserve art, names, health and levels while eliminating unused HUD animation layers, duplicate health reads, hidden-pool work and per-spawn boss-index rebuilding.
-- Fix animated HUD boss and mini-boss bars at the same calibrated scale as the rest of Arcane (remove the obsolete 1.2 multiplier). The independent boss size control still works; timer-relative clearance follows either slider.
-- Reserve complete debuff rows immediately, keep fading rows in non-intersecting slots and update the mover to the actual stack height. Boss name and HP use separate text lanes, even at narrow saved widths; keep the animated HP fill, glow, gem, fade and death-drain effects. Fade-and-slide transitions reserve destination slots first; newcomers wait for clearance, paired guardians glide apart, departing bars keep their slots until faded, and debuffs appear once their reserved space is clear.
-- Add live-module layout tests at five widths and varied game, universal, timer and boss scales, with six units, debuff changes, death fades, guardian pairing and saved positions; verify intermediate frames, delayed entries and rapid cancellation at 60 FPS. The simulated swarm and layout tests supplement, not replace, live FPS and visual verification.
+This update focuses on performance in crowded fights and makes the boss interface behave more consistently with the rest of Arcane.
+
+- **Enemy nameplates:** Reduced unnecessary graphical updates and repeated health checks, especially in encounters with large groups of enemies. The metal borders, health numbers, level badges, names and custom colors are still there. Regular enemy health bars now update directly without the heavier continuous animation effects.
+- **Boss and mini-boss sizing:** The animated health bars now follow Arcane's UI Scale correctly. You can still adjust their size independently, and their spacing below the boss timer adjusts too.
+- **Smooth guardian transitions:** When another guardian appears, the existing bar slides aside and the new one fades into place. When a guardian disappears, the remaining bar smoothly recenters rather than jumping or overlapping.
+- **Cleaner combat information:** Debuffs make room before they appear, and boss names and health values have separate space so they don't crowd one another. The original animated boss health fills, gem effects, shields and death-drain animations are preserved.
+
+If you play swarm-heavy encounters such as Onyxia's Lair, this update is intended to reduce UI overhead. Actual FPS gains will vary by system and encounter.
 
 ### v0.8.1 — December 27, 2026
 
