@@ -8,7 +8,7 @@
 -- Turned off (or after an error) the window is the game's again, as it was.
 
 local C = Arcane
-local DEFAULTS = { enabled = true }
+local DEFAULTS = { enabled = true, scale = 1 }
 local SLOTS = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist", "Hands", "Waist", "Legs",
 	"Feet", "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand", "Ranged", "Ammo" }
 -- the run's stats by what they do; any the game adds later go under Other
@@ -648,6 +648,7 @@ local function Dress()
 	if S.dressed or S.broken then return end
 	Build()
 	S.dressed = true
+	C.ScaleNativePart(CharacterFrame, true, db.scale)
 	FadeArt(PaperDollFrame)
 	if SkillFrame then
 		Fade(SkillFrame)
@@ -684,6 +685,7 @@ end
 local function Undress()
 	if not S.dressed then return end
 	S.dressed = false
+	C.ScaleNativePart(CharacterFrame, false)
 	C.Alpha(CharacterFrame, 1)
 	PutBack()
 	Untab()
@@ -898,5 +900,12 @@ C.RegisterPart({
 			if on then S.broken = false end
 			Apply()
 		end
+	end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v)
+		if not db then return end
+		db.scale = v
+		if S.dressed then C.ScaleNativePart(CharacterFrame, true, v) end
+		if ArcaneTalents then C.SetPartScale(ArcaneTalents, v) end
 	end,
 })

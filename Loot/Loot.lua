@@ -309,7 +309,7 @@ C.OnInit(function()
 	root:SetWidth(K.w)
 	root:SetHeight(K.max * (K.h + K.gap))
 	root:SetFrameStrata("HIGH")
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	C.Movable(root, "loot", "Loot", function(f)
 		f:ClearAllPoints()
 		f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 160) -- over the skill bar and its Level Up! button
@@ -358,7 +358,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 		end
 	end,
 })

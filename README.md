@@ -1,8 +1,8 @@
 # Arcane UI
 
-**Current release: v0.8.0**
+**Current release: v0.8.1**
 
-*Stable release candidate promoted from the tested v0.8.0-beta series. Publication requires manual approval. Broader live multiplayer and exhaustive visual-look validation are still ongoing.*
+*Unified UX release candidate. Public release remains v0.8.0 until manually approved after in-game testing.*
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -18,23 +18,24 @@ A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethu
 - **Skulls and cache markers:** a horned skull with red eyes floats over each boss, a plainer one over each awake guardian, and a glowing gold chest marks every cache waiting on the field. Markers scale with distance and fade when their target is gone; cache markers share the Boss skulls toggle.
 - **Party shields:** detected absorbs show as a glass-and-stripe overlay on each party health bar.
 - **Downed friends (co-op):** a warning and a sound when a friend goes down, a glowing mark with their class crest where you can revive them, and an arrow at the screen's edge with the distance while they're off it.
-- **UI style:** choose Classic Arcane, Hybrid or Full Class in Arcane Options. Classic keeps the bronze Arcane treatment and supplied gold dragon/A artwork; Hybrid adds class treatment to the skill bar only, with the Arcane A medallion on the left and the active class crest on the right; Full Class carries the active class palette across the Arcane UI—including your frame, minimap, Stats, Damage meter, Luck and shared panels—alongside class-specific skill-bar rails and paired emblems. The top and bottom center diamonds are calibrated to the visible gold stripe on each rail, including as the kills/gold/cache dock expands. The level and XP label is optically centered inside its gold progress capsule. Your abilities (with rank-up flashes), jewelry and XP remain in the shared bar renderer.
+- **Unified UI:** one permanent class-themed HUD with bronze metal, all eighteen original class emblems at Hunter-calibrated visible ring sizes and shared anchors, class-engraved rails and class jewels. The level/XP caption is centered in the trough. Rogue jewels have a clearer metallic-gold accent. Skills, jewelry and XP use the same renderer for keyboard and controller.
 - **Kills, gold and cache:** in the panel; hover for what each gives.
 - **Loot pop-up:** each drop appears with its icon, name and rarity color; earned marks appear as their own notification. Up to three stack, and the game's own pop-up returns when Loot is turned off.
-- **Stored level-ups:** Arcane's checkbox controls and mirrors the game's actual Store Level-Ups setting. When enabled, a glowing Level Up! button shows how many choices wait; its default position clears the skill bar and XP display.
+- **Stored level-ups:** Arcane's checkbox controls and mirrors the game's actual Store Level-Ups setting. When enabled, a glowing Level Up! button shows how many choices wait; its default position follows the actual top center jewel of the complete skill-bar rail, including the tally extension and emblem inset. The box uses metallic gold rails and the four corner diamonds use the same class gem palette as the action bar. The left side displays the live Open Level-Ups binding if one is assigned; the red gem retains the stored count.
 - **Damage meter:** Damage Done, Healing Done, Boss Damage, Party DPS (with each member's best skill and optional click-to-view skill breakdown) and Damage Taken, with icons, per second and shares. Resizable from any edge.
 - **Luck medallion:** your luck and the odds of a Rare, Epic or Legendary card.
 - **Minimap:** a metal ring, your local time, the caches and the guardians' lairs (with the time until each empty lair fills); cache and lair pins fade when they overlap your arrow. The **A** button on its edge opens Arcane Options; use the **Luck** and **Damage meter** toggles in that menu to show or hide those windows. The unused stock **M** world-map shortcut is suppressed while Arcane is loaded, without overwriting saved or custom keybindings.
 - **Character window:** gear slots lit in their rarity color and your run's stats grouped beside it (zeros dimmed, changes flashing); its Talents tab opens Arcane UI's talent window (your trees, points and learned talents with their ranks).
 - **Standalone Stats window:** independently track the run's 29 stats in customizable groups; choose which values appear and see changes flash green or red.
-- **Chat:** dressed to match, and kept clear of the skill bar's full Arcane medallion.
+- **Chat:** dressed to match, and kept clear of the skill bar's class ornaments.
 - **Damage numbers:** calm and readable; a spell hitting a crowd adds up into one number a second, and a number that keeps stacking grows. Pick a **look** in their options (`/Arcane numbers`): **Custom** (your own font and critical-hit backdrop), **Elemental** (every spell school in its color, and each school's crit in its own letters, colors and burst), **Comic**, **Royal** or **Grim**. A look's crits shimmer between two colors and land in a flash of light.
 - **FPS display:** an Arcane-owned readout inside the standard movable-frame system, with a larger grab target in Move frames mode. Toggle it from Arcane Options; Ctrl+R is disabled while Arcane is loaded.
+- **Run announcements:** a movable and resizable Arcane-styled banner feed keeps gameplay announcements below the native zone-title lane while preserving native fallback.
 - **Native game text:** positive buff/cast and healing feedback use Arcane's known-good text colors and font. Zone announcements such as “Tower of Azora” remain completely original; gameplay notices keep their existing Arcane theme.
 - **Damage-number customization:** six optional custom typefaces and six selectable critical-hit backdrops (Flame, Frost, Arcane, Holy, Shadow and Storm); existing defaults remain unchanged.
 - **Run summary:** when a run ends, your time, level, kills, bosses, damage dealt and taken, gold and caches appear on one panel. In co-op, the summary keeps its initial results while teammates continue fighting; closing it stays effective until a new outcome or run.
 
-Every optional HUD part can be turned on or off, sized and moved. Arcane Nameplates follows the game's native **V** visibility control instead of adding a second toggle.
+Every optional HUD part can be turned on or off, sized and moved. UI Scale adjusts the entire Arcane interface; 100% is calibrated to the familiar compact layout, and the HUD Size and individual part scales are independent of it and the game's UI Scale. Arcane Nameplates follows the game's native **V** visibility control instead of adding a second toggle.
 
 **Languages:** English, French, German, Spanish, Portuguese, Chinese, Russian, Japanese, Korean, Polish and Turkish, picked from the options or with `/Arcane language`.
 
@@ -42,11 +43,11 @@ Every optional HUD part can be turned on or off, sized and moved. Arcane Namepla
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The release asset is named `ArcaneV0.8.0.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The release candidate installer asset is named `ArcaneV0.8.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
-1. Download `ArcaneV0.8.0.zip` from [Releases](../../releases) after publication. Before publication, use the verified test ZIP from the successful `Arcane-v0.8.0-test-...` [Actions build](../../actions/workflows/arcane-audit.yml).
+1. Download the latest stable version from [Releases](../../releases). For the **unreleased v0.8.1 candidate**, obtain the verified `Arcane-v0.8.1-test-...` CI artifact, extract the inner installer ZIP and install it locally for testing only. Do not mistake it for a published update.
 2. Unzip it into your game's `Interface/AddOns` folder. You should end up with `Interface/AddOns/Arcane/Arcane.toc`.
 3. The folder must stay named `Arcane`: the game loads it by that name, and your settings are kept under it.
 
@@ -67,9 +68,7 @@ The release asset is named `ArcaneV0.8.0.zip`. The complete release history and 
 
 ### Product direction and UX consolidation
 
-- Keep the current Classic Arcane UX as the stable default while Hybrid and Full Class are brought to the intended finished state.
-- The long-term product goal is **one final, coherent default UX**, not three permanent alternatives. Once the final direction is agreed, complete its feature, visual, palette, accessibility, saved-setting and upgrade behavior; then retire the other two styles.
-- Do not remove a style prematurely or assume the exact final composition of Hybrid and Full Class without an explicit design decision. Preserve existing saved settings and provide a safe migration if the style setting changes.
+- Maintain one coherent, class-themed default UX with independent global and per-part sizing. Retire unused renderers and assets after their shared feature dependencies are migrated; preserve active settings and keep history in Git.
 - Do not let minor polish or theoretical edge cases indefinitely displace finishing the UX.
 
 ### Bug-priority buckets
@@ -197,21 +196,25 @@ Arcane Nameplates is split by responsibility rather than by individual helper:
 - `Nameplates/ArcaneNameplates.lua` owns cached pool registration, same-update reuse styling, native-region suppression and addon lifecycle.
 - `Nameplates/ArcaneNameplatesOptions.lua` owns the settings UI and saved option access.
 
-The controller delegates to these modules in TOC order. The Nameplates settings window is a movable child of the Arcane Options hub: drag its open background with the left mouse button to reposition it, and it stays clamped to the screen while still following the hub's show/hide lifecycle. This matches the movement behavior of the Timer and Damage Numbers settings subwindows. Arcane Nameplates is Arcane's required enemy-plate renderer and remains active whenever Arcane is loaded. The game's native `V` command owns enemy-plate visibility. Azeroth Survivors creates anonymous `Button` children under `WorldFrame`, hides retired plates, and reuses free pool slots. The Arcane replacement bar is parented to the same button, so it follows the game's show/hide state without binding or overriding `V`. The registry is therefore bounded by the game's high-water plate pool; no guessed cleanup timer is needed. There is no second hide checkbox and no stock-renderer fallback.
+The controller delegates to these modules in TOC order. The Nameplates settings window is a movable child of the Arcane Options hub: drag its open background with the left mouse button to reposition it, and it stays clamped to the screen while still following the hub's show/hide lifecycle. This matches the movement behavior of the Timer and Damage Numbers settings subwindows. Arcane Nameplates is Arcane's required enemy-plate renderer and remains active whenever Arcane is loaded. The game's native `V` command owns enemy-plate visibility. Azeroth Survivors creates anonymous `Button` children under `WorldFrame`, hides retired plates, and reuses free pool slots. The Arcane replacement bar is parented to the same button, so it follows the game's show/hide state without binding or overriding `V`. The registry is therefore bounded by the game's high-water plate pool; no guessed cleanup timer is needed. There is no second hide checkbox. If replacement styling, projected geometry or health updates fail, the native health bar and current level remain available while Arcane retries, without intercepting V.
 
 Arcane-owned code uses the `C.Nameplates` namespace and `arcaneNameplates*` frame state. The existing `ArcaneDB.nameplates` saved-settings key is intentionally retained so upgrades keep custom colors and display preferences. `AZSUNITS`, `AZS_UNITS` and the other `AZS_*` names belong to Azeroth Survivors and must remain unchanged; they are integration contracts, not Arcane branding.
 
 
-Arcane Nameplates does not own the `WorldFrame` plate root's dimensions, scale or projected position. Azeroth Survivors updates the root anchor as units move; Arcane Nameplates anchors its overlay to the native health bar and restores only native child visibility/alpha that it changed.
+Arcane Nameplates does not own the `WorldFrame` plate root's dimensions, scale or projected position. Azeroth Survivors updates the root anchor as units move; Arcane Nameplates anchors its overlay to the live native health bar, leaves that bar shown and suppresses its alpha only after the replacement has resolved a nearby drawable position. The nameplate renderer resizes its own dimensions and text in native-relative units instead of changing the scale of projected frames; at Arcane UI Scale 100%, it preserves the original plate proportions. The level badge uses natural FontString dimensions to avoid clipped digits, and a changed native level updates the badge on the same identity scan rather than waiting for the health poll. A newly visible plate with temporarily unavailable health or projection gets a few immediate retries before backing off, while actual Lua errors retain the slower fallback. Boss debuff labels resize with their icons, without adding the calibrated HUD multiplier to world-space plates.
 
 ### Native text styling
 
 `Frames/NativeText.lua` styles only the game's existing floating combat-text categories for positive spell/aura messages and healing. It uses the same `C.Pal()` title/accent mapping as the known-good reference build. Blizzard still creates each message, applies its own visibility flags and filters, chooses the message type, moves the text, and runs the original animation/fade. Arcane does not replace `CombatText_AddMessage`, `CombatText_OnEvent` or the client's update function.
 
-**Zone and subzone announcements remain entirely native.** Arcane does not reference or hook `ZoneTextString`, `SubZoneTextString`, `ZoneTextFrame`, `SubZoneTextFrame` or `SetZoneText`. The game owns their original wording, font, exact size, contextual fill color, position and fade. No outline, banner, trim, background or other Arcane decoration is added.
+**Zone and subzone announcements remain entirely native.** The run banner layout only reads their frame bounds to reserve space; Arcane does not change or hook `ZoneTextString`, `SubZoneTextString`, `ZoneTextFrame`, `SubZoneTextFrame` or `SetZoneText`. The game owns their original wording, font, exact size, contextual fill color, position and fade. No outline, banner, trim, background or other Arcane decoration is added.
 
 `Frames/StockErrors.lua` retains the known-good treatment for the game's separate `UIErrorsFrame` gameplay-notification feed: Arcane typography and the active `C.Pal().title` color. Lua script errors are separate from this gameplay-notification feed. Live-client testing remains necessary in Azeroth Survivors 1.12.1 / Lua 5.0.
 
+
+`Frames/RunBanners.lua` handles the separate, native Azeroth Survivors run-banner feed (including large red boss events) via the public `AZS_RegisterBannerHandler` / `AZS_UnregisterBannerHandler` and `AZS_SetHudShown("banners", ...)` API. The localized text goes into Arcane's native MessageFrame with the common gold text palette and outline, below the cream raid/boss warnings and native location text by default. Native wrapping, stacking and fade run in the client; no Lua animation driver, reconstructed messages or history replay. The **Run announcements** option has an independent scale and a saved Move frames position; it also follows UI Scale. Turning the option off restores stock banners. The native HUD is hidden only after successful subscription and usable font setup, with native fallback on unavailable APIs or renderer failure. The legacy cream warnings retain their original wording, timing and color.
+
+Source contract: [Azeroth Survivors addon API — banners](https://github.com/HejAsh/azeroth-survivors-addon-skill/blob/main/azeroth-survivors-addon/references/api.md); independent documentation of the two native display paths: [SurvivorsDragonUi run banners](https://github.com/migwynkriid13/SurvivorsDragonUi/blob/main/docs/RUN-BANNERS.md). No third-party code copied. The XP caption is horizontally and vertically centered on the actual XP trough, with its width following the trough.
 
 ### Nameplate sizing and level badge
 
@@ -226,7 +229,7 @@ The WorldFrame plate's root size, scale, projected position and anchor remain ga
 
 The native Azeroth Survivors plate is recognized by its actual 1.12 structure: an anonymous `Button` under `WorldFrame`, six root regions in the game's creation order (border Texture, glow Texture, name FontString, level FontString, skull Texture, raid Texture), and one direct horizontal health `StatusBar`. `Nameplates/State.lua` validates that signature once and caches the native region and StatusBar references. It does not recursively search arbitrary descendants for a name and a wide StatusBar. Frames that do not match the native signature are ignored.
 
-The native pool is dynamic. Arcane registers hidden pool entries before first use, chains their existing `OnShow` and `OnHide` handlers without discarding them, and refreshes cached frame identities during the plate driver. On reuse, it restores the captured child visibility/alpha state, invalidates the old identity, reapplies the new plate style, and hides only the four native decoration regions, native name/level strings and native health bar. The WorldFrame root's size, scale, position and visibility remain game-owned. The controller no longer waits half a second to recognize a new plate.
+The native pool is dynamic. Arcane registers hidden pool entries before first use, chains their existing `OnShow` and `OnHide` handlers without discarding them, and refreshes cached frame identities during the plate driver. On reuse, it restores the captured child visibility/alpha state, invalidates the old identity, reapplies the new plate style, and hides only the four native decoration regions, native name/level strings and native health bar after the replacement is visible and initialized. A failed replacement restores the native health child and retries after a short delay. The WorldFrame root's size, scale, position and visibility remain game-owned. The controller no longer waits half a second to recognize a new plate.
 
 The replacement bar is centered on the cached native health StatusBar rather than converting a bottom-left anchor into a center offset. Its dimensions are bounded to the native StatusBar's expected range. Health text has no whitespace break around its separator and is measured/fitted against the bar's inner width, preventing current/maximum values from wrapping into two rows. The regular-bar scale and right-side enemy-level badge behavior remain unchanged.
 
@@ -235,7 +238,7 @@ The replacement bar is centered on the cached native health StatusBar rather tha
 
 ### Skill-bar center ornaments
 
-The top and bottom center diamonds are anchored to their respective panel rail textures (root.deco.railT and root.deco.railB), with small opposite vertical offsets to compensate for transparent art padding and align the diamond centers to the visible gold stripes. This calibrated placement applies in Classic, Hybrid and Full Class modes. Because the rails span the outer panel, both diamonds remain horizontally centered on the complete visible bar as the kills/gold/cache tally dock expands or contracts.
+The top and bottom center diamonds are anchored to their respective panel rail textures (root.deco.railT and root.deco.railB), with small opposite vertical offsets to compensate for transparent art padding and align the diamond centers to the visible gold stripes. This calibrated placement applies to all nine classes in the unified HUD. Because the rails span the outer panel, both diamonds remain horizontally centered on the complete visible bar as the kills/gold/cache tally dock expands or contracts.
 
 ## Attribution and project provenance
 
@@ -254,9 +257,9 @@ The Arcane Nameplates feature adapts the MIT-licensed nameplate implementation b
 
 ### Class skill-bar artwork
 
-The optional nine-class skill-bar treatment reuses the class emblems, crests and rail textures from the synced `JamieeLee/CreedUI-for-AS-` working base. Those assets retain the same project provenance and original rights notices described above; Arcane keeps its own panel branding, slot renderer and settings namespace.
+The nine-class skill-bar treatment reuses the class emblems, crests and rail textures from the synced `JamieeLee/CreedUI-for-AS-` working base. Those assets retain the same project provenance and original rights notices described above; Arcane keeps its own panel branding, slot renderer and settings namespace.
 
-The Hybrid-only Arcane medallion is original generated artwork adapted for Arcane's identity. Its forged-metal base and separately colorized gem layer are new Hybrid assets; the original Classic Arcane sigil is unchanged. The class-specific right-hand emblems remain sourced from the synced Creed reference above.
+The retired Classic, Hybrid and Controller artwork remains in Git history, not in the active package. The original paired class emblems and rails and the two circular pet textures remain in use.
 
 ### Damage-number fonts and critical-hit artwork
 
@@ -269,6 +272,123 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.1 — December 27, 2026
+
+**Unified UX and release cleanup.**
+
+- One class-themed action bar with consistent medallion sizes, anchors and backing, gold rails on the stored-level box and matching class-colored diamonds including the refined Rogue gold.
+- Restore the original stored-level box, centered above the top HUD ornament, with the assigned key binding and pending count. Center the XP caption and give run announcements their own themed, movable and resizable lane.
+- Calibrate the compact defaults and provide an independent universal UI scale with individual part sizes. Retain the original round, staggered pet group presentation.
+- Repair nameplate visibility, native health anchors and fast level resolution; retain boss/regular color controls, native fallback and performance improvements from the DEV branch.
+- Remove disabled renderers, unused texture assets and obsolete generators; keep all original class artwork, active pet textures, credits and working settings. Strengthen the CI runtime, artwork and scale regression audits on all branches.
+- Publication remains manual after in-game testing.
+
+### v0.8.1-dev.6 — November 23, 2026
+
+**UNRELEASED DEV CHECKPOINT — no merge, beta, tag or release.**
+
+- Generate **nine class-specific leather-and-bronze level-up book textures** from the existing neutral book. Each uses its class's canonical gem palette for the central compass jewel and a restrained dyed bookmark inset.
+- Automatically select the matching book for **Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock and Druid** using the existing Full Class class resolver. Update the book texture on palette/class changes, not every frame.
+- Package both **TGA and BLP2** variants for standalone and browser clients; the DEV CI verifies the nine BLP assets exist and that source-to-variant generation is repeatable.
+- Keep the original blue Controller Tome, the neutral TomeNatural, the glow/halo/particles, original game controls and all former UX implementations unchanged.
+- Retain the Arcane A Left / Right / Off option and the borderless, movable pet group as in dev.5.
+
+### v0.8.1-dev.5 — November 23, 2026
+
+**UNRELEASED DEV CHECKPOINT — no merge, beta, tag or release.**
+
+- Recolor the existing Controller spellbook's blue leather and cyan gemstone into weathered brown leather and antique amber/gold. Preserve the exact book silhouette, metal engraving, gold edging, transparency and familiar animation.
+- Use a **separate generated TomeNatural texture** in the unified stored-level display. The original blue Controller Tome artwork is unchanged in the repository for later reference or restoration.
+- The gold halo, class-colored magic behind the book, sparkles and motes are intentionally unchanged for now.
+- Generate the warm variant as both TGA and pixel-exact BLP2 for standalone and browser clients during CI packaging. Require both assets in the DEV installer.
+- The existing **Arcane A: Left / Right / Off** control and borderless pet group remain unchanged. No gameplay adjustments.
+
+### v0.8.1-dev.4 — November 23, 2026
+
+**UNRELEASED DEV CHECKPOINT — no merge, beta, tag or release.**
+
+- Extend the unified skill HUD's saved **Arcane A** placement control to cycle **Left → Right → Off**.
+- **Off** removes the Arcane A medallion and displays the original Full Class class ornament at both ends, while keeping the unified Hybrid bronze palette and class-engraved rails.
+- Switching back to Left or Right restores one readable Arcane medallion and the opposite-side class emblem, without duplicating or mirroring the A.
+- Keep one shared preference for now; per-class presets remain deferred. No gameplay, pet, book, movement or other UX behavior changes.
+
+### v0.8.1-dev.3 — November 23, 2026
+
+**UNRELEASED DEV CHECKPOINT — no merge, beta, tag or release.**
+
+- Added **Arcane A: Left / Right** toggle to the Universal UX options. The medallion swaps with the class-specific Full Class emblem; exactly one of each remains on the HUD.
+- Default is Arcane A on the left; preserve its orientation/readability when placed on the right.
+- The side choice is **one shared saved preference for now**. Per-class placement preferences may follow after the design is finalized.
+- Keep the existing Hybrid bronze and class-specific ornate Full Class rails, without extending class-color styling across the other windows.
+- No changes to pet, spellbook, gameplay, saved HUD positions, or any legacy UX implementations.
+
+### v0.8.1-dev.2 — November 23, 2026
+
+**UNRELEASED DEV CHECKPOINT — no merge, beta, tag or release.**
+
+- Remove the pet strip's always-visible rectangular panel, gold rails, corner diamonds and dark fill.
+- Keep only the existing round pet/summon and skill icons, damage labels, and their gameplay behavior.
+- Preserve the exact current pet anchor, saved positions, group scale control and normal Move Frames gold-outline drag handle. Do not recenter the strip until its in-game borderless layout is reviewed.
+- Add a DEV regression check that requires no permanent pet panel but keeps the standard mover and anchor.
+
+### v0.8.1-dev.1 — November 23, 2026
+
+**UNRELEASED DEVELOPMENT CHECKPOINT — not a beta or stable release.**
+
+#### Universal UX prototype
+
+- One active HUD style across keyboard and controller; Classic, Hybrid, Full Class and Controller implementations remain intact in the repository, but their selector is hidden in this DEV build. Previous theme preferences remain saved for reverting to released versions.
+- The main skill HUD preserves the working skills, racial slot, five jewelry slots, XP and resource counters. It combines Hybrid's warm Arcane bronze, Arcane A medallion and class highlights with Full Class's class-engraved rail artwork. This is a first layout prototype, **not yet the final book-shaped action-bar artwork**.
+- Player/party bars keep their bronze treatment; the player's level medallion receives the active class-gem color.
+- The stored Level Up control reuses the Controller UX's animated spellbook and class-colored magical glow, retains its native stored-level behavior and count, and shows no Y prompt. The final neutral leather/silver cover art is still to be developed.
+- The Pet bar uses Controller-derived round icon and cooldown geometry (no square black icon corners), with the original pet actions, autocast, summons, tooltips, and independent Move Frames settings preserved.
+- Stats, Damage Meter and Luck share an Arcane gold/class-accent appearance toggle, without creating separate window implementations.
+- Old UI modules, artwork, configurations, and stable releases are preserved. No feature work is merged or published from this dev branch.
+
+#### DEV smoke checks needed
+
+- Check no unexpected Controller HUD appears; old selected themes stay saved if returning to a release build.
+- Check normal skills, jewelry rarity borders, XP, spellbook click/count, pet summon/action/cooldown and tooltips.
+- Check class accent option, player level badge, UI move/scale persistence and browser-client artwork.
+
+### v0.8.1-beta.2 — November 22, 2026
+
+**Public beta candidate — minimap movement, HUD sizing and Stats menu improvements.**
+
+Builds on beta.1's optional Controller UX and browser-compatible BLP artwork. Stable remains v0.8.0.
+
+#### Changes since beta.1
+
+- **Stats picker:** the **Pick the stats to show** menu prefers opening to the right but flips left when it reaches the screen edge; also clamps to available screen space.
+- **Movable and resizable minimap:** use **Move frames** to relocate the real minimap, and use the Minimap **− / 100% / +** controls to scale it. The game map, Arcane ring, icons, chest/lair markers, clock, zone label and minimap buttons stay together. Turning off the Arcane minimap restores the game's native placement and scale.
+- **Circular minimap mover:** shading stays inside the existing gold ring, with a centered **Minimap** drag label; no square overlay blocking the ring or Arcane buttons.
+- **Shared HUD Size control:** replaces the Controller HUD checkbox. Arcane, Hybrid and Full Class share keyboard/mouse HUD size and position; Controller remembers its own. Minimap size and position remain shared across all styles.
+- Existing X close buttons and manual UI-style selection are unchanged.
+
+#### QA notes
+
+- The circular minimap mover was visually confirmed in-game. Beta.1's BLP artwork and character-portrait restoration were verified on the standalone and browser clients.
+- Wider testing remains welcome for the Stats popup near screen edges, minimap scaling/restoration and saved keyboard/controller layout sizes.
+- This is an optional **pre-release**, not a stable update. Please report the client, selected UX style and reproduction steps for any issue.
+
+### v0.8.1-beta.1 — November 20, 2026
+
+**Controller UX development checkpoint — not a stable release.**
+
+#### Controller theme
+
+- Adds Controller as a fourth style under Arcane's normal UI menu, isolated in `Themes/Controller/` with its own artwork.
+- Reuses Arcane's mover and saved-layout systems; no automatic gamepad detection or separate controller-addon dependency.
+- Keeps the animated gold book halo, blue magical accents, skill cradles, and pet bridges self-contained inside Controller.
+- Centers the book halo, aura and animated sparks relative to the book artwork rather than the taller interactive frame.
+- Restores the original character portrait when leaving Controller; respects the existing **Your frame** on/off preference.
+- Builds pixel-identical BLP2 mirrors for all 25 TGA artwork assets (Controller, Classic, and Hybrid), using extensionless runtime texture paths with original TGAs retained. The CI installer now includes the Controller art folder. Initial browser rendering test passed; broader four-style regression remains pending.
+
+#### QA and release boundary
+
+- Book halo alignment visually confirmed in-game; broader regression checks across all four styles and saved HUD layouts are still required.
+- Development checkpoint only. Do not merge into `main`, tag, publish, or replace the stable v0.8.0 installer until explicitly approved.
+
 ### v0.8.0 — November 17, 2026
 
 **Stable release — damage-number looks, Nameplates controls and UI polish.**

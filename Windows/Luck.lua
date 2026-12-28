@@ -104,7 +104,7 @@ local function Build()
 	root:SetWidth(W)
 	root:SetHeight(H)
 	root:SetClampedToScreen(true)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:EnableMouse(true)
 	root:Hide()
 	-- glass, a metal line round it, diamonds at the head's ends: the meter's window, which sits on it
@@ -342,7 +342,7 @@ local function Step(dt)
 	C.Alpha(root, C.Smooth(S.alpha))
 	if S.sizer then S.sizer.step() end
 	if not luck then return end
-	local pal = C.Pal()
+	local pal = C.WindowPal()
 	if S.stamp ~= C.palStamp then
 		S.stamp = C.palStamp
 		Theme(pal)
@@ -387,7 +387,7 @@ end
 -- by the bottom right corner, clear of the kills and gold strip (the meter sits on top of it)
 local function Anchor(f)
 	f:ClearAllPoints()
-	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 60)
+	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 132)
 end
 
 -- sizing: its sides make it wider or narrower (the gems spread), its corners bigger or smaller,
@@ -400,7 +400,7 @@ local function Sizing(mover)
 		can = function() return not (ArcaneDB and ArcaneDB.lockWindows) end,
 		start = function(edge)
 			local s = root:GetEffectiveScale() / UIParent:GetEffectiveScale()
-			z.s, z.scale, z.w = s, root:GetScale(), W
+			z.s, z.scale, z.w = s, C.PartBaseScale(root), W
 			z.l, z.r, z.t, z.b = root:GetLeft() * s, root:GetRight() * s, root:GetTop() * s, root:GetBottom() * s
 		end,
 		move = function(edge, dx, dy)
@@ -420,7 +420,7 @@ local function Sizing(mover)
 			local ry = (h + (Has(edge, "TOP") and dy or -dy)) / h
 			local scale = C.Clamp(z.scale * (rx + ry) * 0.5, MIN_SCALE, MAX_SCALE)
 			local k = scale / z.scale * z.s -- the frame's units in UIParent's, now
-			root:SetScale(scale)
+			C.SetPartScale(root, scale)
 			local fx = Has(edge, "RIGHT") and z.l or z.r
 			local fy = Has(edge, "TOP") and z.b or z.t
 			local corner = (Has(edge, "TOP") and "BOTTOM" or "TOP") .. (Has(edge, "RIGHT") and "LEFT" or "RIGHT")
@@ -428,7 +428,7 @@ local function Sizing(mover)
 			root:SetPoint(corner, UIParent, "BOTTOMLEFT", fx / k, fy / k)
 		end,
 		stop = function(edge)
-			db.width, db.scale = W, root:GetScale()
+			db.width, db.scale = W, C.PartBaseScale(root)
 			root.mw, root.mpx = nil, nil
 			C.SavePos(mover)
 		end,
@@ -494,7 +494,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

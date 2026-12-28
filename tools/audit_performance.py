@@ -287,7 +287,11 @@ P.State.RestoreNativeState=function() end
 P.Special.IsBossOrGuardianPlate=function() return false end
 P.Special.RefreshNames=function() end
 P.Special.HideDebuffs=function() end
-P.Visuals.Apply=function() styled=styled+1;return true end
+P.Visuals.Apply=function(frame)
+  styled=styled+1
+  frame.arcaneNameplatesOverlay={IsVisible=function() return true end}
+  return true
+end
 P.Visuals.SyncOverlayValues=function() end
 local driver = {}
 function driver:RegisterEvent() end
@@ -327,6 +331,7 @@ assert(styled==5, "style revisions must still restyle existing plates")
 
 
 run_lua("reused native nameplate clears stale boss identity before next name", r'''
+function GetTime() return 0 end
 Arcane = {Nameplates={}}
 dofile("Nameplates/State.lua")
 local state=Arcane.Nameplates.State

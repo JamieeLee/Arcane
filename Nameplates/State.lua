@@ -143,6 +143,26 @@ local function RestoreNativeState(frame)
 	frame.arcaneNameplatesNativeRestored = true
 end
 
+local function FallbackNative(frame, delay)
+	RestoreNativeState(frame)
+	-- An initially hidden pooled plate may have been captured with its bar hidden.
+	-- The game owns the parent visibility (including V); only restore its health child.
+	local source = frame.arcaneNameplatesNativeBar
+	if source and frame:IsVisible() then
+		source:Show()
+		-- Some pooled entries were first observed while hidden. Restore a
+		-- drawable native bar and current name/level, not its empty snapshot.
+		if source:GetAlpha() == 0 then source:SetAlpha(1) end
+		local name = frame.arcaneNameplatesNameRegion
+		local level = frame.arcaneNameplatesLevelRegion
+		if name and name:GetText() and name:GetText() ~= "" then name:Show(); name:SetAlpha(1) end
+		if level and level:GetText() and level:GetText() ~= "" then level:Show(); level:SetAlpha(1) end
+	end
+	frame.arcaneNameplatesAppliedCategory = nil
+	frame.arcaneNameplatesStyleRevision = -1
+	frame.arcaneNameplatesRetryAt = GetTime() + (delay or 0.5)
+end
+
 local function HideNameText(frame)
 	local regions = frame.arcaneNameplatesNativeRegions
 	if not regions then return end
@@ -163,7 +183,10 @@ local function HideNativePlate(frame, keep)
 		end
 	end
 	local bar = frame.arcaneNameplatesNativeBar
-	if bar and bar ~= keep and bar:IsShown() then bar:Hide() end
+	-- Keep the native source live: hiding a native StatusBar that is the
+	-- relative anchor can invalidate its projected geometry in the client.
+	-- Suppress its pixels only, never its visibility or health updates.
+	if bar and bar ~= keep and bar:GetAlpha() ~= 0 then bar:SetAlpha(0) end
 end
 
 local function HideArcanePresentation(frame)
@@ -185,12 +208,12 @@ local function InstallLifecycleHooks(frame)
 	local oldOnHide = frame:GetScript("OnHide")
 	frame:SetScript("OnShow", function()
 		if oldOnShow then oldOnShow() end
-		-- The game reuses hidden pool entries. Suppress both the old overlay and the just-shown
-		-- native regions immediately; the same-frame driver below binds the new unit identity.
+		-- The game reuses hidden pool entries. Suppress the stale Arcane overlay,
+		-- but leave the native presentation available until the replacement succeeds.
 		frame.arcaneNameplatesPendingReuse = true
 		frame.arcaneNameplatesWasShown = false
-		HideArcanePresentation(frame)
-		HideNativePresentation(frame)
+		FallbackNative(frame)
+		frame.arcaneNameplatesRetryAt = nil
 	end)
 	frame:SetScript("OnHide", function()
 		if oldOnHide then oldOnHide() end
@@ -230,6 +253,7 @@ local function RegisterPlate(frame, knownPlates, orderedPlates)
 	local currentName = GetPlateName(frame)
 	local currentLevel = GetPlateLevel(frame)
 	local oldName = frame.arcaneNameplatesPlateName
+	local oldLevel = frame.arcaneNameplatesPlateLevel
 	local reactivated = frame.arcaneNameplatesPendingReuse or not frame.arcaneNameplatesWasShown
 	frame.arcaneNameplatesPendingReuse = nil
 	-- A reused plate may have no name for its first frame. Clearing the
@@ -249,8 +273,15 @@ local function RegisterPlate(frame, knownPlates, orderedPlates)
 		frame.arcaneNameplatesPlateLevel = nil
 	end
 	frame.arcaneNameplatesWasShown = true
+	if frame.arcaneNameplatesPlateLevel ~= oldLevel then
+		frame.arcaneNameplatesLevelChangedPending = true
+	end
 
 	if changed then
+		-- A newly activated/reassigned native plate must not inherit the
+		-- retry cooldown from its previous occupant.
+		frame.arcaneNameplatesRetryAt = nil
+		frame.arcaneNameplatesReadyRetries = nil
 		frame.arcaneNameplatesDebuffUnitID = nil
 		frame.arcaneNameplatesDebuffSignature = nil
 		frame.arcaneNameplatesAppliedCategory = nil
@@ -272,6 +303,7 @@ P.State.IdentifyNameplate = IdentifyNameplate
 P.State.CacheNativeParts = CacheNativeParts
 P.State.CaptureNativeState = CaptureNativeState
 P.State.RestoreNativeState = RestoreNativeState
+P.State.FallbackNative = FallbackNative
 P.State.HideNameText = HideNameText
 P.State.HideNativePlate = HideNativePlate
 P.State.HideNativePresentation = HideNativePresentation

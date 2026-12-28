@@ -100,12 +100,19 @@ local function PartRow(parent, x, y, info)
 		row.label:SetTextColor(0.92, 0.92, 0.92)
 		if GameTooltip then GameTooltip:Hide() end
 	end)
-	row:SetScript("OnClick", function()
-		info.set(not info.get())
-		RefreshHub()
-	end)
+	if info.scaleOnly then
+		-- A size-only row is not a theme/feature toggle.
+		edge:Hide(); box:Hide(); row.mark:Hide()
+		row.label:ClearAllPoints()
+		row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
+	else
+		row:SetScript("OnClick", function()
+			info.set(not info.get())
+			RefreshHub()
+		end)
+	end
 	row.info = info
-	if info.getScale then
+	if info.getScale and not info.hideScale then
 		row.less = C.Button(parent, 22, 20, "-", function()
 			info.setScale(C.Clamp(math.floor((info.getScale() - 0.05) * 20 + 0.5) / 20, 0.5, 1.8))
 			RefreshHub()
@@ -128,7 +135,9 @@ RefreshHub = function()
 	if not hub then return end
 	for i = 1, table.getn(hub.rows) do
 		local row = hub.rows[i]
-		if row.info.get() then row.mark:Show() else row.mark:Hide() end
+		if not row.info.scaleOnly then
+			if row.info.get() then row.mark:Show() else row.mark:Hide() end
+		end
 		if row.size then
 			row.size:SetText(string.format("%d%%", math.floor((row.info.getScale() or 1) * 100 + 0.5)))
 		end
@@ -143,20 +152,13 @@ RefreshHub = function()
 	C.LText(hub.lock.text, locked and "Meter and luck windows: resizing locked" or "Meter and luck windows: resizing enabled")
 	PaintButton(hub.lock)
 	C.SetText(hub.lang.text, C.F("Language: {1}", C.LangName(C.lang)))
+
 	hub.lang.selected = hub.langMenu:IsShown()
 	PaintButton(hub.lang)
 	for i = 1, table.getn(hub.langMenu.items) do
 		local b = hub.langMenu.items[i]
 		b.selected = b.code == C.lang
 		PaintButton(b)
-	end
-	if hub.barStyleButtons and C.BarStyles then
-		local mode = C.BarStyles.Mode()
-		for i = 1, table.getn(hub.barStyleButtons) do
-			local b = hub.barStyleButtons[i]
-			b.selected = b.mode == mode
-			PaintButton(b)
-		end
 	end
 end
 C.RefreshHub = function() RefreshHub() end
@@ -171,6 +173,7 @@ local function BuildHub()
 	o:SetWidth(HUB_W)
 	local perColumn = math.ceil(table.getn(C.parts) / 2)
 	o:SetHeight(62 + perColumn * 26 + 14 + 60 + 24 + 12 + 60) -- rows, panels and three lines of buttons
+	C.SetPartScale(o, 1, false, true)
 	o:SetPoint("CENTER", UIParent, "CENTER", 0, 10)
 	o:SetFrameStrata("DIALOG")
 	o:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
@@ -267,26 +270,6 @@ local function BuildHub()
 	end)
 	C.LText(langButton.text, "Language")
 	langButton:SetPoint("TOPLEFT", o, "TOPLEFT", 168, y)
-	-- A dedicated row keeps the three skill-bar treatments easy to identify.
-	local styleY = y - 30
-	local styleLabel = HubText(o, 9, 0.62, 0.62, 0.68)
-	styleLabel:SetPoint("BOTTOMLEFT", o, "TOPLEFT", 326, styleY + 4)
-	C.LText(styleLabel, "UI style")
-	local function StyleChoice(mode, label, x)
-		local button = C.Button(o, 96, 24, "", function()
-			if C.BarStyles then C.BarStyles.SetMode(mode) end
-			RefreshHub()
-		end)
-		C.LText(button.text, label)
-		button.mode = mode
-		button:SetPoint("TOPLEFT", o, "TOPLEFT", x, styleY)
-		return button
-	end
-	o.barStyleButtons = {
-		StyleChoice(C.BarStyles.CLASSIC, "Arcane", 326),
-		StyleChoice(C.BarStyles.HYBRID, "Hybrid", 429),
-		StyleChoice(C.BarStyles.FULL_CLASS, "Full class", 532),
-	}
 	-- the language: a button that opens the list of them, each in its own words
 	o.lang = langButton
 	local menu = CreateFrame("Frame", "ArcaneLanguageMenu", o)

@@ -50,8 +50,6 @@ local PALETTE = { -- 36 colors picked to be as far apart as can be, all dark eno
 	{ 0.60, 0.44, 0.33 }, { 0.72, 0.18, 0.32 }, { 0.95, 0.24, 0.71 }, { 0.95, 0.38, 0.09 }, { 0.84, 0.64, 0.34 }, { 0.33, 0.60, 0.33 },
 	{ 0.72, 0.35, 0.29 }, { 0.09, 0.32, 0.95 }, { 0.59, 0.07, 0.72 }, { 0.95, 0.09, 0.09 }, { 0.72, 0.29, 0.52 }, { 0.95, 0.09, 0.32 },
 }
-local PROC = { 0.30, 0.55, 1.00 }
-local HEAL = { 0.30, 0.86, 0.44 }
 local CLASS_COLORS = {
 	HUNTER = { 0.67, 0.83, 0.45 }, WARLOCK = { 0.58, 0.51, 0.79 }, PRIEST = { 0.86, 0.86, 0.86 },
 	PALADIN = { 0.96, 0.55, 0.73 }, MAGE = { 0.41, 0.80, 0.94 }, ROGUE = { 1.00, 0.96, 0.41 },
@@ -942,7 +940,7 @@ local function StepArrow(pal)
 		C.Vis(a, false) -- the cursor is the arrow
 	elseif edge then
 		local x, y = Cursor(UIParent)
-		C.Place(a, "CENTER", UIParent, "BOTTOMLEFT", math.floor(x + 15), math.floor(y - 15))
+		C.Place(a, "CENTER", UIParent, "BOTTOMLEFT", math.floor(x / a:GetScale() + 15), math.floor(y / a:GetScale() - 15))
 		if a.cell ~= EDGES[edge].cell then
 			a.cell = EDGES[edge].cell
 			local c = CELLS[a.cell]
@@ -1010,6 +1008,7 @@ local function BuildSizers()
 	root.gripTex:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -1, 1)
 	root.gripTex:SetTexCoord(1, 1, 0, 1, 1, 0, 0, 0) -- turned to point into the corner
 	local a = CreateFrame("Frame", "ArcaneMeterSizer", UIParent)
+	C.SetPartScale(a, 1)
 	a:SetFrameStrata("TOOLTIP")
 	a:SetWidth(22)
 	a:SetHeight(22)
@@ -1025,7 +1024,7 @@ local function Build()
 	root:SetFrameStrata("MEDIUM")
 	root:SetWidth(W)
 	root:SetHeight(HEAD + db.rows * ROW + PAD * 2)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:SetMovable(true)
 	root:SetResizable(true)
 	root:SetClampedToScreen(true)
@@ -1412,7 +1411,7 @@ local function Step(dt)
 		for i = 1, table.getn(rows) do rows[i].frame:SetFrameLevel(base + 2) end
 		for _, z in pairs(root.sizers) do z:SetFrameLevel(base + 4) end
 	end
-	local pal = C.Pal()
+	local pal = C.WindowPal()
 	if S.stamp ~= C.palStamp then
 		S.stamp = C.palStamp
 		Theme(pal)
@@ -1451,7 +1450,7 @@ end
 local function Anchor(f)
 	f:ClearAllPoints()
 	if ArcaneLuck then
-		f:SetPoint("BOTTOMRIGHT", ArcaneLuck, "TOPRIGHT", 0, 8)
+		f:SetPoint("BOTTOMRIGHT", ArcaneLuck, "TOPRIGHT", 0, 14)
 	else
 		f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -58, 282)
 	end
@@ -1581,7 +1580,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

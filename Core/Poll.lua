@@ -4,6 +4,7 @@ local C = Arcane
 local P = {}
 C.Poll = P
 local jobs, ordered = {}, {}
+local dispatching, dirty = false, false
 local driver = CreateFrame("Frame", "ArcanePollDriver")
 driver:Hide()
 
@@ -34,22 +35,25 @@ function P.Remove(key)
 	local job = jobs[key]
 	if not job then return false end
 	jobs[key] = nil
-	for i = 1, table.getn(ordered) do
-		if ordered[i] == job then
-			table.remove(ordered, i)
-			break
+	if dispatching then
+		-- Do not shift indices under a running callback (including self-removal).
+		dirty = true
+	else
+		for i = 1, table.getn(ordered) do
+			if ordered[i] == job then table.remove(ordered, i); break end
 		end
 	end
-	if table.getn(ordered) == 0 then driver:Hide() end
+	if not next(jobs) then driver:Hide() end
 	return true
 end
 
 driver:SetScript("OnUpdate", function()
 	local now = GetTime()
+	dispatching = true
+	-- The numeric loop captures its end before callbacks add new jobs.
 	for i = 1, table.getn(ordered) do
 		local job = ordered[i]
-		-- A callback is allowed to unregister a different job while we
-		-- traverse this array; a removed slot may be nil later this frame.
+		-- Removed or replaced jobs are ignored until compaction below.
 		if job and jobs[job.key] == job and now >= job.nextAt then
 			-- Never replay missed intervals after an FPS hitch or a loading screen.
 			job.nextAt = now + job.interval
@@ -61,5 +65,18 @@ driver:SetScript("OnUpdate", function()
 				if C.Print then C.Print("poll " .. job.key .. ": " .. job.error) end
 			end
 		end
+	end
+	dispatching = false
+	if dirty then
+		local last, n = table.getn(ordered), 0
+		for i = 1, last do
+			local job = ordered[i]
+			if jobs[job.key] == job then
+				n = n + 1
+				ordered[n] = job
+			end
+		end
+		for i = n + 1, last do ordered[i] = nil end
+		dirty = false
 	end
 end)

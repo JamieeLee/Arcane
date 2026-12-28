@@ -2,7 +2,7 @@
 -- damage meter are shown or hidden with their toggles in that menu.
 
 local C = Arcane
-local DEFAULTS = { enabled = true, angle = 315 }
+local DEFAULTS = { enabled = true, angle = 315, scale = 1 }
 local SIZE, HALO = 32, 46
 
 ------------------------------------------------------------------------ the buttons
@@ -24,6 +24,7 @@ function C.EdgeButton(spec)
 	if type(spec.store[field]) ~= "number" then spec.store[field] = spec.angle end
 	local S = { glow = 0, hot = 0, lit = 1, stamp = -1, hover = false, dragging = false, dragEnd = -1, placeClock = 0 }
 	local b = CreateFrame("Button", spec.frame, Minimap)
+	C.SetPartScale(b, spec.store.scale or 1, true)
 	b:SetWidth(SIZE)
 	b:SetHeight(SIZE)
 	b:SetFrameLevel(Minimap:GetFrameLevel() + 10) -- over the ring (6), its clock (8) and the pins (4)
@@ -52,7 +53,7 @@ function C.EdgeButton(spec)
 
 	local function Place()
 		local a = math.rad(spec.store[field] or spec.angle)
-		local r = Radius()
+		local r = Radius() / (b:GetScale() or 1)
 		C.Place(b, "CENTER", Minimap, "CENTER", math.floor(math.cos(a) * r * 10 + 0.5) / 10,
 			math.floor(math.sin(a) * r * 10 + 0.5) / 10)
 	end
@@ -218,6 +219,13 @@ C.RegisterPart({
 		if db then
 			db.enabled = on and true or false
 			Apply()
+		end
+	end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v)
+		if db then
+			db.scale = v
+			if button then C.SetPartScale(button, v, true); button.Place() end
 		end
 	end,
 })

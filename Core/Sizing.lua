@@ -92,6 +92,7 @@ function C.Sizers(frame, name, spec)
 		z.handles[edge] = h
 	end
 	local a = CreateFrame("Frame", name, UIParent)
+	C.SetPartScale(a, 1)
 	a:SetFrameStrata("TOOLTIP")
 	a:SetWidth(22)
 	a:SetHeight(22)
@@ -116,7 +117,7 @@ function C.Sizers(frame, name, spec)
 			C.Vis(a, false) -- the cursor is the arrow
 		elseif edge then
 			local x, y = UICursor()
-			C.Place(a, "CENTER", UIParent, "BOTTOMLEFT", math.floor(x + 15), math.floor(y - 15))
+			C.Place(a, "CENTER", UIParent, "BOTTOMLEFT", math.floor(x / a:GetScale() + 15), math.floor(y / a:GetScale() - 15))
 			local cell = SIZE_CELLS[edge]
 			if a.cell ~= cell then
 				a.cell = cell

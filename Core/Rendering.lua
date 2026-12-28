@@ -68,8 +68,8 @@ end
 
 -- anchor a region at one point, skipping repeats
 function C.Place(r, point, rel, relPoint, x, y)
-	if r.mpx ~= x or r.mpy ~= y or r.mprel ~= rel or r.mpp ~= point then
-		r.mpx, r.mpy, r.mprel, r.mpp = x, y, rel, point
+	if r.mpx ~= x or r.mpy ~= y or r.mprel ~= rel or r.mpp ~= point or r.mprp ~= relPoint then
+		r.mpx, r.mpy, r.mprel, r.mpp, r.mprp = x, y, rel, point, relPoint
 		r:ClearAllPoints()
 		r:SetPoint(point, rel, relPoint, x, y)
 	end

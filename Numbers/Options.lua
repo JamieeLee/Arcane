@@ -162,6 +162,7 @@ local function BuildOptions()
 	options = o
 	o:SetWidth(PANEL_WIDTH)
 	o:SetHeight(630)
+	AUI.SetPartScale(o, 1, false, true)
 	o:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 	if AUI.AboveHub then AUI.AboveHub(o) else o:SetFrameStrata("DIALOG") end
 	o:SetBackdrop({ bgFile = C.FLAT, edgeFile = C.FLAT, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
@@ -415,6 +416,7 @@ local function BuildOptions()
 			o:SetHeight(630)
 			page = "behavior"
 		end
+		AUI.SetPartScale(o, 1, false, true)
 		o.page = page
 		o.behaviorTab.selected = page == "behavior"
 		o.appearanceTab.selected = page == "appearance"

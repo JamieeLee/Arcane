@@ -163,7 +163,7 @@ end
 
 -- a friend on the screen: the mark on their spot, sized by the ground it covers
 local function PlaceMark(m, e, f, ratio, revive, share)
-	local size = MARK_YARDS * (tonumber(e.uiUnitsPerYard) or 12) * ratio
+	local size = MARK_YARDS * (tonumber(e.uiUnitsPerYard) or 12) * ratio * C.UIScaleFactor()
 	size = math.floor(C.Clamp(size, MARK_MIN, MARK_MAX) * (db.scale or 1) + 0.5)
 	C.Size(m.ring, size, size)
 	-- their class crest inside, as see-through as the mark; the rising spirit when it isn't known
@@ -349,10 +349,12 @@ end
 
 local function Build()
 	layer = CreateFrame("Frame", "ArcaneDowned", WorldFrame)
+	C.SetPartScale(layer, 1)
 	layer:SetAllPoints(WorldFrame)
 	layer:SetFrameStrata("LOW")
 	layer:EnableMouse(false)
 	banner = CreateFrame("Frame", "ArcaneDownedBanner", UIParent)
+	C.SetPartScale(banner, 1)
 	banner:SetWidth(520)
 	banner:SetHeight(60)
 	banner:SetPoint("TOP", UIParent, "TOP", 0, -170)

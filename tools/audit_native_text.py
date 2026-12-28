@@ -7,6 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TOC = (ROOT / "Arcane.toc").read_text(encoding="utf-8")
 THEME = (ROOT / "Frames" / "NativeText.lua").read_text(encoding="utf-8")
 STOCK = (ROOT / "Frames" / "StockErrors.lua").read_text(encoding="utf-8")
+BANNERS = (ROOT / "Frames" / "RunBanners.lua").read_text(encoding="utf-8")
+BAR = (ROOT / "SkillBar" / "Bar.lua").read_text(encoding="utf-8")
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 ARCH = README.split("## Architecture and module ownership", 1)[1].split(
     "## Attribution and project provenance", 1
@@ -86,6 +88,23 @@ assert 'RaidWarningFrame:AddMessage(' not in THEME
 assert 'RaidBossEmoteFrame:AddMessage(' not in THEME
 
 assert "Zone and subzone announcements remain entirely native" in ARCH
+assert "Frames/NativeText.lua\nFrames/RunBanners.lua" in TOC
+for token in (
+    'AZS_RegisterBannerHandler', 'AZS_UnregisterBannerHandler',
+    'C.TakeHud("banners")', 'C.ReleaseHud("banners")',
+    'CreateFrame("MessageFrame", "ArcaneRunBanners", UIParent)',
+    'C.Pal().title', 'frame:SetFading(true)', 'frame:SetJustifyH("CENTER")',
+    'C.Movable(frame, "runBanners", "Run announcements", DefaultPosition)',
+    'C.SetPartScale(frame, db.scale, false, true)', 'C.ApplyPos(mover)',
+    'key = "runBanners"', 'setScale = function(v)',
+):
+    assert token in BANNERS, f"Run banner integration missing {token!r}"
+assert 'SetScript("OnUpdate"' not in BANNERS
+assert 'AZS_BANNERS' not in BANNERS, "do not replay past banners"
+assert 'xp.text:SetPoint("CENTER", xp.frame, "CENTER", 0, 0)' in BAR
+assert 'xp.text:SetWidth(xp.w)' in BAR
+print("PASS run announcements own only the documented banner feed; move/scale and native MessageFrame fade")
+print("PASS XP caption anchors to the true trough center in both axes")
 
 print("PASS positive aura/cast and heal text use the known-good Arcane palette mapping")
 print("PASS Blizzard's floating message creation, filtering, movement and fade remain native")

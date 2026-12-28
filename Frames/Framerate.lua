@@ -1,13 +1,13 @@
 -- Arcane UI: a compact FPS readout using the same movable-frame system as every other part.
 -- The value comes from the game's FPS API; the readout itself lives inside Arcane's movable root.
 local C = Arcane
-local DEFAULTS = { enabled = false }
+local DEFAULTS = { enabled = false, scale = 1 }
 
 local WIDTH, HEIGHT = 144, 36
 local TEXT_WIDTH, TEXT_HEIGHT = 120, 20
 
 local db, frame, readout, mover
-local themeState = { palStamp = -1, styleStamp = -1 }
+local themeState = { palStamp = -1 }
 
 local function SuppressCtrlRToggle()
 	-- Match the game's existing FPS binding only. Never overwrite a different Ctrl+R action.
@@ -43,10 +43,10 @@ end
 
 local function ApplyTheme()
 	local pal = C.Pal()
-	local styleStamp = C.BarStyles and C.BarStyles.Stamp and C.BarStyles.Stamp() or 0
+
 	local palStamp = C.palStamp or 0
-	if themeState.palStamp == palStamp and themeState.styleStamp == styleStamp then return end
-	themeState.palStamp, themeState.styleStamp = palStamp, styleStamp
+	if themeState.palStamp == palStamp then return end
+	themeState.palStamp = palStamp
 	C.TextColor(readout, pal.title[1], pal.title[2], pal.title[3])
 end
 
@@ -72,6 +72,7 @@ C.OnInit(function()
 	-- The text is a child of this root. Arcane's mover therefore moves the box and
 	-- the FPS readout together, using the exact same path as the other movable parts.
 	frame = CreateFrame("Frame", "ArcaneFPSPanel", UIParent)
+	C.SetPartScale(frame, db.scale)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetWidth(WIDTH)
 	frame:SetHeight(HEIGHT)
@@ -127,4 +128,12 @@ C.RegisterPart({
 	note = "Show or hide the game's FPS readout with this checkbox. Ctrl+R is disabled while Arcane is loaded.",
 	get = function() return db and db.enabled end,
 	set = function(on) SetShown(on) end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v)
+		if db and frame then
+			db.scale = v
+			C.SetPartScale(frame, v)
+			if mover then C.ApplyPos(mover) end
+		end
+	end,
 })

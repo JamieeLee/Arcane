@@ -100,7 +100,7 @@ require("local function HideNativePresentation(frame)" in STATE,
 for token in ("regions[3]", "regions[4]", "regions[index]", "frame.arcaneNameplatesNativeBar"):
     require(token in STATE, f"native presentation suppression is missing {token!r}")
 require("regions[i]:Show()" not in STATE and "children[i]:Show()" not in STATE
-        and "SetAlpha(1)" not in STATE,
+        and "source:SetAlpha(1)" in STATE,
         "do not use blanket show/alpha restoration")
 
 # The controller performs one-time structural recognition and processes known cached plate
@@ -130,6 +130,17 @@ require("SCAN_INTERVAL" not in CONTROLLER and "scanClock" not in CONTROLLER,
         "there must be no arbitrary half-second discovery delay")
 require("P.State.HideNativePresentation(frame)" in CONTROLLER,
         "late native level/skull/raid/glow writes must be suppressed after the game updates them")
+require("P.State.FallbackNative" in CONTROLLER and "local function FallbackNative(frame, delay)" in STATE,
+        "a failed replacement must return ownership to the native bar")
+require("and frame.arcaneNameplatesOverlay:IsVisible() then" in CONTROLLER,
+        "only hide native visuals when a replacement is visible")
+require("pcall(SyncOne, frame, dt, now)" in VISUALS,
+        "health update failures must be isolated per nameplate")
+require("frame.arcaneNameplatesLevelChangedPending" in STATE
+        and 'SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame)' in CONTROLLER,
+        "a late level must be applied on the identity scan, not the health poll")
+require("attempts <= 3 and 0 or 0.10" in CONTROLLER,
+        "transient native geometry must retry immediately and then back off")
 require("frame.arcaneNameplatesNeedsStyle" in CONTROLLER
         and "frame.arcaneNameplatesNameChangedPending" in CONTROLLER,
         "same-frame plate reuse must trigger replacement styling and boss identity refresh")
@@ -149,6 +160,12 @@ require("FindStyledVisual" not in VISUALS and "CollectStatusBars" not in VISUALS
 require("C.NewBar(frame, width, height, true)" in VISUALS
         and "frame.arcaneNameplatesOverlay = bar.frame" in VISUALS,
         "the Arcane bar must use the shared renderer and remain parented to the native plate")
+require("C.SetPartScale(overlay" not in VISUALS and "P.Visuals.IsDrawable" in VISUALS,
+        "projected native plate overlays must retain native coordinate scale and validate geometry")
+require("bar:SetAlpha(0)" in STATE and "bar:Hide()" not in STATE,
+        "native health source must stay available for the overlay anchor")
+require("badge.text:SetWidth" not in VISUALS and "badge.text:SetHeight" not in VISUALS,
+        "level font must use natural dimensions and fit its actual text")
 require("frame:ClearAllPoints()" not in VISUALS and "frame:SetPoint(" not in VISUALS,
         "the WorldFrame plate root geometry remains game-owned")
 
@@ -167,7 +184,7 @@ require("frame.arcaneNameplatesOverlayWidth - 8" in VISUALS,
 require("frame.arcaneNameplatesHealthTextValue" in VISUALS
         and "frame.arcaneNameplatesHealthTextMaximum" in VISUALS,
         "health text should be recomputed only when source values change")
-require("local size = math.max(16, math.min(20, frame.arcaneNameplatesOverlayHeight + 9))" in VISUALS,
+require("local size = math.max(16 * scale, math.min(20 * scale, frame.arcaneNameplatesOverlayHeight + 9 * scale))" in VISUALS,
         "the level badge must be sized from the visible bar")
 
 # The optional level square is independent of health-bar geometry, defaults ON

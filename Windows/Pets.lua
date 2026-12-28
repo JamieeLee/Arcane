@@ -1,5 +1,5 @@
 -- Arcane UI: the pet bar.
--- Just over the skill bar on its left, a small gold-railed bar for your pets. When the game gives
+-- A borderless group of round icons that shares one mover and scale setting. When the game gives
 -- the pet its own buttons (a hunter's beast, a warlock's demon), they are here: click one to use
 -- it, right-click to switch its autocast, point at it for the game's tooltip, a dark veil while it
 -- cools down. Otherwise each kind of summon you have out (Spirit Wolves, Treants, an Infernal...)
@@ -10,7 +10,12 @@
 
 local C = Arcane
 local DEFAULTS = { enabled = true, scale = 1 }
-local K = { slot = 30, skill = 22, gap = 4, pad = 7, under = 9, actions = 10, skills = 4, groups = 4 }
+-- Pet actions wrap after five icons. Summons stay grouped: each pet's face
+-- and skills get their own row, with every second row slightly offset.
+local K = { slot = 30, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
+	columns = 5, actions = 10, skills = 4, groups = 4 }
+local ART = C.ART
+local ROUND_STEPS = 20 -- same slice geometry as Controller's circular pet slots
 
 -- Each summon's own face, by a word in its name: the first that matches wins (the Spirit Wolf
 -- before the wolf). One the list doesn't know keeps the game's icon.
@@ -92,7 +97,7 @@ end
 
 local db
 local root
-local S = { slots = {}, alpha = 0, broken = false, mode = nil, stamp = -1 }
+local S = { slots = {}, alpha = 0, broken = false, mode = nil }
 
 ------------------------------------------------------------------------ what there is
 -- the game's pet buttons: { index, name, icon, active, auto, autoAllowed } each, or nil for none
@@ -159,24 +164,71 @@ local function Compact(n)
 end
 
 ------------------------------------------------------------------------ the slots
+-- Rounded backing, icon and cooldown geometry are static once sized.
+local function CircleSize(slot, size)
+	if slot.circleSize == size then return end
+	slot.circleSize = size
+	local d, margin = size * 44 / 54, size * (1 - 44 / 54) * .5
+	local radius, h = d * .5, d / ROUND_STEPS
+	for i = 1, ROUND_STEPS do
+		local yy = ((i - .5) * h - radius) / radius
+		local dx = math.sqrt(math.max(0, 1 - yy * yy)) * radius
+		local x, width = margin + radius - dx, math.max(.5, 2 * dx)
+		local icon, shade = slot.circleParts[i], slot.coolParts[i]
+		icon:ClearAllPoints()
+		icon:SetPoint("TOPLEFT", slot.button, "TOPLEFT", x, -(margin + (i - 1) * h))
+		icon:SetWidth(width); icon:SetHeight(h + .1)
+		icon:SetTexCoord(.06 + .88 * (radius - dx) / d, .06 + .88 * (radius + dx) / d,
+			.06 + .88 * (i - 1) / ROUND_STEPS, .06 + .88 * i / ROUND_STEPS)
+		shade:ClearAllPoints()
+		shade:SetPoint("TOPLEFT", slot.button, "TOPLEFT", x, -(margin + (i - 1) * h))
+		shade:SetWidth(width); shade:SetHeight(h + .1)
+	end
+end
+
+local function CircleTexture(slot, texture)
+	if slot.currentIcon == texture then return end
+	slot.currentIcon = texture
+	for i = 1, ROUND_STEPS do
+		local icon = slot.circleParts[i]
+		if texture and texture ~= "" then
+			icon:SetTexture(texture)
+			icon:Show()
+		else icon:Hide() end
+	end
+	slot.bg:SetAlpha(texture and .93 or .46)
+	slot.bezel:SetAlpha(texture and 1 or .6)
+end
+
+local function CircleCooldown(slot, fraction)
+	local cutoff = (1 - C.Clamp(fraction or 0, 0, 1)) * ROUND_STEPS
+	local visible = math.floor(cutoff)
+	if slot.lastCutoff == visible then return end
+	slot.lastCutoff = visible
+	for i = 1, ROUND_STEPS do C.Vis(slot.coolParts[i], i > cutoff) end
+end
+
 local function NewSlot(i)
 	local s = { cool = 0 }
 	local b = CreateFrame("Button", nil, root)
 	s.button = b
 	b:EnableMouse(true)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	s.bg = C.Tex(b, "BACKGROUND", C.FLAT)
-	s.bg:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3)
-	s.bg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
-	s.bg:SetVertexColor(0.03, 0.03, 0.04, 0.92)
-	s.icon = b:CreateTexture(nil, "BORDER")
-	s.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3)
-	s.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
-	s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	s.shade = C.Tex(b, "ARTWORK", C.FLAT)
-	s.shade:SetPoint("TOP", b, "TOP", 0, -3)
-	s.shade:SetVertexColor(0, 0, 0, 0.66)
-	s.bezel = C.Tex(b, "OVERLAY", C.ART .. "Slot")
+	-- The base and rim are the original round Controller assets; the icon
+	-- and cooldown strips never draw black corners outside their gold ring.
+	s.bg = C.Tex(b, "BACKGROUND", ART .. "SkillEmpty")
+	s.bg:SetAllPoints(b)
+	s.circleParts, s.coolParts = {}, {}
+	for j = 1, ROUND_STEPS do
+		local icon = b:CreateTexture(nil, "BORDER")
+		icon:Hide()
+		s.circleParts[j] = icon
+		local shade = C.Tex(b, "ARTWORK", C.FLAT)
+		shade:SetVertexColor(0, 0, 0, .66)
+		shade:Hide()
+		s.coolParts[j] = shade
+	end
+	s.bezel = C.Tex(b, "OVERLAY", ART .. "SkillRim")
 	s.bezel:SetAllPoints(b)
 	s.top = CreateFrame("Frame", nil, b)
 	s.top:SetAllPoints(b)
@@ -190,7 +242,6 @@ local function NewSlot(i)
 	s.time = C.Text(s.top, C.FONT, 9, "OUTLINE", "CENTER", 40)
 	s.time:SetPoint("TOP", b, "BOTTOM", 0, -1)
 	s.time:SetTextColor(1, 0.86, 0.6)
-	C.Vis(s.shade, false)
 	C.Vis(s.glow, false)
 	b:SetScript("OnClick", function()
 		if s.kind ~= "action" then return end
@@ -223,63 +274,78 @@ local function NewSlot(i)
 	return s
 end
 
-local function Put(i, x, size, kind)
+local function Put(i, x, size, kind, row)
 	local s = S.slots[i] or NewSlot(i)
 	s.kind = kind
 	C.Size(s.button, size, size)
-	C.Place(s.button, "BOTTOMLEFT", root, "BOTTOMLEFT", x, K.pad + K.under) -- room under it for its numbers
+	CircleSize(s, size)
+	-- Center smaller skill icons within each row; leave room below for their
+	-- damage/time labels, which must not collide with the following row.
+	local pitch = K.slot + K.under + K.rowGap
+	local y = K.pad + row * pitch + math.floor((K.slot - size) / 2)
+	C.Place(s.button, "TOPLEFT", root, "TOPLEFT", x, -y)
 	C.Size(s.glow, size * 1.9, size * 1.9)
 	C.Vis(s.button, true)
 	return s
 end
 
-local function Cooldown(s, size)
+local function Cooldown(s)
 	local start, dur, enable = 0, 0, 1
 	if type(GetPetActionCooldown) == "function" then start, dur, enable = GetPetActionCooldown(s.index) end
 	local left = (enable ~= 0 and (dur or 0) > 1.5) and (start + dur - GetTime()) or 0
-	if left > 0 then
-		C.Size(s.shade, size - 6, math.max(1, (size - 6) * left / dur))
-		C.Vis(s.shade, true)
-	else
-		C.Vis(s.shade, false)
-	end
-end
-
-local function Theme(pal)
-	C.PanelTheme(root.deco, pal)
+	CircleCooldown(s, left > 0 and left / dur or 0)
 end
 
 ------------------------------------------------------------------------ each frame
 local function Step(dt, now)
-	local n, x = 0, K.pad
+	local n, col, row = 0, 0, 0
+	local stagger = math.floor((K.slot + K.gap) / 2)
+	local x, right = K.pad, K.pad + K.slot
+	-- Pet actions wrap after five. Summon groups start a new row, so a
+	-- raptor never ends up among the wolf's skill icons.
+	local function NewRow()
+		row, col = row + 1, 0
+		x = K.pad + ((math.mod(row, 2) == 1) and stagger or 0)
+	end
+	local function NextCell(width)
+		if col == K.columns then NewRow() end
+		local at, line = x, row
+		col = col + 1
+		right = math.max(right, at + width)
+		x = x + width + K.gap
+		return at, line
+	end
 	local actions = Actions()
 	if actions then
 		for i = 1, table.getn(actions) do
 			local a = actions[i]
 			n = n + 1
-			local s = Put(n, x, K.slot, "action")
+			local at, line = NextCell(K.slot)
+			local s = Put(n, at, K.slot, "action", line)
 			s.index, s.name = a.index, a.name
-			s.icon:SetTexture(a.icon)
-			Cooldown(s, K.slot)
+			CircleTexture(s, a.icon)
+			Cooldown(s)
 			C.Vis(s.glow, (a.auto or a.active) and true or false)
 			C.SetText(s.count, "")
 			C.SetText(s.time, "")
-			x = x + K.slot + K.gap
 		end
 	else
 		local groups = Groups() or {}
 		local skills = C.petSkills or {}
 		for g = 1, math.min(table.getn(groups), K.groups) do
+			-- The next pet begins on the next staggered row, even when the
+			-- previous pet used fewer than five icons.
+			if g > 1 and col > 0 then NewRow() end
 			local grp = groups[g]
 			n = n + 1
-			local s = Put(n, x, K.slot, "summon")
+			local at, line = NextCell(K.slot)
+			local s = Put(n, at, K.slot, "summon", line)
 			s.name, s.n, s.left = grp.name, tonumber(grp.count) or 1, tonumber(grp.remaining)
-			s.icon:SetTexture(Face(grp))
-			C.Vis(s.shade, false)
+			CircleTexture(s, Face(grp))
+			CircleCooldown(s, 0)
 			C.Vis(s.glow, false)
 			C.SetText(s.count, (s.n > 1) and tostring(s.n) or "")
 			C.SetText(s.time, s.left and tostring(math.ceil(s.left)) or "")
-			x = x + K.slot + K.gap
 			-- only the skills whose hits have been seen: a value we can't read isn't shown (a buff such
 			-- as Bestial Wrath deals none of its own; one the game reports apart never shows up here)
 			local all = SkillsOf(grp, skills[grp.key] or skills[grp.name])
@@ -300,15 +366,14 @@ local function Step(dt, now)
 				local pre = S.slots[n] or NewSlot(n)
 				C.SetText(pre.time, Compact(hv.last))
 				local cell = math.max(K.skill, math.ceil((pre.time:GetStringWidth() or 0) + 3))
-				local sk = Put(n, x + math.floor((cell - K.skill) / 2), K.skill, "skill")
+				local at, line = NextCell(cell)
+				local sk = Put(n, at + math.floor((cell - K.skill) / 2), K.skill, "skill", line)
 				sk.name, sk.value, sk.hv, sk.does = C.L(list[k].name), hv.last, hv, list[k].does
-				sk.icon:SetTexture(list[k].icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-				C.Vis(sk.shade, false)
+				CircleTexture(sk, list[k].icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+				CircleCooldown(sk, 0)
 				C.Vis(sk.glow, false)
 				C.SetText(sk.count, "")
-				x = x + cell + K.gap
 			end
-			x = x + K.gap * 2
 		end
 	end
 	for i = n + 1, table.getn(S.slots) do C.Vis(S.slots[i].button, false) end
@@ -318,13 +383,12 @@ local function Step(dt, now)
 		C.Vis(root, false)
 		return
 	end
-	C.Width(root, math.max(x - K.gap + K.pad, K.slot + 2 * K.pad))
+	-- The mover guide is SetAllPoints(root), so follow the real occupied rows.
+	-- This gives the party's default anchor the correct bottom edge as well.
+	C.Size(root, math.max(right + K.pad, K.slot + 2 * K.pad),
+		2 * K.pad + (row + 1) * (K.slot + K.under) + row * K.rowGap)
 	C.Alpha(root, S.alpha)
 	C.Vis(root, true)
-	if S.stamp ~= C.palStamp then
-		S.stamp = C.palStamp
-		Theme(C.Pal())
-	end
 end
 
 local function Apply()
@@ -340,17 +404,31 @@ C.OnInit(function()
 	root:SetWidth(K.slot + 2 * K.pad)
 	root:SetHeight(K.slot + 2 * K.pad + K.under)
 	root:SetFrameStrata("MEDIUM")
-	root:SetScale(db.scale)
-	root.deco = C.Panel(root, false)
+	C.SetPartScale(root, db.scale)
+	-- No persistent gold-edged rectangle: the parent remains the one movable,
+	-- scalable frame, and C.Movable supplies its usual guide only in move mode.
 	C.Vis(root, false)
 	C.Movable(root, "pets", "Pet bar", function(f)
 		f:ClearAllPoints()
-		if ArcaneBar then
-			f:SetPoint("BOTTOMLEFT", ArcaneBar, "TOPLEFT", 0, 30) -- over the skill bar, on its left
+		if ArcanePlayer then
+			f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 26, -8) -- align pet icons beneath the portrait, independently movable
+		elseif ArcaneBar then
+			f:SetPoint("BOTTOMLEFT", ArcaneBar, "TOPLEFT", 0, 30)
 		else
 			f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOM", -260, 110)
 		end
 	end)
+	-- Party.lua initializes first. Now that the pet anchor exists, reapply only
+	-- its default; saved party coordinates must never be reset or moved.
+	local saved = C.Root().pos
+	if type(saved) ~= "table" or not saved.party then
+		for i = 1, table.getn(C.movers) do
+			if C.movers[i].key == "party" then
+				C.ApplyPos(C.movers[i])
+				break
+			end
+		end
+	end
 	local driver = CreateFrame("Frame", "ArcanePetBarDriver")
 	driver:SetScript("OnUpdate", function()
 		if S.broken or not db.enabled then return end
@@ -370,7 +448,7 @@ end)
 
 C.RegisterPart({
 	key = "pets", name = "Pet bar",
-	note = "Over the skill bar on the left: your pet's own buttons (click to use, right-click for autocast), or each kind of summon you have out with its count, time left and the skills it has used.",
+	note = "Borderless pet icons grouped by summon in staggered rows beneath your frame. Drag them together in Move frames; pet actions, autocast, counts and skill damage remain unchanged.",
 	get = function() return db and db.enabled end,
 	set = function(on)
 		if db then
@@ -383,7 +461,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 		end
 	end,
 })

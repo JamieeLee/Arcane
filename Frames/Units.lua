@@ -218,7 +218,12 @@ local function Theme(u, pal)
 	if u.res then C.BarTheme(u.res, pal) end
 	local rim = pal.rim
 	u.ring:SetVertexColor(rim[1], rim[2], rim[3])
-	u.badge:SetVertexColor(rim[1], rim[2], rim[3])
+	-- Player-frame metal stays Hybrid bronze; only its level badge follows class.
+	local badge = rim
+	if C.BarStyles and C.BarStyles.Jewel then
+		badge = C.BarStyles.Jewel()
+	end
+	u.badge:SetVertexColor(badge[1], badge[2], badge[3])
 	u.faceBg:SetVertexColor(0.5, 0.5, 0.5)
 end
 
@@ -234,7 +239,7 @@ local function ApplyPlayer()
 end
 
 local function Rescale(u, s)
-	u.root:SetScale(s)
+	C.SetPartScale(u.root, s)
 	C.ApplyPos(u.mover)
 end
 
@@ -273,7 +278,7 @@ C.OnInit(function()
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 14, -10)
 	end)
-	P.root:SetScale(db.playerScale)
+	C.SetPartScale(P.root, db.playerScale)
 	C.ApplyPos(P.mover)
 	C.OverCards(P.root)
 

@@ -1,0 +1,428 @@
+-- Load all production Lua modules in TOC order, build real options hub
+-- against an abstract legacy-frame implementation, click the new scale row.
+table.getn = function(t) return #t end
+math.mod = math.fmod
+getglobal=function(n)return _G[n]end
+getfenv=function()return _G end
+local frames, created={},{}
+local function region(parent,name,kind)
+ local f={p=parent,s=1,w=100,h=100,scripts={},visible=true,name=name,kind=kind}
+ local functions={}
+ function functions:GetParent()return self.p end
+ function functions:GetScale()return self.s end
+ function functions:SetScale(v)self.s=v end
+ function functions:GetEffectiveScale()return self.s*(self.p and self.p:GetEffectiveScale() or 1)end
+ function functions:GetWidth()return self.w end
+ function functions:GetHeight()return self.h end
+ function functions:SetWidth(v)self.w=v end
+ function functions:SetPoint(...)
+  self.point={...}
+  self.points=self.points or {}
+  self.points[self.point[1]]=self.point
+ end
+ function functions:ClearAllPoints()self.point=nil;self.points={} end
+ function functions:SetTexture(v)self.texture=v end
+ function functions:SetChecked(v)self.checked=v end
+ function functions:GetChecked()return self.checked end
+ function functions:SetVertexColor(...)self.color={...} end
+ function functions:SetHeight(v)self.h=v end
+ function functions:SetScript(k,v)self.scripts[k]=v end
+ function functions:GetScript(k)return self.scripts[k]end
+ function functions:SetText(v)self.text=v end
+ function functions:GetText()return self.text end
+ function functions:GetName()return self.name end
+ function functions:Show()self.visible=true end
+ function functions:Hide()self.visible=false end
+ function functions:IsShown()return self.visible end
+ function functions:GetFrameLevel()return 1 end
+ function functions:GetFrameStrata()return 'MEDIUM'end
+ function functions:CreateTexture()return region(self,nil,'Texture')end
+ function functions:CreateFontString()return region(self,nil,'FontString')end
+ function functions:GetObjectType()return self.kind end
+ function functions:SetFont(face,size,flags) self.face,self.fontSize,self.flags=face,size,flags end
+ function functions:GetFont()return self.face or 'font',self.fontSize or 12,self.flags or '' end
+ function functions:SetJustifyH(v)self.justifyH=v end
+ function functions:SetJustifyV(v)self.justifyV=v end
+ function functions:AddMessage(...) self.messages=self.messages or {};table.insert(self.messages,{...}) end
+ function functions:Clear()self.messages={} end
+ function functions:GetStringWidth()return 30 end
+ function functions:GetStringHeight()return 12 end
+ function functions:GetLeft()return 10 end
+ function functions:GetTop()return 500 end
+ function functions:GetRight()return self.w+10 end
+ function functions:GetBottom()return 500-self.h end
+ function functions:GetCenter()return 400,300 end
+ function functions:GetChildren()return end
+ function functions:GetRegions()return end
+ function functions:GetPoint()return 'CENTER',UIParent,'CENTER',0,0 end
+ function functions:GetNumPoints()return 1 end
+ local function noop() end
+ setmetatable(f,{__index=function(_,k)
+    if functions[k] then return functions[k] end
+    if k:find('^Set') or k:find('^Enable') or k:find('^Register') or k:find('^Clear') or k:find('^Unregister') then return noop end
+ end})
+ if name then _G[name]=f;frames[name]=f end
+ table.insert(created,f)
+ return f
+end
+UIParent=region(nil,'UIParent','Frame');UIParent.w=1600;UIParent.h=900
+WorldFrame=region(nil,'WorldFrame','Frame')
+function CreateFrame(kind,name,parent) return region(parent,name,kind) end
+function GetTime() return 1 end
+function GetLocale()return 'enUS'end
+function GetScreenWidth()return 1600 end
+function GetScreenHeight()return 900 end
+SlashCmdList={}
+UISpecialFrames={}
+ArcaneDB={bar={style=3,medallionSide="LEFT",scale=1},pos={stats={x=123,y=456}}}
+local n=0
+for line in io.lines('Arcane.toc') do
+ if line:match('%.lua$') then
+  n=n+1
+  local ok,e=pcall(dofile,''..line)
+  assert(ok,line..': '..tostring(e))
+ end
+end
+local C=Arcane
+local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0
+local failRegistration, failHide=false,false
+function AZS_IsHudShown(part) if part=="banners" then return nativeBanners end end
+function AZS_SetHudShown(part,shown)
+ if part=="banners" and not (failHide and not shown) then nativeBanners=shown end
+end
+function AZS_RegisterBannerHandler(fn)
+ if failRegistration then return false end
+ assert(not bannerHandler); bannerHandler=fn; registrations=registrations+1
+end
+function AZS_UnregisterBannerHandler(fn)
+ assert(bannerHandler==fn); bannerHandler=nil; unregistrations=unregistrations+1
+end
+RaidBossEmoteFrame=region(UIParent,'RaidBossEmoteFrame','MessageFrame')
+ZoneTextFrame=region(UIParent,'ZoneTextFrame','Frame')
+function ZoneTextFrame:GetBottom()return 440 end
+assert(#C.parts==29,'part count '..tostring(#C.parts))
+local rows={}
+for _,part in ipairs(C.parts) do rows[part.key]=part end
+assert(rows.uiScale and rows.hudSize and rows.uiScale ~= rows.hudSize)
+assert(rows.uiScale.getScale()==1 and rows.hudSize.getScale()==1)
+for k,v in pairs(rows) do
+ if k~='bar' then assert(v.getScale and v.setScale,'missing scale control: '..k) end
+end
+C.ToggleHub()
+assert(ArcaneOptions:IsShown())
+-- Initialize the real skill bar and level-up frames, not just their
+-- module registrations. The hub above is deliberately usable pre-init.
+for _,init in ipairs(C.inits) do
+ local file=debug.getinfo(init,"S").source
+ if file=="@Frames/Units.lua" or file=="@Windows/Chat.lua" or file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" or file=="@Frames/LevelUps.lua" or file=="@Frames/RunBanners.lua" then init() end
+end
+assert(ArcaneDB.bar.style==nil and ArcaneDB.bar.medallionSide==nil and ArcaneDB.pos.stats.x==123)
+-- Verify every original class asset against independent measured ring geometry.
+-- The mock records actual renderer anchors, sizes and texture references.
+local measurements={
+ hunter={{220,128,140},{292,128,140}},
+ warrior={{220,128,140},{292,131,140}},
+ paladin={{220,130,145},{292,130,143}},
+ mage={{226,123,168},{292,129,141}},
+ priest={{212,127,145},{291,137,130}},
+ rogue={{220,128,144},{293,130,140}},
+ shaman={{221,127,140},{293,127,140}},
+ warlock={{220,128,140},{291,125,130}},
+ druid={{220,129,142},{292,131,140}},
+}
+local baseU=76/110*.85
+local deco=ArcaneBar.deco
+local function almost(a,b) assert(math.abs(a-b)<1e-7,tostring(a).." ~= "..tostring(b)) end
+local function anchor(region,point,relative,x,y)
+ local a=region.points[point]
+ assert(a and a[1]==point and a[2]==deco.frame and a[3]==relative)
+ almost(a[4],x);almost(a[5],y)
+end
+local initialW,initialH=deco.frame:GetWidth(),deco.frame:GetHeight()
+local originalClass,originalScale=UnitClass,ArcaneBar:GetScale()
+local initialRegions=#created
+assert(#deco.metal==4 and not deco.sigils and not deco.ends and not deco.hybridArcane)
+local gem1,gem2=deco.classGems[1].point,deco.classGems[2].point
+for _,scale in ipairs({.64,.8,1.12}) do
+ ArcaneBar:SetScale(scale)
+ for _,width in ipairs({initialW,initialW+120}) do
+  deco.frame:SetWidth(width)
+  for class,metrics in pairs(measurements) do
+   UnitClass=function() return class,string.upper(class) end
+   C.BarStyles.Theme(deco,C.BarStyles.Palette())
+   for i,m in ipairs(metrics) do
+    local emblem=deco.classEmblems[i]
+    local u=emblem:GetWidth()/512
+    local side=i==1 and "LEFT" or "RIGHT"
+    local suffix=string.upper(string.sub(class,1,1))..string.sub(class,2)
+    assert(emblem:IsShown() and emblem.texture==C.ART.."PanelEmblem"..suffix..(i==1 and "L" or "R"))
+    almost(emblem:GetHeight()/256,u)
+    almost(u*m[3],baseU*140)
+    anchor(emblem,"TOPLEFT",side,(i==1 and 36 or -24)-m[1]*u,m[2]*u)
+    if class=="hunter" then almost(u,baseU) end
+   end
+   local theme=C.BarStyleData[class]
+   local expected=theme.jewel or theme.gem
+   for i=1,2 do for c=1,3 do almost(deco.classGems[i].color[c],expected[c]) end end
+   if class=="rogue" then
+    almost(expected[1],.90);almost(expected[2],.74);almost(expected[3],.32)
+    almost(C.BarStyles.Palette().gem[1],.67)
+   end
+   local railY=(16*76/110-(C.PANEL_RAIL or 8))/2
+   anchor(deco.railT,"TOPLEFT","TOPLEFT",44,railY)
+   anchor(deco.railT,"TOPRIGHT","TOPRIGHT",-24,railY)
+   anchor(deco.railB,"BOTTOMLEFT","BOTTOMLEFT",44,-railY)
+   anchor(deco.railB,"BOTTOMRIGHT","BOTTOMRIGHT",-24,-railY)
+   anchor(deco.fill,"TOPLEFT","TOPLEFT",44,-2)
+   anchor(deco.fill,"BOTTOMRIGHT","BOTTOMRIGHT",-24,2)
+   assert(deco.classGems[1].point==gem1 and deco.classGems[2].point==gem2)
+   assert(deco.frame:GetWidth()==width and deco.frame:GetHeight()==initialH)
+  end
+ end
+end
+assert(#created==initialRegions,"class switch allocated new regions")
+UnitClass=originalClass
+ArcaneBar:SetScale(originalScale)
+deco.frame:SetWidth(initialW)
+C.BarStyles.Theme(deco,C.BarStyles.Palette())
+print("PASS: all 18 original emblems, uniform ring anchors across scales and widths, fixed seams, class jewels, and no hidden retired regions or repeated allocation")
+-- Class changes must still propagate with the skill bar disabled and while
+-- the native run loadout is not yet available.
+local barRow=rows.bar
+barRow.set(false)
+local ctx={runId="test-run",localOwnerId="me"}
+function AZS_GetMeterContext() return ctx end
+local loadoutReady=false
+function AZS_GetMeterLoadout()
+ if loadoutReady then return {actors={me={classKey="rogue"}}} end
+end
+UnitClass=function() return "Hunter","HUNTER" end
+local function pollClass()
+ assert(C.Poll.Kick("class.theme"))
+ ArcanePollDriver.scripts.OnUpdate()
+end
+pollClass()
+assert(C.BarStyles.BookClassSuffix()=="Hunter")
+local stamp=C.palStamp
+loadoutReady=true
+pollClass()
+assert(C.BarStyles.BookClassSuffix()=="Rogue" and C.palStamp>stamp)
+arg1=.05
+ArcaneUnitsDriver.scripts.OnUpdate()
+local badge,portrait
+for _,f in ipairs(created) do
+ if f.texture==C.ART.."Badge" then badge=f end
+ if f.texture==C.ART.."Portrait" then portrait=f end
+end
+assert(badge and portrait)
+almost(badge.color[1],.90);almost(badge.color[2],.74);almost(badge.color[3],.32)
+almost(portrait.color[1],.95);almost(portrait.color[2],.79);almost(portrait.color[3],.44)
+AZS_GetMeterContext=nil;AZS_GetMeterLoadout=nil;UnitClass=originalClass
+for _,world in ipairs(C.worlds) do
+ if debug.getinfo(world,"S").source=="@SkillBar/Styles.lua" then world() end
+end
+barRow.set(true)
+-- Exercise native chat width clearing and restoration without hidden textures.
+local chat=region(UIParent,"ChatFrame1","MessageFrame")
+chat.w=430
+rows.chat.set(true)
+assert(chat:GetWidth()<430 and chat:GetWidth()>=200)
+barRow.set(false)
+arg1=.1;ArcaneChatDriver.scripts.OnUpdate()
+assert(chat:GetWidth()==430 and chat.arcaneW==nil)
+barRow.set(true)
+rows.chat.set(true)
+assert(chat:GetWidth()<430)
+rows.chat.set(false)
+assert(chat:GetWidth()==430 and chat.arcaneW==nil)
+print("PASS: class propagation with skill bar disabled, delayed loadout retry, Rogue player badge/bronze portrait ring, and chat clearance restoration")
+-- The XP caption is tied to the actual trough in both dimensions.
+local xpCaption
+for _,f in ipairs(created) do
+ if f.kind=="FontString" and f.p and f.p.p and f.p.p.p==ArcaneBar
+    and f.point and f.point[2]==f.p.p and f.csize==10 then xpCaption=f end
+end
+assert(xpCaption and xpCaption.justifyH=="CENTER")
+assert(xpCaption.point[1]=="CENTER" and xpCaption.point[3]=="CENTER")
+assert(xpCaption.point[4]==0 and xpCaption.point[5]==0)
+assert(xpCaption:GetWidth()==xpCaption.p.p:GetWidth())
+-- The run banner must not override a user's initially disabled native feed.
+local run=ArcaneRunBanners
+assert(run and run.kind=="MessageFrame" and not run:IsShown() and not bannerHandler)
+local runWorld
+for _,world in ipairs(C.worlds) do
+ if debug.getinfo(world,"S").source=="@Frames/RunBanners.lua" then runWorld=world end
+end
+assert(runWorld)
+local bannerRow
+for _,row in ipairs(ArcaneOptions.rows) do if row.info.key=="runBanners" then bannerRow=row end end
+assert(bannerRow and bannerRow.more and bannerRow.less)
+nativeBanners=true
+failRegistration=true;runWorld()
+assert(nativeBanners and not run:IsShown() and not bannerHandler)
+failRegistration=false;failHide=true;runWorld()
+assert(nativeBanners and not run:IsShown() and not bannerHandler)
+failHide=false;runWorld()
+assert(not nativeBanners and run:IsShown() and bannerHandler)
+assert(run.point[1]=="TOP" and run.point[2]==UIParent and run.point[3]=="TOP")
+assert(-run.point[5]*run:GetScale() >= UIParent:GetHeight()-ZoneTextFrame:GetBottom()+16)
+assert(run.justifyH=="CENTER" and run.justifyV=="TOP" and run.face==C.Face(C.FONT))
+local p=C.Pal().title
+bannerHandler({id=1,boss=true,text="|cffff0000Hogger is defeated!|r"})
+bannerHandler({id=2,boss=false,text="A new wave approaches!"})
+assert(#run.messages==2 and run.messages[1][1]=="Hogger is defeated!" and run.messages[2][1]=="A new wave approaches!")
+assert(run.messages[1][2]==p[1] and run.messages[1][3]==p[2] and run.messages[1][4]==p[3])
+local bannerMover
+for _,m in ipairs(C.movers) do if m.key=="runBanners" then bannerMover=m end end
+assert(bannerMover and bannerMover.active())
+C.SetUnlocked(true);assert(bannerMover.box:IsShown())
+C.SetUnlocked(false);assert(not bannerMover.box:IsShown())
+local previous=C.Root().pos or {}; C.Root().pos=previous
+previous.runBanners={x=266,y=422}; C.ApplyPos(bannerMover)
+assert(run.point[1]=="TOPLEFT" and run.point[2]==UIParent)
+bannerRow.more.scripts.OnClick()
+assert(math.abs(run:GetScale()-.84)<1e-6 and bannerRow.size.text=="105%")
+assert(math.abs(run.point[4]*run:GetScale()-266)<1e-6)
+bannerRow.less.scripts.OnClick()
+assert(math.abs(run:GetScale()-.8)<1e-6 and bannerRow.size.text=="100%")
+previous.runBanners=nil;C.ApplyPos(bannerMover)
+bannerRow.scripts.OnClick()
+assert(nativeBanners and not run:IsShown() and not bannerHandler and #run.messages==0)
+bannerRow.scripts.OnClick()
+assert(not nativeBanners and run:IsShown() and bannerHandler)
+runWorld();assert(registrations==3 and unregistrations==2 and #run.messages==0)
+-- The actual dynamically extended skill-panel rail jewel, not a fake
+-- screen/ability-slot center, is the default anchor.
+assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
+assert(ArcaneLevelUps.point[3]=="CENTER" and ArcaneLevelUps.point[4]==0)
+local levelMover
+for _,m in ipairs(C.movers) do if m.key=="levelups" then levelMover=m end end
+assert(levelMover)
+local position=C.Root().pos or {};C.Root().pos=position
+position.levelups={x=200,y=400}
+C.ApplyPos(levelMover)
+assert(ArcaneLevelUps.point[2]==UIParent and ArcaneLevelUps.point[1]=="TOPLEFT")
+position.levelups=nil
+C.ApplyPos(levelMover)
+assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
+local scaleRow
+for _,row in ipairs(ArcaneOptions.rows) do if row.info.key=='uiScale' then scaleRow=row end end
+assert(scaleRow and scaleRow.less and scaleRow.more)
+assert(scaleRow.size.text=='100%')
+assert(math.abs(ArcaneOptions:GetScale()-.8)<1e-6)
+scaleRow.more.scripts.OnClick()
+assert(scaleRow.size.text=='105%')
+assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
+assert(math.abs(ArcaneOptions:GetScale()-.84)<1e-6)
+assert(math.abs(run:GetScale()-.84)<1e-6)
+assert(rows.hudSize.getScale()==1)
+scaleRow.less.scripts.OnClick()
+assert(scaleRow.size.text=='100%')
+assert(rows.hudSize.getScale()==1)
+local hudRow
+for _,row in ipairs(ArcaneOptions.rows) do if row.info.key=='hudSize' then hudRow=row end end
+assert(hudRow and hudRow.more and hudRow.less)
+hudRow.more.scripts.OnClick()
+assert(hudRow.size.text=="105%" and rows.uiScale.getScale()==1)
+assert(math.abs(ArcaneBar:GetScale()-.84)<1e-6)
+hudRow.less.scripts.OnClick()
+assert(hudRow.size.text=="100%" and rows.uiScale.getScale()==1)
+-- Exercise Creed's original nameplate option controls through the live hub button.
+local function click(f)
+ assert(f and f.scripts.OnClick,"missing clickable control")
+ this=f
+ f.scripts.OnClick()
+ this=nil
+end
+local function findButton(parent,label,y)
+ for _,f in ipairs(created) do
+  if f.p==parent and f.kind=="Button" and f.text and f.text.text==label
+     and (not y or (f.point and f.point[5]==y)) then return f end
+ end
+end
+local hubButton=findButton(ArcaneOptions,"Arcane Nameplate Settings")
+click(hubButton)
+assert(ArcaneNameplatesOptions and ArcaneNameplatesOptions:IsShown())
+assert(ArcaneNameplatesOptions:GetParent()==ArcaneOptions)
+local panel=ArcaneNameplatesOptions
+local presets={{0,.64,1},{1,.69,0},{.37,.78,1},{1,.44,0},{1,.95,.28},{1,.59,.81}}
+local function eqColor(actual,expected)
+ assert(actual and #actual>=3,"missing color")
+ for j=1,3 do assert(math.abs(actual[j]-expected[j])<1e-8,"unexpected RGB channel "..j) end
+end
+local function swatchAt(x,y)
+ for _,f in ipairs(created) do
+  if f.p==panel and f.kind=="Button" and f.point and f.point[4]==x and f.point[5]==y and f.fill then return f end
+ end
+end
+local function checkbox(key)
+ for _,f in ipairs(created) do
+  if f.p==panel and f.arcaneNameplatesOptionKey==key then return f end
+ end
+end
+local db=C.DB("nameplates")
+assert(C.ArcaneNameplatesBarColor("boss")==nil and C.ArcaneNameplatesBarColor("regular")==nil)
+local titles={{"boss",-250},{"regular",-326}}
+local prior=C.ArcaneNameplatesRefresh
+local refreshes=0
+C.ArcaneNameplatesRefresh=function(force) assert(force);refreshes=refreshes+1;prior(force) end
+for _,row in ipairs(titles) do
+ local category,y=row[1],row[2]
+ local other=category=="boss" and "regular" or "boss"
+ local otherColor=C.ArcaneNameplatesBarColor(other)
+ for i,rgb in ipairs(presets) do
+  local f=swatchAt(18+(i-1)*21,y-43)
+  eqColor(f and f.fill.color,rgb)
+  local oldRefreshes=refreshes
+  click(f)
+  assert(refreshes==oldRefreshes+1 and db[category.."BarColorOn"]==true)
+  eqColor(db[category.."BarColor"],rgb)
+  eqColor(C.ArcaneNameplatesBarColor(category),rgb)
+  if otherColor then eqColor(C.ArcaneNameplatesBarColor(other),otherColor)
+  else assert(C.ArcaneNameplatesBarColor(other)==nil) end
+ end
+ -- Test the legacy ColorSelect widget's live preview and Cancel restore.
+ local picker=region(UIParent,"ArcaneTestColorPicker","Frame")
+ ColorPickerFrame=picker
+ function picker:SetColorRGB(r,g,b) self.rgb={r,g,b};if self.func then self.func() end end
+ function picker:GetColorRGB() return unpack(self.rgb) end
+ local primary=swatchAt(210,y-18)
+ click(primary)
+ assert(picker:IsShown())
+ eqColor(picker.rgb,presets[6])
+ picker:SetColorRGB(.21,.35,.67)
+ eqColor(C.ArcaneNameplatesBarColor(category),{.21,.35,.67})
+ picker.cancelFunc(picker.previousValues)
+ eqColor(C.ArcaneNameplatesBarColor(category),presets[6])
+ click(primary)
+ picker:SetColorRGB(.16,.28,.44)
+ eqColor(C.ArcaneNameplatesBarColor(category),{.16,.28,.44})
+ local toggle=checkbox(category.."BarColorOn")
+ toggle:SetChecked(nil);click(toggle)
+ assert(C.ArcaneNameplatesBarColor(category)==nil)
+ toggle:SetChecked(1);click(toggle)
+ eqColor(C.ArcaneNameplatesBarColor(category),{.16,.28,.44})
+ click(findButton(panel,"Reset",y-19))
+ assert(C.ArcaneNameplatesBarColor(category)==nil)
+end
+-- Make sure visibility/health options remain independent of the color choices.
+for _,key in ipairs({"showDebuffs","hideBossName","showShrunkName","showHealthText","showLevelBadges"}) do
+ local b=checkbox(key);assert(b)
+ local old=C.ArcaneNameplatesOption(key)
+ if old then b:SetChecked(nil) else b:SetChecked(1) end
+ click(b)
+ assert(C.ArcaneNameplatesOption(key)==not old)
+ b:SetChecked(old and 1 or nil);click(b)
+ assert(C.ArcaneNameplatesOption(key)==old)
+end
+click(hubButton)
+assert(not panel:IsShown())
+print("PASS: actual hub button, all 12 Creed color presets, independent boss/regular colors, custom ColorSelect apply/cancel, checkbox, Reset and display options")
+-- A native renderer failure restores stock immediately and detaches after dispatch.
+function run:AddMessage()error("render failure")end
+bannerHandler({id=3,text="test"})
+assert(nativeBanners and not run:IsShown() and bannerHandler)
+runWorld()
+assert(not bannerHandler and nativeBanners)
+print("PASS: XP actual trough alignment; run-banner registration, fail-open behavior, native text/color, lower lane, mover, local/global scale and cleanup")
+print('PASS: all '..n..' TOC Lua modules load; 29 hub rows; UI Scale live button click, HUD Size unchanged, and all part sizing controls present')

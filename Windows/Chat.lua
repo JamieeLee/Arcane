@@ -6,7 +6,7 @@
 -- game's chat back as it was.
 
 local C = Arcane
-local DEFAULTS = { enabled = true }
+local DEFAULTS = { enabled = true, scale = 1 }
 local BUTTONS = { "UpButton", "DownButton", "BottomButton", "ButtonFrame" }
 local WHEEL_LINES = 2
 
@@ -63,6 +63,7 @@ local function Build()
 	if type(chat) ~= "table" or W.glass then return end
 	-- the glass behind the lines: dark at the bottom, fading out to the top
 	local g = CreateFrame("Frame", "ArcaneChatGlass", UIParent)
+	C.SetPartScale(g, db.scale)
 	W.glass = g
 	g:SetFrameStrata(chat:GetFrameStrata() or "LOW")
 	g:SetFrameLevel(math.max(0, (chat:GetFrameLevel() or 1) - 1))
@@ -84,6 +85,7 @@ local function Build()
 
 	-- the arrow back down to the newest lines
 	local a = CreateFrame("Button", "ArcaneChatDown", UIParent)
+	C.SetPartScale(a, db.scale)
 	W.arrow = a
 	a:SetWidth(18)
 	a:SetHeight(18)
@@ -184,9 +186,9 @@ local CLEAR_GAP, CLEAR_MIN = 6, 200
 
 local function Medallion()
 	local bar = ArcaneBar
-	local d = bar and bar.deco and bar.deco.sigils and bar.deco.sigils[1]
-	if not (d and bar:IsShown() and d.GetRight and d:GetRight()) then return nil end
-	return d, bar
+	local panel = bar and bar.panel
+	if not (panel and bar:IsShown() and panel:GetLeft() and panel:GetTop() and panel:GetHeight()) then return nil end
+	return panel, bar
 end
 
 local function Clear(f, d, bar)
@@ -197,7 +199,8 @@ local function Clear(f, d, bar)
 	local want = natural
 	if d then
 		local k = bar:GetEffectiveScale() / f:GetEffectiveScale() -- a texture is in its frame's scale
-		local dl, dt = d:GetRight() * k, d:GetTop() * k -- the full medallion's right edge
+		local dl = (d:GetLeft() + C.PANEL_CHAT_X) * k
+		local dt = (d:GetTop() - d:GetHeight() / 2 + C.PANEL_CHAT_Y) * k
 		local l, b = f:GetLeft(), f:GetBottom()
 		if b - 6 < dt and l + natural + 8 > dl - CLEAR_GAP then
 			want = math.max(CLEAR_MIN, math.min(natural, dl - CLEAR_GAP - 8 - l))
@@ -232,31 +235,36 @@ end
 
 ------------------------------------------------------------------------ moved and sized by hand
 -- Save the game's original chat geometry, then keep a custom location and size between reloads.
-local function Home(frame)
+local function ChatScale() return C.UIScaleFactor() * (db.scale or 1) end
+local function Home(frame, native)
 	if db.home then return end
-	db.home = { x = frame:GetLeft(), y = frame:GetBottom(), w = frame:GetWidth(), h = frame:GetHeight() }
+	local factor = native and 1 or ChatScale()
+	db.home = { x = frame:GetLeft() * factor, y = frame:GetBottom() * factor, w = frame:GetWidth(), h = frame:GetHeight() }
 end
-local function Place(frame, p)
+local function Place(frame, p, native)
 	frame:ClearAllPoints()
-	frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", p.x, p.y)
+	local factor = native and 1 or ChatScale()
+	frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", p.x / factor, p.y / factor)
 	frame:SetWidth(p.w)
 	frame:SetHeight(p.h)
 	frame.arcaneW, frame.arcaneSetW = nil, nil
 end
 local function GoHome(frame)
 	if type(frame) ~= "table" or not db.home then return end
-	Place(frame, db.home)
+	Place(frame, db.home, true)
 	db.home = nil
 end
 local function SavePlace(frame)
 	frame:StopMovingOrSizing()
-	db.place = { x = frame:GetLeft(), y = frame:GetBottom(), w = frame:GetWidth(), h = frame:GetHeight() }
+	local factor = ChatScale()
+	db.place = { x = frame:GetLeft() * factor, y = frame:GetBottom() * factor, w = frame:GetWidth(), h = frame:GetHeight() }
 	Place(frame, db.place)
 end
 local function BuildMover()
 	local chat = getglobal("ChatFrame1")
 	if W.mover or type(chat) ~= "table" then return end
 	local m = CreateFrame("Frame", "ArcaneChatMover", UIParent)
+	C.SetPartScale(m, db.scale)
 	W.mover = m
 	m:SetAllPoints(chat)
 	m:SetFrameStrata("DIALOG")
@@ -296,6 +304,8 @@ local function Apply()
 	local frames = ChatFrames()
 	for i = 1, table.getn(frames) do
 		local f = frames[i]
+		if on and db.place and not S.applied and f == getglobal("ChatFrame1") then Home(f, true) end
+		C.ScaleNativePart(f, on, db.scale)
 		local name = f:GetName() or ("ChatFrame" .. i)
 		for j = 1, table.getn(BUTTONS) do
 			if on then C.HideStock(name .. BUTTONS[j]) else C.RestoreStock(name .. BUTTONS[j]) end
@@ -311,6 +321,7 @@ local function Apply()
 		end
 	end
 	if on then C.HideStock("ChatFrameMenuButton") else C.RestoreStock("ChatFrameMenuButton") end
+	C.ScaleNativePart(ChatFrameEditBox, on, db.scale)
 	DressInput(on)
 	BuildMover()
 	local chat = getglobal("ChatFrame1")
@@ -330,6 +341,11 @@ local function Apply()
 		S.glassA, S.arrowA = 0, 0
 	end
 end
+
+C.OnUIScale(function()
+	local chat = getglobal("ChatFrame1")
+	if db and db.enabled and chat and db.place then Place(chat, db.place) end
+end)
 
 local function Theme(pal)
 	local rim = pal.rim
@@ -358,7 +374,10 @@ local function Step(dt)
 	if S.resetSeen ~= C.resetStamp then
 		if S.resetSeen ~= nil and db.place then
 			db.place = nil
-			GoHome(getglobal("ChatFrame1"))
+			local chat = getglobal("ChatFrame1")
+			C.ScaleNativePart(chat, false)
+			GoHome(chat)
+			C.ScaleNativePart(chat, db.enabled, db.scale)
 		end
 		S.resetSeen = C.resetStamp
 	end
@@ -399,7 +418,12 @@ local function Step(dt)
 	S.clearClock = (S.clearClock or 0) - dt
 	if S.clearClock <= 0 then
 		S.clearClock = 0.5
-		if Medallion() then ClearAll(true) end -- while the bar steps aside for the cards, as it was
+		local barDB = ArcaneDB and ArcaneDB.bar
+		if barDB and barDB.enabled == false then
+			ClearAll(false) -- restore width when the bar is explicitly disabled
+		elseif Medallion() then
+			ClearAll(true) -- retain width while the bar temporarily steps aside for cards
+		end
 	end
 	-- the game can show its own pieces again (a chat window made later, a reloaded border)
 	S.keepClock = S.keepClock - dt
@@ -451,5 +475,14 @@ C.RegisterPart({
 			db.enabled = on and true or false
 			Apply()
 		end
+	end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v)
+		if not db then return end
+		db.scale = v
+		for _, frame in pairs({ glass = W.glass, arrow = W.arrow, mover = W.mover }) do
+			C.SetPartScale(frame, v)
+		end
+		if db.enabled then Apply() end
 	end,
 })

@@ -135,12 +135,15 @@ local function UpdateBossGuardianLabel(frame)
 		frame.arcaneNameplatesBossGuardianLabel = label
 	end
 	local label = frame.arcaneNameplatesBossGuardianLabel
+	local scale = C.GetUIScale and C.GetUIScale() or 1
+	label:SetWidth(180 * scale)
+	label:SetHeight(14 * scale)
 	local bar = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesSourceBar
 	label:ClearAllPoints()
 	if bar then
-		label:SetPoint("BOTTOM", bar, "TOP", 0, 3)
+		label:SetPoint("BOTTOM", bar, "TOP", 0, 3 * scale)
 	else
-		label:SetPoint("BOTTOM", frame, "TOP", 0, 3)
+		label:SetPoint("BOTTOM", frame, "TOP", 0, 3 * scale)
 	end
 	label:SetText(name)
 	label:SetAlpha(1)
@@ -150,7 +153,7 @@ end
 local function ApplyBossGuardianLabelFont(frame)
 	local label = frame.arcaneNameplatesBossGuardianLabel
 	if not label then return end
-	C.SetFace(label, C.FONT, 11, "OUTLINE")
+	C.SetFace(label, C.FONT, 11 * (C.GetUIScale and C.GetUIScale() or 1), "OUTLINE")
 	C.TextColor(label, 1, 0.86, 0.78)
 end
 
@@ -200,7 +203,10 @@ local function CreateDebuffIcon(row, index)
 	icon.stacks:SetShadowColor(0, 0, 0, 1)
 	icon.stacks:SetShadowOffset(1, -1)
 	local stackFont, stackHeight = icon.stacks:GetFont()
-	if stackFont and stackHeight then icon.stacks:SetFont(stackFont, stackHeight, "OUTLINE") end
+	if stackFont and stackHeight then
+		icon.stackFace, icon.stackSize = stackFont, stackHeight
+		icon.stacks:SetFont(stackFont, stackHeight, "OUTLINE")
+	end
 	icon.duration = icon.overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	icon.duration:SetPoint("TOPLEFT", icon, "TOPLEFT", 1, -1)
 	icon.duration:SetTextColor(1, 1, 1, 1)
@@ -208,7 +214,8 @@ local function CreateDebuffIcon(row, index)
 	icon.duration:SetShadowOffset(1, -1)
 	local durationFont, durationHeight = icon.duration:GetFont()
 	if durationFont and durationHeight then
-		icon.duration:SetFont(durationFont, durationHeight * 0.8, "OUTLINE")
+		icon.durationFace, icon.durationSize = durationFont, durationHeight * 0.8
+		icon.duration:SetFont(durationFont, icon.durationSize, "OUTLINE")
 	end
 	return icon
 end
@@ -284,6 +291,12 @@ local function UpdateBossGuardianDebuffs(frame)
 	end
 
 	-- Build a dense signature even if the API ever returns a sparse debuff array.
+	local scale = C.GetUIScale and C.GetUIScale() or 1
+	local scaleChanged = row.arcanePlateScale ~= scale
+	if scaleChanged then
+		row.arcanePlateScale = scale
+		row:SetHeight(DEBUFF_ICON_SIZE * scale)
+	end
 	local signatureParts = {}
 	local count = math.min(table.getn(debuffs), MAX_DEBUFF_ICONS)
 	local iconIndex = 0
@@ -313,6 +326,15 @@ local function UpdateBossGuardianDebuffs(frame)
 				icon = CreateDebuffIcon(row, visibleIndex)
 				icons[visibleIndex] = icon
 				changed = true
+			end
+			if icon.arcanePlateScale ~= scale then
+				icon.arcanePlateScale = scale
+				icon:SetWidth(DEBUFF_ICON_SIZE * scale)
+				icon:SetHeight(DEBUFF_ICON_SIZE * scale)
+				if icon.stackFace then icon.stacks:SetFont(icon.stackFace, icon.stackSize * scale, "OUTLINE") end
+				if icon.durationFace then icon.duration:SetFont(icon.durationFace, icon.durationSize * scale, "OUTLINE") end
+				icon:ClearAllPoints()
+				icon:SetPoint("LEFT", row, "LEFT", (visibleIndex - 1) * (DEBUFF_ICON_SIZE + DEBUFF_ICON_GAP) * scale, 0)
 			end
 			if changed then
 				local texture = debuff.icon
@@ -346,14 +368,14 @@ local function UpdateBossGuardianDebuffs(frame)
 		if icons[i]:IsShown() then icons[i]:Hide() end
 	end
 	if visibleIndex == 0 then row:Hide(); return end
-	local width = visibleIndex * DEBUFF_ICON_SIZE + (visibleIndex - 1) * DEBUFF_ICON_GAP
+	local width = (visibleIndex * DEBUFF_ICON_SIZE + (visibleIndex - 1) * DEBUFF_ICON_GAP) * scale
 	if row:GetWidth() ~= width then row:SetWidth(width) end
 	local bar = frame.arcaneNameplatesOverlay or frame.arcaneNameplatesBossGuardianBar
 		or frame.arcaneNameplatesStyledVisual or frame
 	local point, relativeTo, relativePoint, x, y = row:GetPoint()
-	if point ~= "TOP" or relativeTo ~= bar or relativePoint ~= "BOTTOM" or x ~= 0 or y ~= -3 then
+	if point ~= "TOP" or relativeTo ~= bar or relativePoint ~= "BOTTOM" or x ~= 0 or y ~= -3 * scale then
 		row:ClearAllPoints()
-		row:SetPoint("TOP", bar, "BOTTOM", 0, -3)
+		row:SetPoint("TOP", bar, "BOTTOM", 0, -3 * scale)
 	end
 	if not row:IsShown() then row:Show() end
 end

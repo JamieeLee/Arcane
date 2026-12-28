@@ -8,8 +8,8 @@
 -- the game's own red flag is hidden while the lairs are on.
 
 local C = Arcane
-local DEFAULTS = { enabled = true }
-local LAIR_DEFAULTS = { enabled = true }
+local DEFAULTS = { enabled = true, scale = 1 }
+local LAIR_DEFAULTS = { enabled = true, scale = 1 }
 -- yards across the minimap at zoom 0 to 5, as the client draws it: outdoors 14 down to 4 chunks
 -- of 33.33 yards; indoors (a building, most of an instance) closer, with a zoom of its own
 local OUTDOOR = { [0] = 466.67, [1] = 400, [2] = 333.33, [3] = 266.67, [4] = 200, [5] = 133.33 }
@@ -114,6 +114,7 @@ end
 
 local function NewPin(i)
 	local p = CreateFrame("Frame", nil, W.layer)
+	C.SetPartScale(p, db.scale, true)
 	p:SetWidth(SIZE)
 	p:SetHeight(SIZE)
 	p.glow = C.Tex(p, "BACKGROUND", C.ART .. "Glow", "ADD")
@@ -156,7 +157,8 @@ local function Place(p, c, hx, hy, ppy, reach, pays, now)
 		ox, oy = ox * reach / d, oy * reach / d
 		size, alpha = EDGE_SIZE, 0.82
 	end
-	C.Place(p, "CENTER", W.layer, "CENTER", math.floor(ox * 10 + 0.5) / 10, math.floor(oy * 10 + 0.5) / 10)
+	local scale = p:GetScale() or 1
+	C.Place(p, "CENTER", W.layer, "CENTER", math.floor(ox / scale * 10 + 0.5) / 10, math.floor(oy / scale * 10 + 0.5) / 10)
 	C.Size(p, size, size)
 	C.Alpha(p, alpha * Clear(d))
 	if pays then
@@ -226,6 +228,7 @@ end
 
 local function NewLairPin(i)
 	local p = CreateFrame("Frame", nil, W.layer)
+	C.SetPartScale(p, ldb.scale, true)
 	p:SetWidth(LAIR_SIZE)
 	p:SetHeight(LAIR_SIZE)
 	p.glow = C.Tex(p, "BACKGROUND", C.ART .. "Glow", "ADD")
@@ -283,7 +286,8 @@ local function PlaceLair(p, c, hx, hy, ppy, reach, now)
 		ox, oy = ox * reach / d, oy * reach / d
 		size, edge = LAIR_EDGE, true
 	end
-	C.Place(p, "CENTER", W.layer, "CENTER", math.floor(ox * 10 + 0.5) / 10, math.floor(oy * 10 + 0.5) / 10)
+	local scale = p:GetScale() or 1
+	C.Place(p, "CENTER", W.layer, "CENTER", math.floor(ox / scale * 10 + 0.5) / 10, math.floor(oy / scale * 10 + 0.5) / 10)
 	C.Size(p, size, size)
 	C.Size(p.icon, size * 0.62, size * 0.62)
 	local look = LAIR_LOOK[c.state] or LAIR_LOOK.empty
@@ -503,6 +507,10 @@ C.RegisterPart({
 			if not db.enabled then HideFrom(1) end
 		end
 	end,
+	getScale = function() return db and db.scale or 1 end,
+	setScale = function(v)
+		if db then db.scale = v; for _, pin in pairs(W.pins) do C.SetPartScale(pin, v, true) end end
+	end,
 })
 
 C.RegisterPart({
@@ -515,5 +523,9 @@ C.RegisterPart({
 			S.flagClock = 0
 			if not ldb.enabled then HideLairs(1) end
 		end
+	end,
+	getScale = function() return ldb and ldb.scale or 1 end,
+	setScale = function(v)
+		if ldb then ldb.scale = v; for _, pin in pairs(L.pins) do C.SetPartScale(pin, v, true) end end
 	end,
 })

@@ -100,6 +100,7 @@ end
 
 local function BuildMenu()
 	local m = CreateFrame("Frame", "ArcanePartyMenu", UIParent)
+	C.SetPartScale(m, 1)
 	menu = m
 	m:SetWidth(132)
 	m:SetHeight(104)
@@ -471,7 +472,17 @@ end
 
 local function Anchor(f)
 	f:ClearAllPoints()
-	f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 14, -90) -- below your frame
+	if ArcanePetBar then
+		-- A default-only anchor: stays below however many pet rows are visible.
+		-- Saved party positions still use C.ApplyPos and remain independent.
+		f:SetPoint("TOPLEFT", ArcanePetBar, "BOTTOMLEFT", -26, -16)
+	elseif ArcanePlayer then
+		-- Pet.lua initializes after Party.lua; it reapplies this default once
+		-- the pet bar exists (unless the user saved a custom party position).
+		f:SetPoint("TOPLEFT", ArcanePlayer, "BOTTOMLEFT", 0, -76)
+	else
+		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 14, -190)
+	end
 end
 
 C.OnInit(function()
@@ -480,7 +491,7 @@ C.OnInit(function()
 	root:SetFrameStrata("LOW")
 	root:SetWidth(ROW_W)
 	root:SetHeight(4 * ROW_H + 3 * GAP)
-	root:SetScale(db.scale)
+	C.SetPartScale(root, db.scale)
 	root:Hide()
 	for i = 1, 4 do rows[i] = NewRow(i) end
 	C.Movable(root, "party", "Party frames", Anchor)
@@ -533,7 +544,7 @@ C.RegisterPart({
 	setScale = function(v)
 		if db then
 			db.scale = v
-			root:SetScale(v)
+			C.SetPartScale(root, v)
 			for i = 1, table.getn(C.movers) do
 				if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 			end

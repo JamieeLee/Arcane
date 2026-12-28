@@ -533,7 +533,7 @@ local function Anchor(f)
 end
 
 local function ApplyScale()
-	root:SetScale(db.scale * BIGGER)
+	C.SetPartScale(root, db.scale * BIGGER)
 	for i = 1, table.getn(C.movers) do
 		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 	end
@@ -555,7 +555,7 @@ C.OnInit(function()
 	root:SetFrameStrata("MEDIUM")
 	root:SetWidth(db.width + 40)
 	root:SetHeight(2 * (ROW_H + ROW_GAP))
-	root:SetScale(db.scale * BIGGER)
+	C.SetPartScale(root, db.scale * BIGGER)
 	root:Hide()
 	C.Movable(root, "bosses", "Boss and mini-boss bars", Anchor)
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end

@@ -7,6 +7,7 @@ on:
       - "refactor/**"
       - "feature/**"
       - "beta/**"
+      - "dev/**"
       - "release/**"
     tags:
       - "v*"
@@ -70,7 +71,7 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install Pillow for the Classic medallion texture build
+      - name: Install Pillow for active pet texture mirrors
         run: python -m pip install --disable-pip-version-check Pillow
 
       - name: Install Lua 5.1 compiler
@@ -78,17 +79,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes lua5.1 zip unzip
 
-      - name: Generate class-specific Hybrid medallion variants
-        run: python tools/build_hybrid_medallion_variants.py
-
-      - name: Build the single-source Classic medallion texture
-        run: python tools/build_default_medallion.py
+      - name: Build and verify browser-compatible BLP2 mirrors for TGA artwork
+        run: |
+          python tools/build_browser_blp.py
+          python tools/build_browser_blp.py --check
 
       - name: Audit damage-number module ownership and load order
         run: python tools/audit_numbers.py
 
       - name: Audit skill-bar style modules and class artwork
         run: python tools/audit_bar_styles.py
+      - name: Audit final unified UX and active asset closure
+        run: python tools/audit_universal_ux.py
 
       - name: Audit current release metadata consistency
         run: python tools/audit_release_metadata.py
@@ -129,6 +131,9 @@ jobs:
       - name: Stress-test shared polling and combat-number hot paths
         run: python tools/audit_performance.py
 
+      - name: Exercise runtime UI and lifecycle regressions
+        run: python tools/audit_runtime_regressions.py
+
       - name: Verify combined co-op and performance beta integration
         run: python tools/audit_combined_integration.py
 
@@ -163,7 +168,7 @@ jobs:
             relative="${file#./}"
             mkdir -p "$addon/$(dirname "$relative")"
             cp "$file" "$addon/$relative"
-          done < <(find . -type f \( -name '*.lua' -o -name '*.toc' \) -not -path './.git/*' -print0)
+          done < <(find . -type f \( -name '*.lua' -o -name '*.toc' \) -not -path './.git/*' -not -path './tools/*' -print0)
           cp -R Art Fonts "$addon/"
           cp ATTRIBUTION.txt ArcaneNameplates-LICENSE.txt "$addon/"
 
@@ -176,6 +181,9 @@ jobs:
             "Arcane/Arcane.toc" \
             "Arcane/Core.lua" \
             "Arcane/Art/Diamond.blp" \
+            "Arcane/Art/SkillEmpty.blp" \
+            "Arcane/Art/SkillRim.blp" \
+            "Arcane/Core/ScaleOptions.lua" \
             "Arcane/Fonts/Letters.ttf" \
             "Arcane/Fonts/LettersCJK.ttf" \
             "Arcane/Fonts/LICENSE.txt" \
@@ -184,6 +192,10 @@ jobs:
             "Arcane/ArcaneNameplates-LICENSE.txt"; do
             grep -Fxq "$required" "$entries" || { echo "Missing package entry: $required"; exit 1; }
           done
+          if grep -Eq '(^Arcane/Themes/|PanelHybridArcane|PanelDefaultMedallion|PanelGlass\.blp|PanelSigil\.blp)' "$entries"; then
+            echo "Retired UX files leaked into the installer."
+            exit 1
+          fi
           if grep -Evq '^Arcane/' "$entries"; then
             echo "ZIP contains entries outside the Arcane install folder."
             exit 1

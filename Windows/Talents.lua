@@ -187,6 +187,7 @@ end
 ------------------------------------------------------------------------ the window
 local function Build()
 	root = CreateFrame("Frame", "ArcaneTalents", UIParent)
+	C.SetPartScale(root, C.DB("character", { scale = 1 }).scale)
 	root:SetWidth(640)
 	root:SetHeight(320)
 	if C.AboveHub then C.AboveHub(root) else root:SetFrameStrata("DIALOG") end
