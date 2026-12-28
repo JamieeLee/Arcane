@@ -55,6 +55,53 @@ function C.NewBar(parent, w, h, flow)
 	return b
 end
 
+-- World-space enemy health has no shield data. Use the same metal rim,
+-- glass and gradient as the HUD, without the extra animation layers and
+-- additive textures. All regions stay on a single plate-owned frame.
+function C.NewPlateBar(parent, w, h)
+	local base = CreateFrame("Frame", nil, parent)
+	local b = { frame = base, top = base }
+	b.trough = C.Tex(base, "BACKGROUND", C.FLAT)
+	b.trough:SetAllPoints(base)
+	b.fillA = C.Tex(base, "BORDER", C.ART .. "Fill")
+	b.fillA:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+	b.fillA:SetPoint("BOTTOMLEFT", base, "BOTTOMLEFT", 0, 0)
+	b.fillB = C.Tex(base, "BORDER", C.ART .. "Fill")
+	b.fillB:SetPoint("TOPLEFT", b.fillA, "TOPRIGHT", 0, 0)
+	b.fillB:SetPoint("BOTTOMLEFT", b.fillA, "BOTTOMRIGHT", 0, 0)
+	b.gloss = C.Tex(base, "ARTWORK", C.FLAT)
+	b.gloss:SetPoint("TOPLEFT", base, "TOPLEFT", 0, 0)
+	b.gloss:SetPoint("TOPRIGHT", base, "TOPRIGHT", 0, 0)
+	b.gloss:SetGradientAlpha("VERTICAL", 1, 1, 1, 0, 1, 1, 1, 0.16)
+	b.rimL = C.Tex(base, "OVERLAY", C.ART .. "FrameL")
+	b.rimR = C.Tex(base, "OVERLAY", C.ART .. "FrameR")
+	b.rimM = C.Tex(base, "OVERLAY", C.ART .. "FrameM")
+	C.BarLayout(b, w, h)
+	C.Vis(b.fillA, false)
+	C.Vis(b.fillB, false)
+	return b
+end
+
+-- No per-plate spring, echo, shield, flow or spark. At rest zero region
+-- writes; a health change draws the exact observed fraction.
+function C.PlateBarStep(b, target)
+	target = C.Clamp(target, 0, 1)
+	local fw = b.w * target
+	if b.drawnW == fw then return end
+	b.drawnW = fw
+	local visible = fw >= 0.6
+	if visible then
+		local half = fw * 0.5
+		C.Width(b.fillA, half)
+		C.Width(b.fillB, fw - half)
+		local alpha = C.Smooth(fw / 4)
+		C.Alpha(b.fillA, alpha)
+		C.Alpha(b.fillB, alpha)
+	end
+	C.Vis(b.fillA, visible)
+	C.Vis(b.fillB, visible)
+end
+
 function C.BarLayout(b, w, h)
 	b.w, b.h = w, h
 	C.Size(b.frame, w, h)
@@ -73,8 +120,10 @@ function C.BarLayout(b, w, h)
 	b.rimM:SetPoint("LEFT", b.rimL, "RIGHT", 0, 0)
 	b.rimM:SetPoint("RIGHT", b.rimR, "LEFT", 0, 0)
 	b.gloss:SetHeight(math.max(2, h * 0.5))
-	b.spark:SetWidth(math.max(6, h * 0.9))
-	b.spark:SetHeight(h * 2.4)
+	if b.spark then
+		b.spark:SetWidth(math.max(6, h * 0.9))
+		b.spark:SetHeight(h * 2.4)
+	end
 	b.drawnW = nil
 end
 

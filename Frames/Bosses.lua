@@ -7,12 +7,14 @@
 local C = Arcane
 local DEFAULTS = { enabled = true, scale = 1, width = 380, guardians = true }
 local MAX_ROWS = 6
-local BIGGER = 1.2         -- boss and mini-boss bars 20% larger; user scale applies on top
 local BAR_H = 12          -- the trough, as the timer's
 local ROW_H = 38          -- name line + bar
-local ROW_GAP = 2
+local ROW_GAP = 6         -- solid sockets/rims and the next row must not touch
+local TIMER_GAP = 20      -- timer-relative units, including its move-mode hint
 local GUARD_PAIR_MIN = 340 -- below this width, use one readable guardian per line
 local DATA_EVERY = 0.1
+local SLIDE_SPEED, FADE_IN = 20, 14 -- about a quarter-second to near-settled
+local ENTRANCE_SLIDE = 8
 local DB_SIZE, DB_GAP, DB_MAX, DB_ROW = 18, 4, 10, 22 -- the debuff icons under a bar
 -- Guardians keep the compact paired grid at readable widths. Their name sits ABOVE
 -- the bar and health/percent sit ON the bar instead of fighting for the same line.
@@ -48,7 +50,7 @@ end
 ------------------------------------------------------------------------ a row
 local function NewRow()
 	local w = db.width
-	local r = { key = nil, y = nil, yv = 0, alpha = 0, rage = 0, hp = 1, hpm = 1, frac = 1, gone = false,
+	local r = { key = nil, alpha = 0, rage = 0, hp = 1, hpm = 1, frac = 1, gone = false,
 		colA = { 0, 0, 0 }, colM = { 0, 0, 0 }, colB = { 0, 0, 0 } }
 	local f = CreateFrame("Frame", nil, root)
 	r.frame = f
@@ -131,16 +133,27 @@ local function NewDebuff(r)
 	return d
 end
 
+local function DebuffCap(r)
+	local cap = r.look.dbMax or DB_MAX
+	-- A narrow full-width boss or guardian can also run out of room.
+	-- Reserve the initial inset and never draw icons across a neighboring row.
+	local width = r.frame:GetWidth()
+	cap = math.min(cap, math.max(0, math.floor((width - 16 + DB_GAP) / (r.look.db + DB_GAP))))
+	return cap
+end
+
+local function HasDebuffs(r, list)
+	if type(list) ~= "table" or DebuffCap(r) < 1 then return false end
+	for i = 1, table.getn(list) do
+		local data = list[i]
+		if type(data) == "table" and type(data.icon) == "string" then return true end
+	end
+	return false
+end
+
 -- the row's debuffs, read with its unit; `since` seconds of run clock have passed since
 local function StepDebuffs(r, list, since)
-	local n = 0
-	local cap = r.look.dbMax or DB_MAX
-	if r.look.half then
-		-- The player can make the root much narrower than the default width.
-		-- Never let debuffs cross into the adjacent guardian's half.
-		local width = r.frame:GetWidth()
-		cap = math.min(cap, math.max(0, math.floor((width - 16 + DB_GAP) / (r.look.db + DB_GAP))))
-	end
+	local n, cap = 0, DebuffCap(r)
 	if type(list) == "table" then
 		for i = 1, table.getn(list) do
 			local data = list[i]
@@ -208,12 +221,17 @@ local function Look(r, guardian)
 		r.value:SetPoint("CENTER", r.bar.frame, "CENTER", 0, 0)
 	else
 		-- Preserve the original full-width boss name + health placement.
-		r.name:SetWidth(math.max(80, w - 130))
-		r.value:SetWidth(220)
+		-- Reserve separate, non-overlapping text lanes. At narrow saved
+		-- widths, fit the health numbers rather than laying two strings
+		-- across each other.
+		local valueWidth = math.min(220, math.floor(w * 0.48 + 0.5))
+		r.name:SetWidth(w - 16 - 8 - valueWidth)
+		r.value:SetWidth(valueWidth)
 		r.value:ClearAllPoints()
 		r.value:SetPoint("BOTTOMRIGHT", r.bar.frame, "TOPRIGHT", 0, 4)
 	end
 	r.name:SetHeight(L.font + 4) -- one line; no text wrapping into the bar
+	r.value:SetHeight((L.valueFont or L.font) + 3)
 	C.SetFace(r.name, C.FONT, L.font, "OUTLINE")
 	C.SetFace(r.value, C.FONT, L.valueFont or L.font, "OUTLINE")
 	r.mark:SetWidth(L.gem)
@@ -309,26 +327,26 @@ local SAMPLE = {
 ------------------------------------------------------------------------ drawing
 local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	Look(r, r.kind == "guardian")
-	-- gliding into its place in the stack (and across, when the guardians pair up again)
-	if not r.y then r.y, r.x = slotY - 10, slotX end
-	r.y, r.yv = C.Spring(r.y, r.yv, slotY, 13, dt)
-	if math.abs(r.y - slotY) < 0.05 and math.abs(r.yv) < 0.05 then r.y, r.yv = slotY, 0 end
-	r.x, r.xv = C.Spring(r.x or slotX, r.xv or 0, slotX, 13, dt)
-	if math.abs(r.x - slotX) < 0.05 and math.abs(r.xv) < 0.05 then r.x, r.xv = slotX, 0 end
-	C.Place(r.frame, "TOP", root, "TOP", math.floor(r.x + 0.5), -r.y)
-
-	local want = r.gone and 0 or 1
-	r.alpha = C.Toward(r.alpha, want, want > r.alpha and 7 or 5, dt)
-	if want == 1 and r.alpha > 0.997 then r.alpha = 1 end
-	C.Alpha(r.frame, C.Smooth(r.alpha))
-	C.Vis(r.frame, true)
+	-- Reserve target geometry immediately, but keep an arriving row hidden
+	-- until the existing rows have made room for its fade-and-slide.
+	r.slotX, r.slotY = slotX, slotY
+	if r.entering then
+		r.x, r.y, r.xv, r.yv = slotX, slotY, 0, 0
+	else
+		r.y, r.yv = C.Spring(r.y, r.yv, slotY, SLIDE_SPEED, dt)
+		if math.abs(r.y - slotY) < 0.05 and math.abs(r.yv) < 0.05 then r.y, r.yv = slotY, 0 end
+		r.x, r.xv = C.Spring(r.x, r.xv, slotX, SLIDE_SPEED, dt)
+		if math.abs(r.x - slotX) < 0.05 and math.abs(r.xv) < 0.05 then r.x, r.xv = slotX, 0 end
+	end
 
 	local frac = (r.hpm > 0) and C.Clamp(r.hp / r.hpm, 0, 1) or 0
 	if r.gone and r.drain then frac = 0 end
 	C.BarStep(r.bar, frac, dt, now)
-	-- its debuffs, just under the bar; the row makes room for them
-	local nd = StepDebuffs(r, (not r.gone) and e.debuffs or nil, since or 0)
-	r.dh = C.Toward(r.dh or 0, nd > 0 and r.look.dbRow or 0, 10, dt)
+	-- Keep a fading row's reserved height. For new debuffs, reserve the
+	-- full destination height now and reveal icons only after clearance.
+	r.debuffData = not r.gone and e.debuffs or nil
+	if not r.gone then r.dh = HasDebuffs(r, r.debuffData) and r.look.dbRow or 0 end
+	if r.gone or r.dh == 0 then r.visibleDh = 0 end
 
 	-- colors: an enraged boss shifts toward orange and pulses
 	r.rage = C.Toward(r.rage, r.enraged and 1 or 0, 4, dt)
@@ -365,7 +383,8 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	C.Color(r.glow, 1, 0.3 + 0.25 * r.rage, 0.12, glowA)
 
 	-- text: the name (and ENRAGED), then current / max and the percent
-	local nameWant = (r.enraged and (e.name .. "  |cffff7a2aENRAGED|r")) or e.name
+	local name = r.unitName or e.name
+	local nameWant = (r.enraged and (name .. "  |cffff7a2aENRAGED|r")) or name
 	C.SetText(r.name, nameWant)
 	if r.kind == "guardian" then
 		C.TextColor(r.name, 1, 0.80, 0.42)
@@ -380,7 +399,138 @@ local function StepRow(r, e, slotX, slotY, dt, now, pal, since)
 	if r.valueText ~= v then
 		r.valueText = v
 		C.SetText(r.value, v)
+		local size = r.look.valueFont or r.look.font
+		if r.value.csize ~= size then C.SetFace(r.value, C.FONT, size, "OUTLINE") end
+		while r.value:GetStringWidth() > r.value:GetWidth() and size > 8 do
+			size = size - 0.5
+			C.SetFace(r.value, C.FONT, size, "OUTLINE")
+		end
 	end
+end
+
+-- Collision checks use actual visible bounds; pending entries/debuffs
+-- reserve target space without pushing already-visible rows abruptly.
+local function HorizontalOverlap(r, x, other)
+	return math.abs(x - other.drawX) < (r.frame:GetWidth() + other.frame:GetWidth()) / 2 + 16
+end
+
+local function RowHeight(r, extra)
+	return r.look.row + (extra or 0) + r.look.gap
+end
+
+local function EntranceLimit()
+	if C.timerRoot then
+		return math.min(ENTRANCE_SLIDE, TIMER_GAP * C.timerRoot:GetEffectiveScale() / root:GetEffectiveScale() / 2)
+	end
+	return ENTRANCE_SLIDE
+end
+
+local function ClearAt(r, x, y, extra, placed)
+	local bottom = y + RowHeight(r, extra)
+	for i = 1, table.getn(placed) do
+		local other = placed[i]
+		if other ~= r and HorizontalOverlap(r, x, other) and y < other.drawBottom - 0.001 and bottom > other.drawY + 0.001 then
+			return false
+		end
+	end
+	return true
+end
+
+local function DrawAt(r, x, y, placed)
+	r.drawX, r.drawY = x, y
+	r.drawBottom = y + RowHeight(r, r.visibleDh)
+	C.Place(r.frame, "TOP", root, "TOP", x, -y)
+	table.insert(placed, r)
+end
+
+-- Incumbent rows glide toward their reserved destination. The safety
+-- constraint is only engaged if visible geometry would intersect.
+local function PlaceRow(r, placed)
+	local x = math.floor(r.x + 0.5)
+	local y = math.max(r.y, -EntranceLimit())
+	for j = 1, table.getn(placed) do
+		local prev = placed[j]
+		if HorizontalOverlap(r, x, prev) then y = math.max(y, prev.drawBottom) end
+	end
+	if y > r.y then r.y, r.yv = y, 0 end
+	DrawAt(r, x, y, placed)
+end
+
+local function EnterRow(r, placed)
+	local x, y = math.floor(r.slotX + 0.5), r.slotY
+	-- The entire destination must be free. Prefer the old upward-offset
+	-- entrance, or slide from below if there is only space on that side.
+	if not ClearAt(r, x, y, r.dh, placed) then return false end
+	local offset = EntranceLimit()
+	-- Paired newcomers glide inward from their own side of the stack.
+	local side = x < 0 and -ENTRANCE_SLIDE or ENTRANCE_SLIDE
+	if x ~= 0 and ClearAt(r, x + side, y, r.dh, placed) then x = x + side
+	elseif ClearAt(r, x, y - offset, r.dh, placed) then y = y - offset
+	elseif ClearAt(r, x, y + offset, r.dh, placed) then y = y + offset end
+	r.entering, r.y, r.yv = false, y, 0
+	r.x, r.xv = x, 0
+	DrawAt(r, x, y, placed)
+	return true
+end
+
+local function PaintRow(r, placed, dt, since)
+	if r.entering then
+		C.Alpha(r.frame, 0)
+		C.Vis(r.frame, false)
+		return
+	end
+	if not r.gone and r.dh > 0 and r.visibleDh == 0 and ClearAt(r, r.drawX, r.drawY, r.dh, placed) then
+		r.visibleDh = r.dh
+		r.drawBottom = r.drawY + RowHeight(r, r.visibleDh)
+	end
+	StepDebuffs(r, r.visibleDh > 0 and r.debuffData or nil, since)
+	local want = r.gone and 0 or 1
+	-- Original death fade and health-drain timing; faster entrance fade
+	-- runs alongside the short slide after the destination is clear.
+	r.alpha = C.Toward(r.alpha, want, want > r.alpha and FADE_IN or 5, dt)
+	if want == 1 and r.alpha > 0.997 then r.alpha = 1 end
+	C.Alpha(r.frame, C.Smooth(r.alpha))
+	C.Vis(r.frame, true)
+end
+
+-- Preserve a departing row's ordinal inside its group until it is fully
+-- faded, even when the data immediately renumbers the surviving units.
+local function OrderedRows()
+	local order, fading = {}, {}
+	for _, r in pairs(byKey) do
+		table.insert(r.gone and fading or order, r)
+	end
+	table.sort(order, function(a, b)
+		local ga, gb = a.kind == "guardian", b.kind == "guardian"
+		if ga ~= gb then return gb end
+		return (a.order or 99) < (b.order or 99)
+	end)
+	table.sort(fading, function(a, b)
+		local ga, gb = a.kind == "guardian", b.kind == "guardian"
+		if ga ~= gb then return gb end
+		if a.slotOrder == b.slotOrder then return a.key < b.key end
+		return (a.slotOrder or 99) < (b.slotOrder or 99)
+	end)
+	for i = 1, table.getn(fading) do
+		local r, at, groupIndex = fading[i], 1, 1
+		local guardian = r.kind == "guardian"
+		while at <= table.getn(order) do
+			local other = order[at].kind == "guardian"
+			if other == guardian then
+				if groupIndex >= (r.slotOrder or 99) then break end
+				groupIndex = groupIndex + 1
+			elseif not guardian then break end
+			at = at + 1
+		end
+		table.insert(order, at, r)
+	end
+	local bosses, guards = 0, 0
+	for i = 1, table.getn(order) do
+		local r = order[i]
+		if r.kind == "guardian" then guards = guards + 1; r.slotOrder = guards
+		else bosses = bosses + 1; r.slotOrder = bosses end
+	end
+	return order, guards
 end
 
 local function SetLevels()
@@ -432,7 +582,10 @@ local function Step(dt)
 			if r then
 				r.key, r.y, r.yv, r.alpha, r.gone, r.drain, r.dh = e.key, nil, 0, 0, false, false, 0
 				r.x, r.xv = nil, 0
+				r.entering, r.visibleDh, r.slotOrder = true, 0, nil
 				r.bar.snap = true
+				C.Alpha(r.frame, 0)
+				C.Vis(r.frame, false)
 				r.rage, r.colorsFor, r.palStamp, r.valueText = 0, nil, nil, nil
 				byKey[e.key] = r
 			end
@@ -440,7 +593,7 @@ local function Step(dt)
 		if r then
 			r.seen, r.gone, r.order = true, false, i
 			r.hp, r.hpm, r.kind, r.enraged = e.hp, e.hpm, e.kind, e.enraged
-			r.entry = e
+			r.entry, r.unitName = e, e.name
 			if sample then r.hp = e.hp * (0.98 + 0.02 * math.sin(now)) end
 		end
 	end
@@ -449,13 +602,12 @@ local function Step(dt)
 			r.gone, r.goneAt = true, now
 			-- one that died drains to empty; one gone back to sleep, or a run that ended, just fades
 			r.drain = (inRun and not S.waiting and not S.asleep[key] and not sample) and true or false
-			if r.order then r.order = r.order + 0.5 end
 		end
 	end
 
 	-- a row faded out is let go
 	for key, r in pairs(byKey) do
-		if r.gone and r.alpha < 0.01 and now - (r.goneAt or now) > 0.4 then
+		if r.gone and (r.entering or (r.alpha < 0.01 and now - (r.goneAt or now) > 0.4)) then
 			byKey[key] = nil
 			r.key = nil
 			C.Vis(r.frame, false)
@@ -463,18 +615,8 @@ local function Step(dt)
 	end
 	-- the stack: the bosses in order, then the guardians two by two (a lone last one in the
 	-- middle); a fading one keeps its place until it's gone
-	local order = {}
-	local guards = 0
-	for key, r in pairs(byKey) do
-		table.insert(order, r)
-		if r.kind == "guardian" then guards = guards + 1 end
-	end
-	table.sort(order, function(a, b)
-		local ga, gb = a.kind == "guardian", b.kind == "guardian"
-		if ga ~= gb then return gb end
-		return (a.order or 99) < (b.order or 99)
-	end)
-	local y, any = 0, false
+	local order, guards = OrderedRows()
+	local y, any, animatedBottom = 0, false, 0
 	local col, lineH, k = 0, 0, 0
 	local paired = db.width >= GUARD_PAIR_MIN
 	local half = (math.floor((db.width - LOOKS.guardian.side) / 2) + LOOKS.guardian.side) / 2
@@ -483,14 +625,13 @@ local function Step(dt)
 	local since = (phase == "playing" and S.readAt) and (now - S.readAt) or 0
 	for i = 1, table.getn(order) do
 		local r = order[i]
-		local weight = r.gone and C.Smooth(r.alpha) or 1
 		if r.kind == "guardian" then
 			k = k + 1
 			local x = 0
 			if paired and not (k == guards and col == 0) then x = (col == 0) and -half or half end
 			StepRow(r, r.entry or SAMPLE[1], x, y, dt, now, pal, since)
 			local L = r.look
-			lineH = math.max(lineH, (L.row + (r.dh or 0) + L.gap) * weight)
+			lineH = math.max(lineH, L.row + (r.dh or 0) + L.gap)
 			col = col + 1
 			if not paired or col == 2 or k == guards then
 				y, col, lineH = y + lineH, 0, 0
@@ -498,11 +639,30 @@ local function Step(dt)
 		else
 			StepRow(r, r.entry or SAMPLE[1], 0, y, dt, now, pal, since)
 			local L = r.look or LOOKS.boss
-			y = y + (L.row + (r.dh or 0) + L.gap) * weight
+			y = y + L.row + (r.dh or 0) + L.gap
 		end
 		any = true
 	end
+	-- First place incumbents at their animated positions. Only then offer
+	-- space to arrivals. Pending arrivals cannot displace visible bars.
+	local placed = {}
+	for i = 1, table.getn(order) do
+		local r = order[i]
+		if not r.entering then PlaceRow(r, placed) end
+	end
+	for i = 1, table.getn(order) do
+		local r = order[i]
+		if r.entering then EnterRow(r, placed) end
+	end
+	-- Icons are revealed against the actual final positions of all rows,
+	-- not their future targets. Each newly visible icon row becomes an obstacle.
+	for i = 1, table.getn(order) do PaintRow(order[i], placed, dt, since) end
+	for i = 1, table.getn(placed) do animatedBottom = math.max(animatedBottom, placed[i].drawBottom) end
 
+	-- The root is the actual stack bounds, including complete debuff rows.
+	-- Keep full slots for fading rows until they are released, so a visible
+	-- departing boss cannot collapse into the one below it.
+	C.Size(root, db.width + 48, any and math.max(y, animatedBottom) or 2 * (ROW_H + ROW_GAP))
 	local want = (any and db.enabled and not C.cardsUp) and 1 or 0 -- away while the cards are up
 	S.alpha = C.Toward(S.alpha, want, want > S.alpha and 6 or 4, dt)
 	if want == 1 and S.alpha > 0.997 then S.alpha = 1 end
@@ -525,18 +685,29 @@ end
 local function Anchor(f)
 	f:ClearAllPoints()
 	if C.timerRoot then
-		-- Keep the mover centered, with its top edge below the timer's drag hint.
-		f:SetPoint("TOP", C.timerRoot, "BOTTOM", 0, -20)
+		-- The anchor offsets use the boss frame's units, but clearance
+		-- belongs to the timer (its next-boss line and move-mode hint).
+		-- Both roots are direct UIParent children with independent scales.
+		local timerScale = C.timerRoot:GetEffectiveScale()
+		local bossScale = f:GetEffectiveScale()
+		f:SetPoint("TOP", C.timerRoot, "BOTTOM", 0, -TIMER_GAP * timerScale / bossScale)
 	else
 		f:SetPoint("TOP", UIParent, "TOP", 0, -88)
 	end
 end
 
-local function ApplyScale()
-	C.SetPartScale(root, db.scale * BIGGER)
+-- The timer has its own scale slider. Recompute only the dependent
+-- anchor when it changes, preserving any separately saved boss position.
+function C.RefreshBossAnchor()
+	if not root then return end
 	for i = 1, table.getn(C.movers) do
-		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
+		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]); return end
 	end
+end
+
+local function ApplyScale()
+	C.SetPartScale(root, db.scale)
+	C.RefreshBossAnchor()
 end
 
 local function SetEnabled(on)
@@ -553,9 +724,9 @@ C.OnInit(function()
 	db.width = C.Clamp(tonumber(db.width) or 380, 240, 700)
 	root = CreateFrame("Frame", "ArcaneBosses", UIParent)
 	root:SetFrameStrata("MEDIUM")
-	root:SetWidth(db.width + 40)
+	root:SetWidth(db.width + 48)
 	root:SetHeight(2 * (ROW_H + ROW_GAP))
-	C.SetPartScale(root, db.scale * BIGGER)
+	C.SetPartScale(root, db.scale)
 	root:Hide()
 	C.Movable(root, "bosses", "Boss and mini-boss bars", Anchor)
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
@@ -583,9 +754,7 @@ C.OnWorld(function()
 	if not db then return end
 	if db.enabled then C.TakeHud("bosses") end
 	-- the timer is built now, so the bars can sit under it
-	for i = 1, table.getn(C.movers) do
-		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
-	end
+	C.RefreshBossAnchor()
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
 	if root:IsShown() then SetLevels() end
 end)

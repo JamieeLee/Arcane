@@ -392,6 +392,7 @@ local function Layout()
 	end
 	if S.endMark then S.endMark.x = nil end
 	ApplyPosition()
+	if AUI.RefreshBossAnchor then AUI.RefreshBossAnchor() end
 end
 
 local function ApplyLock()
@@ -1802,6 +1803,7 @@ end
 local function SetScale(v)
 	db.scale = Clamp(math.floor(v * 20 + 0.5) / 20, 0.6, 1.6)
 	ApplyPosition()
+	if AUI.RefreshBossAnchor then AUI.RefreshBossAnchor() end
 end
 
 local function SetWidth(v)

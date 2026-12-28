@@ -91,7 +91,8 @@ for token in (
     "RestoreNativeState(frame)",
 ):
     require(token in STATE, f"pooled plate lifecycle handling is missing {token!r}")
-require("if object ~= plate then" in STATE and "if state.shown then object:Show() else object:Hide() end" in STATE,
+require("if object ~= plate then" in STATE and "if not object:IsShown() then object:Show() end" in STATE
+        and "elseif object:IsShown() then object:Hide() end" in STATE,
         "native restoration must restore child state, never the root plate visibility")
 require("frame:SetPoint(" not in STATE and "frame:ClearAllPoints()" not in STATE,
         "native restoration must not reposition the projected WorldFrame plate")
@@ -111,7 +112,8 @@ require("local function DiscoverNativePool(children)" in CONTROLLER
         and 'SafeCall("plate discovery", P.State.IdentifyNameplate, frame)' in CONTROLLER,
         "unseen WorldFrame buttons must go through the exact native signature")
 require("local function ScanNameplates()" in CONTROLLER
-        and "return P.State.RegisterPlate(frame, knownPlates, orderedPlates)" in CONTROLLER,
+        and "return P.State.RegisterPlate(frame, knownPlates, orderedPlates)" in CONTROLLER
+        and 'SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)' in CONTROLLER,
         "known pool entries must refresh their identity and reuse state")
 require("ScanNameplates()" in CONTROLLER and "scanFrame:SetScript(\"OnUpdate\"" in CONTROLLER,
         "native plate lifecycle must be driven without delaying pooled-plate reuse")
@@ -134,7 +136,7 @@ require("P.State.FallbackNative" in CONTROLLER and "local function FallbackNativ
         "a failed replacement must return ownership to the native bar")
 require("and frame.arcaneNameplatesOverlay:IsVisible() then" in CONTROLLER,
         "only hide native visuals when a replacement is visible")
-require("pcall(SyncOne, frame, dt, now)" in VISUALS,
+require("pcall(SyncOne, frame)" in VISUALS,
         "health update failures must be isolated per nameplate")
 require("frame.arcaneNameplatesLevelChangedPending" in STATE
         and 'SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame)' in CONTROLLER,
@@ -157,9 +159,22 @@ for token in (
     require(token in VISUALS, f"replacement bar geometry is missing {token!r}")
 require("FindStyledVisual" not in VISUALS and "CollectStatusBars" not in VISUALS,
         "replacement-bar creation must not recursively search arbitrary visual trees")
-require("C.NewBar(frame, width, height, true)" in VISUALS
+require("C.NewPlateBar(frame, width, height)" in VISUALS
         and "frame.arcaneNameplatesOverlay = bar.frame" in VISUALS,
-        "the Arcane bar must use the shared renderer and remain parented to the native plate")
+        "the Arcane bar must use the compact renderer and remain parented to the native plate")
+bars = (ROOT / "Core/Bars.lua").read_text(encoding="utf-8")
+plate_bar = bars.split("function C.NewPlateBar", 1)[1].split("function C.BarLayout", 1)[0]
+require(plate_bar.count("CreateFrame(") == 1 and plate_bar.count("C.Tex(") == 7
+        and "C.Layer(" not in plate_bar and "C.BarShield(" not in plate_bar
+        and "SetTexCoord(" not in plate_bar and "C.Spring(" not in plate_bar,
+        "world plates must not allocate the animated HUD renderer or perform per-tick effects")
+require("C.BarStep(" not in VISUALS and "C.PlateBarStep(" in VISUALS
+        and "UpdatePlateHealthText(frame, value, maximum)" in VISUALS,
+        "nameplate health draws must use the compact bar and share the native health read")
+require("local activePlates = {}" in CONTROLLER
+        and "P.Visuals.SyncOverlayValues, activePlates" in CONTROLLER
+        and "P.State.RefreshIdentity, frame" in CONTROLLER,
+        "hidden pooled plates must be excluded from identity and health jobs")
 require("C.SetPartScale(overlay" not in VISUALS and "P.Visuals.IsDrawable" in VISUALS,
         "projected native plate overlays must retain native coordinate scale and validate geometry")
 require("bar:SetAlpha(0)" in STATE and "bar:Hide()" not in STATE,
@@ -232,7 +247,7 @@ require("C.RegisterPart" not in CONTROLLER and "SetBinding" not in CONTROLLER + 
         "Nameplates remain required and must not intercept the native V key")
 require('C.DB("nameplates"' in CONTROLLER and 'C.DB("nameplates"' in OPTIONS,
         "the existing ArcaneDB.nameplates saved-variable contract must remain stable")
-require('arg1 ~= "AZSUNITS"' in CONTROLLER and "AZS_UNITS" in SPECIAL,
+require('arg1 == "AZSUNITS"' in CONTROLLER and "AZS_UNITS" in SPECIAL,
         "game integration identifiers must remain unchanged")
 require('C.LText(nameplatesButton.text, "Arcane Nameplate Settings")' in CORE_OPTIONS,
         "the Arcane hub must label the Nameplate Settings button correctly")

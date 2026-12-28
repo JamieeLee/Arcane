@@ -25,6 +25,7 @@ local function region(parent,name,kind)
  function functions:SetChecked(v)self.checked=v end
  function functions:GetChecked()return self.checked end
  function functions:SetVertexColor(...)self.color={...} end
+ function functions:SetAlpha(v)self.alpha=v end
  function functions:SetHeight(v)self.h=v end
  function functions:SetScript(k,v)self.scripts[k]=v end
  function functions:GetScript(k)return self.scripts[k]end
@@ -84,6 +85,265 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
+-- Separate execution mode exercises the actual timer and animated boss rows
+-- without the rest of the hub test changing their fixtures.
+if arg and arg[1]=="boss-layout" then
+ local width=tonumber(arg[2]) or 380
+ ArcaneDB.bosses={width=width}
+ local now=1
+ GetTime=function() return now end
+ local bosses,guards={},{}
+ AZS_GetPhase=function() return "playing" end
+ AZS_GetRunTime=function() return now end
+ AZS_GetBosses=function() return bosses end
+ AZS_GetGuardians=function() return guards end
+ local reports={}
+ C.Print=function(message) table.insert(reports,message) end
+ event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
+ assert(C.timerRoot,"real timer must initialize")
+ for _,init in ipairs(C.inits) do
+  if debug.getinfo(init,"S").source=="@Frames/Bosses.lua" then init() end
+ end
+ local root=ArcaneBosses
+ local parts={}
+ for _,part in ipairs(C.parts) do parts[part.key]=part end
+ local function near(a,b)
+  assert(math.abs(a-b)<1e-6,tostring(a).." ~= "..tostring(b))
+ end
+ local function anchorGap()
+  assert(root.point[1]=="TOP" and root.point[2]==C.timerRoot and root.point[3]=="BOTTOM")
+  near(-root.point[5]*root:GetEffectiveScale(),20*C.timerRoot:GetEffectiveScale())
+ end
+ -- Vary game/client scale, Arcane-wide scale and each local setting.
+ for _,game in ipairs({.65,.8,1,1.2}) do
+  UIParent.s=game
+  for _,global in ipairs({.5,.8,1,1.25,1.8}) do
+   C.SetUIScale(global)
+   for _,timerScale in ipairs({.6,1,1.6}) do
+    parts.timer.setScale(timerScale)
+    for _,bossScale in ipairs({.6,1,1.6}) do
+     parts.bosses.setScale(bossScale)
+     near(root:GetScale(),.8*global*bossScale)
+     near(C.timerRoot:GetScale(),.8*global*timerScale)
+     anchorGap()
+    end
+   end
+  end
+ end
+ -- Resetting the timer itself must refresh the clearance, even without an
+ -- Arcane-wide scaling or frame-position update.
+ C.timerReset();anchorGap()
+ ArcaneDB.pos.bosses={x=123,y=456}
+ parts.timer.setScale(.6)
+ assert(root.point[1]=="TOPLEFT" and root.point[2]==UIParent)
+ near(root.point[4]*root:GetScale(),123)
+ near(root.point[5]*root:GetScale(),456)
+ C.SetUIScale(.8)
+ near(root.point[4]*root:GetScale(),123)
+ near(root.point[5]*root:GetScale(),456)
+ ArcaneDB.pos.bosses=nil
+ C.SetUIScale(1);parts.timer.setScale(1);parts.bosses.setScale(1);UIParent.s=1
+ anchorGap()
+ near(root:GetScale(), .8)
+ local function step(dt)
+  now=now+dt;arg1=dt;ArcaneBossesDriver.scripts.OnUpdate()
+  assert(#reports==0,reports[1])
+ end
+ local debuffs={}
+ for i=1,10 do debuffs[i]={icon="Spell"..i,remaining=8,duration=10,stacks=2} end
+ local function unit(id,guardian,final)
+  return {id=id,name="Long "..id.." Enemy",hp=543210,hpm=987654,awake=guardian,final=final,debuffs=debuffs}
+ end
+ local function active()
+  local out={}
+  for _,f in ipairs(created) do
+   if f.p==root and f:IsShown() and f.point and f.point[1]=="TOP" and f.point[2]==root then
+    table.insert(out,f)
+   end
+  end
+  return out
+ end
+ local function checkRows(expected)
+  local list=active()
+  assert(#list==expected,"expected "..expected.." visible rows, got "..#list)
+  local bounds={}
+  for _,f in ipairs(list) do
+   local x,y=f.point[4],-f.point[5]
+   local b={left=x-f.w/2,right=x+f.w/2,top=y,bottom=y+f.h}
+   -- Include all visible debuff icons and their time labels, not only the nominal row.
+   for _,icon in ipairs(created) do
+    if icon.p==f and icon.data and icon:IsShown() then
+     local a=icon.point
+     assert(a and a[1]=="TOPLEFT" and a[3]=="BOTTOMLEFT")
+     local bar=a[2]
+     local barTop=-bar.point[5]
+     local iconLeft=b.left+a[4]
+     local bottom=y+barTop+bar.h-a[5]+icon.h+3
+     assert(iconLeft>=b.left and iconLeft+icon.w<=b.right+.01,"debuff crossed row's width")
+     b.bottom=math.max(b.bottom,bottom)
+    end
+   end
+   -- Real name and value FontStrings occupy either different non-overlapping
+   -- lanes above a boss or the name above/health inside a guardian.
+   local name,value
+   for _,fs in ipairs(created) do
+    if fs.kind=="FontString" and fs.point and fs.point[2] and fs.point[2].p==f
+       and fs.point[2].point and fs.point[2].point[1]=="TOPLEFT" then
+     if fs.point[1]=="BOTTOMLEFT" then name=fs
+     elseif fs.point[1]=="BOTTOMRIGHT" or fs.point[1]=="CENTER" then value=fs end
+    end
+   end
+   assert(name and value,"boss row labels missing")
+   if value.point[1]=="BOTTOMRIGHT" then
+    assert(name.point[4]+name.w<=f.w-value.w,"boss name and HP lanes intersect")
+   end
+   assert(b.bottom<=root.h+.01,"row extends beyond mover")
+   table.insert(bounds,b)
+  end
+  for i=1,#bounds do for j=i+1,#bounds do
+   local a,b=bounds[i],bounds[j]
+   assert(a.right<=b.left or b.right<=a.left or a.bottom<=b.top or b.bottom<=a.top,
+      "animated boss/guardian rows intersect")
+  end end
+ end
+ -- Every visible row has ten debuffs offered, including at the narrowest width.
+ bosses={unit("B1",false,true),unit("B2",false,false)}
+ guards={unit("G1",true),unit("G2",true),unit("G3",true),unit("G4",true)}
+ step(.1);checkRows(6)
+ -- The original entrance spring must actually move on screen, not just
+ -- exist as a helper in source. It approaches the first slot smoothly.
+ local firstRow=active()[1]
+ local entrance=firstRow.point[5]
+ assert(entrance>0 and entrance<10,"boss entrance animation was removed")
+ local entranceAlpha=firstRow.alpha
+ assert(entranceAlpha>0 and entranceAlpha<1,"boss must fade in")
+ step(.05);checkRows(6)
+ assert(firstRow.point[5]>0 and firstRow.point[5]<entrance,"boss entrance did not glide")
+ assert(firstRow.alpha>entranceAlpha and firstRow.alpha<1,"entrance fade must progress during motion")
+ for i=1,30 do step(.05);checkRows(6) end
+ near(firstRow.point[5],0)
+ local firstHeight=root.h
+ assert(firstHeight>2*44,"root must grow beyond two rows")
+ -- Add/remove debuffs while units are already visible.
+ local secondRow=active()[2]
+ local oldY=secondRow.point[5]
+ bosses[1].debuffs=nil;step(.1);checkRows(6)
+ assert(secondRow.point[5]>oldY and secondRow.point[5]<oldY+22,"debuff collapse must glide")
+ for i=1,30 do step(.05);checkRows(6) end
+ assert(root.h<firstHeight)
+ near(secondRow.point[5],oldY+22)
+ local function icons(f)
+  local n=0
+  for _,icon in ipairs(created) do if icon.p==f and icon.data and icon:IsShown() then n=n+1 end end
+  return n
+ end
+ bosses[1].debuffs=debuffs;step(.1);checkRows(6);near(root.h,firstHeight)
+ assert(secondRow.point[5]<oldY+22 and secondRow.point[5]>oldY,"debuff expansion must glide, not jump")
+ assert(icons(firstRow)==0,"new icons appeared before the neighboring bar moved")
+ for i=1,40 do step(.025);checkRows(6) end
+ near(secondRow.point[5],oldY); assert(icons(firstRow)>0,"reserved debuffs did not appear")
+ -- Keep an entire dying row's slot until the original death fade completes.
+ table.remove(bosses,1);step(.1);checkRows(6)
+ assert(firstRow.alpha>0 and firstRow.alpha<1,"death fade missing")
+ near(secondRow.point[5],oldY);near(root.h,firstHeight)
+ for i=1,150 do
+  step(.05);checkRows(#active())
+  if firstRow:IsShown() then near(secondRow.point[5],oldY) end
+ end
+ checkRows(5);assert(root.h<firstHeight)
+ -- Guardian re-pairing must keep the horizontal spring, including
+ -- a lone former left-hand guardian gliding toward the center.
+ local thirdGuardian=active()[4]
+ local gx=thirdGuardian.point[4]
+ guards={guards[1],guards[2],guards[3]};step(.1);checkRows(5)
+ local crossed=false
+ for i=1,150 do
+  step(.05);checkRows(#active())
+  local x=thirdGuardian.point[4]
+  if gx<0 and x>gx and x<0 then crossed=true end
+ end
+ checkRows(4)
+ if width>=340 then assert(gx<0 and crossed and thirdGuardian.point[4]==0,"guardian re-pair slide was removed") end
+ -- Reinsert the missing guardian, including the intermediate crossing.
+ guards[4]=unit("G5",true)
+ step(.1);checkRows(#active())
+ if width>=340 then
+  assert(#active()==4,"new guardian must wait while its partner glides out of the way")
+  assert(thirdGuardian.point[4]<0 and thirdGuardian.point[4]>gx,"existing guardian must glide before the newcomer appears")
+ end
+ local appeared=false
+ for i=1,60 do
+  step(.025);checkRows(#active())
+  if #active()==5 and not appeared then
+   appeared=true
+   local newcomer
+   for _,f in ipairs(active()) do
+    if f~=thirdGuardian and f.point[4]>0 and math.abs(f.point[5]-thirdGuardian.point[5])<15 then newcomer=f end
+   end
+   if width>=340 then assert(newcomer and newcomer.alpha>0 and newcomer.alpha<1,"new guardian must fade in beside its partner") end
+  end
+ end
+ checkRows(5)
+ if width>=340 then near(thirdGuardian.point[4],gx);assert(appeared,"guardian never entered") end
+ table.insert(bosses,unit("B3",false,true));step(.1);checkRows(#active())
+ for i=1,60 do step(.025);checkRows(#active()) end
+ checkRows(6)
+ -- Clear the encounter, then exercise a real one-to-two-to-one transition
+ -- at 60 FPS, including removal of the FIRST guardian, not only the last.
+ bosses,guards={},{}
+ for i=1,150 do step(.025);checkRows(#active()) end
+ checkRows(0)
+ local function namedRow(id)
+  for _,f in ipairs(active()) do
+   for _,fs in ipairs(created) do
+    if fs.kind=="FontString" and fs.point and fs.point[2] and fs.point[2].p==f
+       and fs.text=="Long "..id.." Enemy" then return f end
+   end
+  end
+ end
+ guards={unit("Solo",true)}
+ for i=1,80 do step(1/60);checkRows(#active()) end
+ checkRows(1)
+ local solo=namedRow("Solo");assert(solo);near(solo.point[4],0)
+ guards[2]=unit("Partner",true)
+ local newcomer
+ local visibleWhileMoving=false
+ for i=1,80 do
+  step(1/60);checkRows(#active())
+  local f=namedRow("Partner")
+  if f and not newcomer then
+   newcomer=f;assert(f.alpha>0 and f.alpha<1,"paired entrant must fade")
+   if width>=340 then
+    assert(f.point[4]>0 and solo.point[4]<0,"second guardian entered before splitting")
+   end
+  end
+  if f and f.alpha<1 and f.point[4]>0 then visibleWhileMoving=true end
+ end
+ checkRows(2);assert(newcomer)
+ if width>=340 then assert(visibleWhileMoving and solo.point[4]<0 and newcomer.point[4]>0) end
+ local liveX,liveY=newcomer.point[4],newcomer.point[5]
+ guards={guards[2]}
+ local moved=false
+ for i=1,120 do
+  step(1/60);checkRows(#active())
+  if solo:IsShown() then
+   near(newcomer.point[4],liveX);near(newcomer.point[5],liveY)
+   assert(namedRow("Solo")==solo,"departing unit lost its original name during fade")
+  elseif (width>=340 and newcomer.point[4]>0 and newcomer.point[4]<liveX)
+      or (width<340 and newcomer.point[5]>liveY and newcomer.point[5]<0) then moved=true end
+ end
+ checkRows(1);assert(moved,"surviving guardian must slide after the departing one fades")
+ near(newcomer.point[4],0);near(newcomer.point[5],0)
+ -- A newcomer that disappears before its delayed fade must not leave
+ -- a ghost slot, nor prevent the surviving guardian from recentering.
+ guards[2]=unit("Transient",true)
+ for i=1,7 do step(1/60);checkRows(#active()) end
+ guards[2]=nil
+ for i=1,120 do step(1/60);checkRows(#active()) end
+ checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
+ print("PASS: boss scale, fade-slide arrivals/departures, reserved debuffs and non-overlapping live rows at width "..width)
+ return
+end
 local bannerHandler, nativeBanners, registrations, unregistrations=nil,false,0,0
 local failRegistration, failHide=false,false
 function AZS_IsHudShown(part) if part=="banners" then return nativeBanners end end

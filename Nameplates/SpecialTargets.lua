@@ -97,24 +97,17 @@ end
 
 local function IsBossOrGuardianPlate(frame)
 	local name = frame.arcaneNameplatesPlateName
-	if not name then
-		frame.arcaneNameplatesBossGuardian = false
-		frame.arcaneNameplatesBossGuardianName = nil
-		return false
-	end
-	if frame.arcaneNameplatesBossGuardianName ~= name then
+	local special = IsBossOrGuardianName(name)
+	local specialName = special and name or nil
+	if frame.arcaneNameplatesBossGuardianName ~= specialName
+			or frame.arcaneNameplatesBossGuardian ~= special then
 		frame.arcaneNameplatesDebuffUnitID = nil
 		frame.arcaneNameplatesDebuffSignature = nil
 		if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
+		frame.arcaneNameplatesBossGuardian = special
+		frame.arcaneNameplatesBossGuardianName = specialName
 	end
-	if IsBossOrGuardianName(name) then
-		frame.arcaneNameplatesBossGuardian = true
-		frame.arcaneNameplatesBossGuardianName = name
-		return true
-	end
-	frame.arcaneNameplatesBossGuardian = false
-	frame.arcaneNameplatesBossGuardianName = nil
-	return false
+	return special
 end
 
 local function UpdateBossGuardianLabel(frame)
