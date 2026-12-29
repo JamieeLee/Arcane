@@ -101,7 +101,7 @@ assert(region.calls==2 and region.point=="RIGHT")
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua")], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names"], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated"], cwd=ROOT, check=True)
-for fps in ("40", "30"):
+for fps in ("90", "40", "30"):
     subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", fps, "250"], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", "40", "250", "15"], cwd=ROOT, check=True)
 print("PASS: event-only health lifecycle and bounded dense/sparse static/animated swarm regression")

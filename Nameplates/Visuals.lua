@@ -266,24 +266,27 @@ end
 
 -- Dense, reused list of changing special plates only. A pooled hide, style
 -- reset or native fallback removes the entry in O(1); no idle plate scan.
-local animating = {}
+-- Explicit length for the directly maintained dense list (Lua 5.0).
+local animating = { n = 0 }
 local animationIndex = {}
 local animationNext = 0
 
 local function StopAnimation(frame)
 	local index = animationIndex[frame]
 	if not index then return end
-	local last = table.getn(animating)
+	local last = animating.n
 	local tail = animating[last]
 	animating[index] = tail
 	animating[last] = nil
+	animating.n = last - 1
 	animationIndex[frame] = nil
 	if index ~= last then animationIndex[tail] = index end
 end
 
 local function StartAnimation(frame)
 	if animationIndex[frame] then return end
-	local index = table.getn(animating) + 1
+	local index = animating.n + 1
+	animating.n = index
 	animating[index], animationIndex[frame] = frame, index
 end
 
@@ -329,24 +332,24 @@ local function AnimateOne(frame, now, calm, onError)
 end
 
 local function AnimationTick(now, onError)
-	local count = table.getn(animating)
+	local count = animating.n
 	if count == 0 then return end
 	if count >= ANIMATION_SWARM or now < animationNext then return end
 	animationNext = now + 0.05 - 0.00001
 	local calm = ArcaneDB and ArcaneDB.calm
 	local i = 1
-	while i <= table.getn(animating) do
+	while i <= animating.n do
 		if AnimateOne(animating[i], now, calm, onError) then i = i + 1 end
 	end
 end
 
 local function SwarmAnimationTick(now, onError)
-	local count = table.getn(animating)
+	local count = animating.n
 	if count < ANIMATION_SWARM then ResetSlice(animationSlice); return end
 	local budget = SliceBudget(animationSlice, count, now)
 	local calm = ArcaneDB and ArcaneDB.calm
 	for i = 1, budget do
-		local n = table.getn(animating)
+		local n = animating.n
 		if n == 0 then break end
 		if animationSlice.cursor > n then animationSlice.cursor = 1 end
 		local frame = animating[animationSlice.cursor]
@@ -608,13 +611,13 @@ local function GeometryOne(frame, onError)
 end
 
 local function SyncGeometry(activePlates, onError)
-	if table.getn(activePlates) >= GEOMETRY_SWARM then return end
-	for i = 1, table.getn(activePlates) do GeometryOne(activePlates[i], onError) end
+	if activePlates.n >= GEOMETRY_SWARM then return end
+	for i = 1, activePlates.n do GeometryOne(activePlates[i], onError) end
 end
 
 local function SwarmTick(activePlates, now, onError)
 	DrainHealth(now, onError)
-	local count = table.getn(activePlates)
+	local count = activePlates.n
 	if count < GEOMETRY_SWARM then
 		ResetSlice(geometrySlice)
 	else

@@ -12,7 +12,10 @@ end
 -- signature once, cache those objects, then only read the two identity strings from known frames.
 local knownPlates = {}
 local orderedPlates = {}
-local activePlates = {}
+-- Lua 5.0 table.getn scans a directly populated list with no remembered
+-- length. Maintain the dense list length on mutation instead of walking it
+-- again for every visible plate. Visuals share this same explicit count.
+local activePlates = { n = 0 }
 local activeIndex = {}
 local nextVisibilityProbe = 0
 local specialRevision = 0
@@ -20,14 +23,16 @@ local function SetActive(frame, shown)
 	local index = activeIndex[frame]
 	if shown then
 		if index then return end
-		index = table.getn(activePlates) + 1
+		index = activePlates.n + 1
+		activePlates.n = index
 		activePlates[index], activeIndex[frame] = frame, index
 	elseif index then
 		P.Visuals.CancelHealth(frame)
-		local last = table.getn(activePlates)
+		local last = activePlates.n
 		local tail = activePlates[last]
 		activePlates[index] = tail
 		activePlates[last] = nil
+		activePlates.n = last - 1
 		activeIndex[frame] = nil
 		if index ~= last then activeIndex[tail] = index end
 	end
@@ -114,7 +119,7 @@ local function RefreshDebuffs()
 		if changed then specialRevision = specialRevision + 1 end
 	end
 	local runClock = {} -- at most one run-clock read for all visible boss debuffs
-	for i = 1, table.getn(activePlates) do
+	for i = 1, activePlates.n do
 		local frame = activePlates[i]
 		if frame.arcaneNameplatesAppliedCategory == "boss" and frame:IsVisible() then
 			if P.Option("showDebuffs") then
@@ -181,24 +186,11 @@ local function ScanNameplates()
 		nextVisibilityProbe = now + 0.10
 		for i = 1, table.getn(orderedPlates) do
 			local frame = orderedPlates[i]
-			if frame:IsVisible() then
+			-- The same-frame active scan below already checks every active
+			-- slot. Reconcile only missing show notifications here.
+			if not activeIndex[frame] and frame:IsVisible() then
 				SetActive(frame, true)
-			else
-				frame.arcaneNameplatesWasShown = false
-				SetActive(frame, false)
 			end
-		end
-	end
-	local i = 1
-	while i <= table.getn(activePlates) do
-		local frame = activePlates[i]
-		if not frame:IsVisible() then
-			frame.arcaneNameplatesWasShown = false
-			SetActive(frame, false)
-		else
-			local ok, registered = SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)
-			if not ok or not registered then SafeCall("native fallback", P.State.FallbackNative, frame) end
-			i = i + 1
 		end
 	end
 
@@ -213,51 +205,64 @@ local function ScanNameplates()
 		end
 	end
 
-	for i = 1, table.getn(activePlates) do
+	-- Refresh the raw native identity, style and native masking in one
+	-- pass. The special index above reads publications, not plate identity.
+	-- Keep the same-frame identity and masking checks: late native writes
+	-- are precisely why the previous glitch fixes must not be relaxed.
+	local i = 1
+	while i <= activePlates.n do
 		local frame = activePlates[i]
-		local category = frame.arcaneNameplatesAppliedCategory
-		if not category or frame.arcaneNameplatesNameChangedPending or frame.arcaneNameplatesSpecialRevision ~= specialRevision then
-			category = P.Special.IsBossOrGuardianPlate(frame) and "boss" or "regular"
-			frame.arcaneNameplatesSpecialRevision = specialRevision
-		end
-		if frame.arcaneNameplatesNeedsStyle
-				or frame.arcaneNameplatesNameChangedPending
-				or frame.arcaneNameplatesAppliedCategory ~= category
-				or frame.arcaneNameplatesStyleRevision ~= styleRevision then
-				if not frame.arcaneNameplatesRetryAt or now >= frame.arcaneNameplatesRetryAt then
-					local ok, applied = SafeCall("plate style", ApplyKnownPlate, frame, category)
-					if not ok then
-						SafeCall("native fallback", P.State.FallbackNative, frame)
-					elseif not applied then
-						-- Native frames may be visible one or two updates before
-						-- their projected geometry/health is ready. Retry those
-						-- short-lived entries immediately, then back off. Errors
-						-- still use the ordinary half-second cooldown.
-						local attempts = (frame.arcaneNameplatesReadyRetries or 0) + 1
-						frame.arcaneNameplatesReadyRetries = attempts
-						SafeCall("native fallback", P.State.FallbackNative, frame,
-							attempts <= 3 and 0 or 0.10)
+		if not frame:IsVisible() then
+			frame.arcaneNameplatesWasShown = false
+			SetActive(frame, false)
+		else
+			local ok, registered = SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)
+			if not ok or not registered then SafeCall("native fallback", P.State.FallbackNative, frame) end
+			local category = frame.arcaneNameplatesAppliedCategory
+			if not category or frame.arcaneNameplatesNameChangedPending or frame.arcaneNameplatesSpecialRevision ~= specialRevision then
+				category = P.Special.IsBossOrGuardianPlate(frame) and "boss" or "regular"
+				frame.arcaneNameplatesSpecialRevision = specialRevision
+			end
+			if frame.arcaneNameplatesNeedsStyle
+					or frame.arcaneNameplatesNameChangedPending
+					or frame.arcaneNameplatesAppliedCategory ~= category
+					or frame.arcaneNameplatesStyleRevision ~= styleRevision then
+					if not frame.arcaneNameplatesRetryAt or now >= frame.arcaneNameplatesRetryAt then
+						local ok, applied = SafeCall("plate style", ApplyKnownPlate, frame, category)
+						if not ok then
+							SafeCall("native fallback", P.State.FallbackNative, frame)
+						elseif not applied then
+							-- Native frames may be visible one or two updates before
+							-- their projected geometry/health is ready. Retry those
+							-- short-lived entries immediately, then back off. Errors
+							-- still use the ordinary half-second cooldown.
+							local attempts = (frame.arcaneNameplatesReadyRetries or 0) + 1
+							frame.arcaneNameplatesReadyRetries = attempts
+							SafeCall("native fallback", P.State.FallbackNative, frame,
+								attempts <= 3 and 0 or 0.10)
+						end
+						frame.arcaneNameplatesNeedsStyle = nil
+						frame.arcaneNameplatesNameChangedPending = nil
 					end
-					frame.arcaneNameplatesNeedsStyle = nil
-					frame.arcaneNameplatesNameChangedPending = nil
+			end
+			-- A native level can arrive after the name/health. Apply that one
+			-- changed badge on this update, not on the slower health poll.
+			if frame.arcaneNameplatesLevelChangedPending and frame.arcaneNameplatesAppliedCategory then
+				if SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame) then
+					frame.arcaneNameplatesLevelChangedPending = nil
+				else
+					SafeCall("native fallback", P.State.FallbackNative, frame)
 				end
-		end
-		-- A native level can arrive after the name/health. Apply that one
-		-- changed badge on this update, not on the slower health poll.
-		if frame.arcaneNameplatesLevelChangedPending and frame.arcaneNameplatesAppliedCategory then
-			if SafeCall("level badge update", P.Visuals.UpdateLevelBadge, frame) then
-				frame.arcaneNameplatesLevelChangedPending = nil
-			else
+			end
+			-- The native game updates level/skull/raid/hover regions after creating the pooled plate.
+			-- Re-hide only the cached native presentation after those writes each UI update.
+			if frame.arcaneNameplatesAppliedCategory and frame.arcaneNameplatesOverlay
+					and frame.arcaneNameplatesOverlay:IsVisible() then
+				P.State.HideNativePresentation(frame)
+			elseif frame.arcaneNameplatesAppliedCategory then
 				SafeCall("native fallback", P.State.FallbackNative, frame)
 			end
-		end
-		-- The native game updates level/skull/raid/hover regions after creating the pooled plate.
-		-- Re-hide only the cached native presentation after those writes each UI update.
-		if frame.arcaneNameplatesAppliedCategory and frame.arcaneNameplatesOverlay
-				and frame.arcaneNameplatesOverlay:IsVisible() then
-			P.State.HideNativePresentation(frame)
-		elseif frame.arcaneNameplatesAppliedCategory then
-			SafeCall("native fallback", P.State.FallbackNative, frame)
+			i = i + 1
 		end
 	end
 	-- Drain changed plates after the lifecycle scan; geometry and animation

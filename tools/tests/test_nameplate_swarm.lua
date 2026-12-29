@@ -146,10 +146,36 @@ end
 local function debuffs() C.Poll.tasks["nameplates.debuffs"]() end
 local function animate() if C.Poll.tasks["nameplates.animation"] then C.Poll.tasks["nameplates.animation"](now) end end
 local function n(k) return counts[k] or 0 end
+-- Inspect only the two explicitly maintained hot lists. In upstream
+-- Lua 5.0 the old manually populated list has no stored size, so each
+-- getn visits every entry. Count calls and those implied list-entry reads
+-- as a deterministic regression metric, independent of wall-clock noise.
+local function up(fn,key)
+    if type(fn)~="function" then return nil end -- optional older baseline can predate these lists
+    for i=1,100 do
+        local k,v=debug.getupvalue(fn,i)
+        if not k then break end
+        if k==key then return v end
+    end
+end
+local activeList=up(up(driver.scripts.OnUpdate,"ScanNameplates"),"activePlates")
+local animList=up(C.Nameplates.Visuals.AnimationTick,"animating")
+local nativeGetn=table.getn
+local function traceHotLengths()
+    table.getn=function(t)
+        local size=nativeGetn(t)
+        if t==activeList or t==animList then
+            call("hotGetn")
+            if rawget(t,"n")==nil then counts.hotLengthEntries=(counts.hotLengthEntries or 0)+size+1 end
+        end
+        return size
+    end
+end
 local function benchmark()
     -- 150 foes and a high-water pool of 500 hidden slots, 120 UI frames per
     -- second. Same constant native data in both revisions; no game FPS claim.
     local active,hidden=tonumber(arg and arg[6]) or 150,500
+    traceHotLengths()
     local fps=tonumber(arg and arg[5]) or 120
     local affected=math.min(active, tonumber(arg and arg[7]) or active)
     local healthEvery=math.floor(fps/10+.5)
@@ -171,10 +197,10 @@ local function benchmark()
             height=n("heightWrite"),anchors=n("anchorWrite"),boss=n("bossAPI"),
             color=n("colorWrite"),alpha=n("alphaWrite"),visibility=n("showWrite")+n("hideWrite"),
             textures=n("create:Texture"),frames=n("create:Frame"),peakHP=peakHP,peakUV=peakUV,
-            text=n("text"),center=n("center")}
+            text=n("text"),center=n("center"),hotGetn=n("hotGetn"),hotLengthEntries=n("hotLengthEntries")}
     end
     local function report(k,t)
-        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss","color","alpha","visibility","textures","frames","peakHP","peakUV","text","center"}
+        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss","color","alpha","visibility","textures","frames","peakHP","peakUV","text","center","hotGetn","hotLengthEntries"}
         local out={}
         for _,key in ipairs(keys) do table.insert(out,key.."="..t[key]) end
         print(k.." "..table.concat(out," "))
@@ -229,7 +255,10 @@ local function benchmark()
     end
     print("swarm active="..active.." hit="..affected.." fps="..fps.." names="..tostring(opts.showShrunkName).." special-animation="..tostring(opts.animateSpecialHealth).." frames="..frames.." textures="..textures)
     report("stationary",stationary);report("combat",changed);report("reuse",spawn)
+    table.getn=nativeGetn
     if not baseline then
+        assert(stationary.hotGetn==0 and changed.hotGetn==0 and spawn.hotGetn==0,
+            "hot dense lists must not request their length on each render")
         -- Two frames/plate (bar + level badge); nine textures (seven bar
         -- regions plus badge border/background). No absent-name widgets.
         assert(frames==active*2 and textures==active*9)
@@ -376,6 +405,33 @@ reset()
 for i=1,100 do scan() end
 assert(counts.children==nil, "steady-state scans must not enumerate WorldFrame")
 assert(counts.text==8000, "visible identity checked every frame")
+-- The underlying game is free to reassert every native texture, name,
+-- level and bar's alpha. The optimized pass must keep masking on the
+-- very next update without touching the approved Arcane geometry or HP.
+local originalAnchor=regular.arcaneNameplatesOverlay.point
+local originalHP=regular.arcaneNameplatesHealthText.text
+for j=1,6 do regular.regions[j]:Show() end
+native:SetAlpha(1)
+reset();traceHotLengths();scan();table.getn=nativeGetn
+assert(n("hotGetn")==0 and n("hp")==0 and n("range")==0 and n("widthWrite")==0 and n("anchorWrite")==0)
+for j=1,6 do assert(not regular.regions[j]:IsShown(),"native pixel escaped masking on same frame") end
+assert(native:IsShown() and native:GetAlpha()==0)
+assert(regular.arcaneNameplatesOverlay.point==originalAnchor and regular.arcaneNameplatesHealthText.text==originalHP)
+assert(activeList.n==40)
+-- Silent hide/reappearance (without OnShow/OnHide) must not duplicate
+-- a slot or leave a stale identity, even when swap-removing the middle.
+regular.shown=false;scan();assert(activeList.n==39)
+regular.regions[3].text="Silent reuse";regular.regions[4].text="25";native.hp=57
+regular.shown=true;now=now+.11;scan()
+assert(activeList.n==40 and regular.arcaneNameplatesPlateName=="Silent reuse"
+    and regular.arcaneNameplatesLevelBadge.text.text=="25"
+    and regular.arcaneNameplatesHealthText.text=="57/100")
+-- Revisit all native masks on the next frame, and ensure the list is dense.
+local seen={}
+for j=1,activeList.n do assert(activeList[j] and not seen[activeList[j]]);seen[activeList[j]]=true end
+assert(activeList[activeList.n+1]==nil)
+print("PASS: same-frame native mask reassertions, unchanged geometry, silent reuse and no hot list length scans")
+
 f:Hide();f:Show();f.regions[3].text="Enemy";f.regions[4].text="7";bar.hp=13
 scan();now=now+.1;sync()
 assert(f.arcaneNameplatesAppliedCategory=="regular")
@@ -527,8 +583,10 @@ assert(specialWidth()>35 and specialWidth()<100)
 assert(sb.plateEcho:IsShown() and sb.plateFlow:IsShown() and sb.plateSpark:IsShown())
 assert(n("hp")==0 and n("range")==0)
 local before=specialWidth()
+traceHotLengths();reset()
 freshSource:SetValue(20);now=now+.05;sync();near(specialWidth(),before)
 now=now+.05;animate();assert(specialWidth()<=before)
+assert(n("hotGetn")==0);table.getn=nativeGetn
 ArcaneDB.calm=true
 now=now+.05;animate()
 assert(not sb.plateFlow:IsShown() and sb.plateSpark:IsShown())

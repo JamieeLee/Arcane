@@ -175,7 +175,7 @@ require(plate_effects.count("C.Tex(") == 3 and "CreateFrame(" not in plate_effec
         and "C.Spring(" not in plate_effects and "GetValue(" not in plate_effects
         and "GetMinMaxValues(" not in plate_effects,
         "animated special plates must only use three lazy effect regions and cached health")
-require("local animating = {}" in VISUALS and "animationIndex" in VISUALS
+require("local animating = { n = 0 }" in VISUALS and "animationIndex" in VISUALS
         and "local GEOMETRY_SWARM, ANIMATION_SWARM = 64, 40" in VISUALS
         and "local SWARM_RATE, SWARM_FRAME_CAP = 1200, 48" in VISUALS
         and "SliceBudget" in VISUALS and "P.Visuals.SwarmTick" in CONTROLLER
@@ -197,10 +197,17 @@ require("GetValue(" not in geometry and "GetMinMaxValues(" not in geometry
 require("C.BarStep(" not in VISUALS and "C.PlateBarStep(" in VISUALS
         and "UpdatePlateHealthText(frame, value, maximum)" in VISUALS,
         "nameplate health draws must use the compact bar and share the native health read")
-require("local activePlates = {}" in CONTROLLER
+require("local activePlates = { n = 0 }" in CONTROLLER
         and "P.Visuals.SyncGeometry, activePlates" in CONTROLLER
         and "P.State.RefreshIdentity, frame" in CONTROLLER,
         "hidden pooled plates must be excluded from identity and health jobs")
+require("table.getn(activePlates)" not in CONTROLLER + VISUALS
+        and "table.getn(animating)" not in VISUALS
+        and "activePlates.n = index" in CONTROLLER
+        and "activePlates.n = last - 1" in CONTROLLER
+        and "animating.n = index" in VISUALS
+        and "animating.n = last - 1" in VISUALS,
+        "dense hot lists must maintain their length without Lua 5.0 repeated prefix scans")
 require("C.SetPartScale(overlay" not in VISUALS and "P.Visuals.IsDrawable" in VISUALS,
         "projected native plate overlays must retain native coordinate scale and validate geometry")
 require("bar:SetAlpha(0)" in STATE and "bar:Hide()" not in STATE,
