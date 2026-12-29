@@ -19,9 +19,7 @@ local root
 local S = { seen = {}, healSeen = {}, healPending = 0, primed = false, gather = 0, pending = 0, pool = {}, live = {}, broken = false, maxHp = 1 }
 
 local function Phase()
-	if type(AZS_GetPhase) ~= "function" then return nil end
-	local ok, phase = pcall(AZS_GetPhase)
-	return ok and phase or nil
+	return C.RunPhase()
 end
 
 -- what is new on one of the game's lists since the last look: the damage taken ({ source, dmg })

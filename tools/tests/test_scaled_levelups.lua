@@ -128,5 +128,12 @@ stored=0;for i=1,10 do tick() end;assert(not root.visible)
 stored=5;tick();assert(root.visible and root.count.text=="5")
 native=false;C.sync();assert(not owned and not root.visible and not C.part.get())
 C.part.set(true);assert(native and owned);tick();assert(root.visible and root.count.text=="5")
+AZS_RUN={sl=5}
+local nativeReads=reads
+for i=1,120 do clock=clock+1/120;arg1=1/120;driver.scripts.OnUpdate() end
+assert(reads==nativeReads,"native published stored levels must not call getter")
+AZS_RUN.sl=6;clock=clock+1/120;arg1=1/120;driver.scripts.OnUpdate()
+assert(root.count.text=="6" and reads==nativeReads,"native level-up count must update immediately")
+AZS_RUN.sl=0;for i=1,10 do tick() end;assert(not root.visible)
 for _,t in ipairs(root.textures) do assert(not string.find(t.file,"Book") and not string.find(t.file,"Tome")) end
 print("PASS count, native setting sync, click, zero-level visibility, top jewel centered anchor and isolated saved-position migration, actual binding changes, unbound action, and geometry")

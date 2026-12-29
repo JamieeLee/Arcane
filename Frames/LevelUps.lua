@@ -97,8 +97,18 @@ local function Theme(pal)
 end
 
 local function Step(dt, now)
-	-- Sample the count independently of the fully frame-driven glow.
-	if not S.readAt or now >= S.readAt then
+	-- The native getter is just the published run's sl field. Watch that
+	-- count (including same-stamp replacements) without entering the game
+	-- API on every render; older clients retain the bounded fallback.
+	local run = AZS_RUN
+	local stored = type(run) == "table" and tonumber(run.sl) or nil
+	if stored ~= nil then
+		S.readAt = nil
+		if stored ~= S.n then
+			if stored > S.n then S.pop = now end
+			S.n = stored
+		end
+	elseif not S.readAt or now >= S.readAt then
 		local n = Waiting()
 		if n > S.n then S.pop = now end -- one more: it pulses
 		S.n, S.readAt = n, now + 1 / 30 - 0.00001

@@ -570,7 +570,7 @@ end
 
 local function Step(dt)
 	local now = GetTime()
-	local phase = type(AZS_GetPhase) == "function" and Call(AZS_GetPhase) or nil
+	local phase = C.RunPhase()
 	local inRun = phase and SHOWN[phase]
 	local runTime = Call(AZS_GetRunTime)
 	-- Phase is the game's contract for whether its run data is live. Avoid
@@ -824,7 +824,7 @@ end)
 function C.BossProbe()
 	local function Count(list) return type(list) == "table" and table.getn(list) or 0 end
 	local run = type(AZS_RUN) == "table" and AZS_RUN or {}
-	local phase = Call(AZS_GetPhase)
+	local phase = C.RunPhase()
 	C.Print("Boss probe: phase=" .. tostring(phase) .. " enabled=" .. tostring(db and db.enabled)
 		.. " guardians=" .. tostring(db and db.guardians) .. " rows=" .. tostring(S.n)
 		.. " visible=" .. tostring(root and root:IsShown()) .. " reads=" .. tostring(S.reads))

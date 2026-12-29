@@ -322,7 +322,7 @@ end
 
 local function Step(dt)
 	local now = GetTime()
-	local phase = Call(AZS_GetPhase)
+	local phase = C.RunPhase()
 	local luck, level, sample = nil, nil, false
 	if db.enabled then luck, level, sample = Values(phase) end
 	Watch(luck, sample)

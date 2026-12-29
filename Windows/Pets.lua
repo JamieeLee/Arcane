@@ -15,7 +15,8 @@ local DEFAULTS = { enabled = true, scale = 1 }
 local K = { slot = 30, face = 34, skill = 22, gap = 4, pad = 7, under = 9, rowGap = 12,
 	columns = 5, actions = 10, skills = 4, groups = 4 }
 local ART = C.ART
-local READ_EVERY = 0.10 -- data refresh, not animation cadence
+local READ_EVERY = 0.10 -- legacy fallback and cached label cadence
+local ACTION_RECONCILE = 1 -- safe recovery if a native pet action event is lost
 local EMPTY = {}
 local ROUND_STEPS = 20 -- same slice geometry as Controller's circular pet slots
 
@@ -99,7 +100,8 @@ end
 
 local db
 local root
-local S = { slots = {}, alpha = 0, broken = false, n = 0, actions = 0, readAt = 0 }
+local S = { slots = {}, alpha = 0, broken = false, n = 0, actions = 0, readAt = 0,
+	petsDirty = true, actionsDirty = true, cooldownDirty = true, labelsAt = 0, skillWatch = {} }
 
 ------------------------------------------------------------------------ what there is
 -- the game's pet buttons: { index, name, icon, active, auto, autoAllowed } each, or nil for none
@@ -117,6 +119,18 @@ local function Actions()
 		end
 	end
 	return out
+end
+
+-- A repair poll may refresh cooldown metadata without touching the layout.
+local function ActionsChanged(a, b)
+	if not a or not b then return a ~= b end
+	if table.getn(a) ~= table.getn(b) then return true end
+	for i = 1, table.getn(a) do
+		local x, y = a[i], b[i]
+		if x.index ~= y.index or x.name ~= y.name or x.icon ~= y.icon
+			or x.active ~= y.active or x.auto ~= y.auto or x.autoAllowed ~= y.autoAllowed then return true end
+	end
+	return false
 end
 
 -- your summons by kind, each with the skills the meter saw it use
@@ -257,7 +271,7 @@ local function NewSlot(i)
 		elseif type(CastPetAction) == "function" then
 			C.Call(CastPetAction, s.index)
 		end
-		S.readAt = 0 -- reflect a clicked action on the next frame
+		S.readAt, S.actionsDirty = 0, true -- reflect a clicked action on the next frame
 	end)
 	b:SetScript("OnEnter", function()
 		if not GameTooltip or C.unlocked then return end
@@ -320,9 +334,14 @@ local function EmptySize()
 	C.Size(root, K.slot + 2 * K.pad, K.slot + 2 * K.pad + K.under)
 end
 
-local function ReadPets()
-	local actions = Actions()
-	local groups = not actions and Groups()
+local function HitValue(w)
+	local hit = C.hitValues
+	return hit and (hit[w.key or ""] or hit[w.name or ""] or hit[w.normalized or ""])
+end
+
+local function ReadPets(actions, groups, groupClock)
+	S.skillWatch, S.hasTimed = {}, false
+	S.skillSource, S.skillLang = C.petSkills, C.langStamp
 	if not actions and not groups then
 		if S.n > 0 then
 			for i = 1, S.n do C.Vis(S.slots[i].button, false) end
@@ -372,21 +391,27 @@ local function ReadPets()
 			local at, line = NextCell(K.face)
 			local s = Put(n, at, K.face, "summon", line, rowHeight)
 			s.name, s.n, s.left = grp.name, tonumber(grp.count) or 1, tonumber(grp.remaining)
+			s.ends = s.left and groupClock and (groupClock + s.left) or nil
+			if s.ends then S.hasTimed = true end
 			CircleTexture(s, Face(grp))
 			CircleCooldown(s, 0)
 			C.Vis(s.glow, false)
 			C.SetText(s.count, (s.n > 1) and tostring(s.n) or "")
-			C.SetText(s.time, s.left and tostring(math.ceil(s.left)) or "")
+			s.lastSecond = s.left and math.ceil(s.left) or nil
+			C.SetText(s.time, s.lastSecond and tostring(s.lastSecond) or "")
 			-- only the skills whose hits have been seen: a value we can't read isn't shown (a buff such
 			-- as Bestial Wrath deals none of its own; one the game reports apart never shows up here)
 			local all = SkillsOf(grp, skills[grp.key] or skills[grp.name])
 			local list = {}
 			for k = 1, table.getn(all) do
-				local hv = C.hitValues and (C.hitValues[all[k].key or ""] or C.hitValues[all[k].name or ""]
-					or C.hitValues[C.SkillKey(all[k].name) or ""])
-				if hv and hv.last then
-					all[k].hv = hv
-					table.insert(list, all[k])
+				local w = all[k]
+				w.normalized = C.SkillKey(w.name)
+				local hv = HitValue(w)
+				w.available = hv and hv.last ~= nil or false
+				table.insert(S.skillWatch, w)
+				if w.available then
+					w.hv = hv
+					table.insert(list, w)
 				end
 			end
 			s.hasSkills = table.getn(list) > 0
@@ -400,6 +425,7 @@ local function ReadPets()
 				local at, line = NextCell(cell)
 				local sk = Put(n, at + math.floor((cell - K.skill) / 2), K.skill, "skill", line, rowHeight)
 				sk.name, sk.value, sk.hv, sk.does = C.L(list[k].name), hv.last, hv, list[k].does
+				list[k].slot, list[k].cell = sk, cell
 				CircleTexture(sk, list[k].icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 				CircleCooldown(sk, 0)
 				C.Vis(sk.glow, false)
@@ -417,14 +443,97 @@ local function ReadPets()
 	end
 end
 
-local function Step(dt, now)
-	-- Summon/action reads rebuild the layout and skill lists. Read at 10 Hz
-	-- rather than doing that work at render FPS.
-	-- Cooldown sweep and card fade still follow every render update.
-	if now >= S.readAt then
-		S.readAt = now + READ_EVERY
-		ReadPets()
+-- Summon membership is published through AZSPETS. Time left is derived
+-- from the pause-aware run clock and the cached expiry, without rebuilding
+-- the native list. Hit labels update in place unless membership, availability
+-- or the actual measured cell width changes.
+local function RefreshLabels()
+	local runClock = S.hasTimed and tonumber(C.Call(AZS_GetRunTime)) or nil
+	if runClock then
+		for i = 1, S.n do
+			local s = S.slots[i]
+			if s.kind == "summon" and s.ends then
+				s.left = math.max(0, s.ends - runClock)
+				local sec = math.ceil(s.left)
+				if s.lastSecond ~= sec then
+					s.lastSecond = sec
+					C.SetText(s.time, tostring(sec))
+				end
+			end
+		end
 	end
+	for i = 1, table.getn(S.skillWatch) do
+		local w = S.skillWatch[i]
+		local hv = HitValue(w)
+		local available = hv and hv.last ~= nil or false
+		if available ~= w.available then return true end
+		local slot = w.slot
+		if slot and hv then
+			if slot.value ~= hv.last then
+				C.SetText(slot.time, Compact(hv.last))
+				local cell = math.max(K.skill, math.ceil(C.TextWidth(slot.time) + 3))
+				if cell ~= w.cell then return true end
+				slot.value = hv.last
+			end
+			slot.hv = hv -- tooltip sees current values even when the label is unchanged
+		end
+	end
+	return false
+end
+
+local function RefreshPets(now)
+	-- The documented table is replaced on AZSPETS. Identity and timestamp
+	-- checks cover a missed script; the event also covers same-stamp refreshes.
+	local published = type(AZS_PETS) == "table"
+	if not published then
+		-- Legacy clients without the publication need the original bounded read.
+		if now >= S.readAt or S.actionsDirty or S.petsDirty then
+			S.readAt = now + READ_EVERY
+			S.actionsDirty, S.petsDirty, S.cooldownDirty = false, false, false
+			local actions = Actions()
+			ReadPets(actions, not actions and Groups(), nil)
+		end
+		return
+	end
+	if S.petTable ~= AZS_PETS or S.petStamp ~= AZS_PETS_UPDATED then
+		S.petsDirty = true
+	end
+	local rebuild = false
+	if S.actionsDirty or now >= S.readAt then
+		S.actionsDirty, S.readAt = false, now + ACTION_RECONCILE
+		local actions = Actions()
+		-- No action bar, previously none: no structural work.
+		if ActionsChanged(actions, S.nativeActions) or (actions and S.actions == 0) then rebuild = true end
+		S.cooldownDirty = true
+		S.nativeActions = actions
+	end
+	if S.petsDirty then
+		S.petsDirty, S.petTable, S.petStamp = false, AZS_PETS, AZS_PETS_UPDATED
+		S.groupClock = tonumber(C.Call(AZS_GetRunTime))
+		S.groups = Groups()
+		if not S.nativeActions then rebuild = true end
+	end
+	if S.cooldownDirty then
+		S.cooldownDirty = false
+		if not rebuild then
+			for i = 1, S.actions do ReadCooldown(S.slots[i]) end
+		end
+	end
+	if not S.nativeActions and S.groups then
+		if S.skillSource ~= C.petSkills or S.skillLang ~= C.langStamp then rebuild = true end
+		if not rebuild and now >= S.labelsAt then rebuild = RefreshLabels() end
+	end
+	if rebuild then
+		ReadPets(S.nativeActions, not S.nativeActions and S.groups, S.groupClock)
+		if not S.nativeActions and S.groups then RefreshLabels() end
+		S.labelsAt = now + READ_EVERY
+	elseif now >= S.labelsAt then
+		S.labelsAt = now + READ_EVERY
+	end
+end
+
+local function Step(dt, now)
+	RefreshPets(now)
 	for i = 1, S.actions do Cooldown(S.slots[i], now) end
 	local want = (S.n > 0) and (1 - C.cardsFade) or 0
 	S.alpha = C.Toward(S.alpha, want, 8, dt)
@@ -438,7 +547,8 @@ local function Step(dt, now)
 end
 
 local function Apply()
-	S.readAt = 0
+	S.readAt, S.labelsAt = 0, 0
+	S.petsDirty, S.actionsDirty, S.cooldownDirty = true, true, true
 	if not db.enabled then
 		S.n, S.actions = 0, 0
 		EmptySize()
@@ -478,6 +588,28 @@ C.OnInit(function()
 		end
 	end
 	local driver = CreateFrame("Frame", "ArcanePetBarDriver")
+	-- Stock pet actions have separate metadata and cooldown events. This
+	-- client exposes the names, but retain a one-second repair probe rather
+	-- than assuming every native client emits every event.
+	for _, ev in ipairs({ "CHAT_MSG_ADDON", "UNIT_PET", "PET_BAR_UPDATE",
+		"PET_BAR_UPDATE_COOLDOWN", "PLAYER_ENTERING_WORLD" }) do
+		pcall(driver.RegisterEvent, driver, ev)
+	end
+	driver:SetScript("OnEvent", function()
+		if event == "CHAT_MSG_ADDON" then
+			if arg1 == "AZSPETS" then
+				S.petsDirty = true
+			elseif arg1 == "AZSZONE" then
+				S.petsDirty, S.actionsDirty = true, true
+			end
+		elseif event == "PET_BAR_UPDATE_COOLDOWN" then
+			S.cooldownDirty = true
+		elseif event == "PET_BAR_UPDATE" then
+			S.actionsDirty = true
+		elseif event ~= "UNIT_PET" or arg1 == "player" then
+			S.petsDirty, S.actionsDirty = true, true
+		end
+	end)
 	driver:SetScript("OnUpdate", function()
 		if S.broken or not db.enabled then return end
 		local dt = arg1 or 0
@@ -494,7 +626,10 @@ C.OnInit(function()
 	Apply()
 end)
 
-C.OnWorld(function() S.readAt = 0 end)
+C.OnWorld(function()
+	S.readAt, S.labelsAt = 0, 0
+	S.petsDirty, S.actionsDirty, S.cooldownDirty = true, true, true
+end)
 
 C.RegisterPart({
 	key = "pets", name = "Pet bar",

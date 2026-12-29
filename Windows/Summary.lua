@@ -70,7 +70,7 @@ end
 
 local function Show(e, now)
 	Fill(e)
-	S.openedAt = now
+	S.openedAt, S.countedUp = now, false
 	S.closed = false
 	C.Vis(root, true)
 end
@@ -80,13 +80,22 @@ local function Close()
 end
 
 local function Step(dt, now)
-	local phase = type(AZS_GetPhase) == "function" and C.Call(AZS_GetPhase) or nil
-	-- No documented summary-change event exists. Check on phase changes
-	-- immediately, then at five Hz while waiting for the native result.
-	-- The already opened panel keeps its own values and animates every frame.
-	if S.summaryAt == nil or now >= S.summaryAt or phase ~= S.lastPhase then
+	local phase = C.RunPhase()
+	-- AZSEND replaces AZS_END before the addon event is delivered. Observe
+	-- reference/stamp changes too, for initial load, missed events and
+	-- same-timestamp publications. Only old clients without this table
+	-- require the bounded getter fallback.
+	local published = type(AZS_END) == "table"
+	if S.summaryDirty or S.endTable ~= AZS_END or S.endStamp ~= AZS_END_UPDATED
+		or phase ~= S.lastPhase or (not published and (not S.summaryAt or now >= S.summaryAt)) then
+		S.summaryDirty, S.endTable, S.endStamp = false, AZS_END, AZS_END_UPDATED
 		S.summaryAt = now + 0.2
-		local e = C.Call(AZS_GetRunSummary)
+		local e
+		if published then
+			if AZS_END.result then e = AZS_END end
+		else
+			e = C.Call(AZS_GetRunSummary)
+		end
 		S.nativeSummary = type(e) == "table" and e or nil
 		S.nativeKey = S.nativeSummary and SummaryKey(S.nativeSummary) or nil
 	end
@@ -135,10 +144,13 @@ local function Step(dt, now)
 	end
 	C.Vis(root, true)
 	C.Alpha(root, S.alpha)
-	local k = C.Smooth(((now - (S.openedAt or now)) / COUNT_UP))
-	for i = 1, table.getn(ROWS) do
-		local row = ROWS[i]
-		C.SetText(root.rows[i].value, Value(row, S.values[row.field], k))
+	if not S.countedUp then
+		local k = C.Smooth(((now - (S.openedAt or now)) / COUNT_UP))
+		for i = 1, table.getn(ROWS) do
+			local row = ROWS[i]
+			C.SetText(root.rows[i].value, Value(row, S.values[row.field], k))
+		end
+		S.countedUp = k == 1
 	end
 end
 
@@ -189,6 +201,7 @@ local function Build()
 end
 
 local function Apply()
+	S.summaryDirty = true
 	if not db.enabled then
 		S.alpha = 0
 		C.Vis(root, false)
@@ -199,6 +212,10 @@ C.OnInit(function()
 	db = C.DB("summary", DEFAULTS)
 	Build()
 	local driver = CreateFrame("Frame", "ArcaneSummaryDriver")
+	driver:RegisterEvent("CHAT_MSG_ADDON")
+	driver:SetScript("OnEvent", function()
+		if arg1 == "AZSEND" or arg1 == "AZSZONE" then S.summaryDirty = true end
+	end)
 	driver:SetScript("OnUpdate", function()
 		if S.broken or not db.enabled then return end
 		local dt = arg1 or 0
@@ -214,6 +231,7 @@ C.OnInit(function()
 end)
 
 C.OnWorld(function()
+	S.summaryDirty = true
 	if root and type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
 end)
 

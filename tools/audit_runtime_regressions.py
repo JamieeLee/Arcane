@@ -72,6 +72,15 @@ local function up(fn,key)
     end
 end
 assert(table.getn(up(driver.OnUpdate,"ordered"))==0,"legacy poll list contains stale length")
+local calls,scans=0,0
+p.Add("idle",10,function() calls=calls+1 end)
+local getn=table.getn
+table.getn=function(t) scans=scans+1;return getn(t) end
+for i=1,120 do driver.OnUpdate() end
+assert(scans==0 and calls==0,"idle poll scheduler walked jobs")
+p.Kick("idle");p.Kick("idle");driver.OnUpdate();assert(calls==1)
+table.getn=getn
+p.Remove("idle")
 ''')
 
 run("memoized anchors distinguish relative points and skip true repeats", r'''
@@ -111,5 +120,7 @@ subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "minimap-ev
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "number-events"], cwd=ROOT, check=True)
 
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "pet-layout"], cwd=ROOT, check=True)
+for scenario in ("native-pet-events", "summary-events"):
+    subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), scenario], cwd=ROOT, check=True)
 
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "unit-events"], cwd=ROOT, check=True)

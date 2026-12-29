@@ -142,7 +142,7 @@ local function CollectPlayer()
 	if runDirty or not runSeen or runStamp ~= AZS_RUN_UPDATED then
 		runSeen, runStamp, runDirty = true, AZS_RUN_UPDATED, false
 		local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY_RUN
-		local phase = Call(AZS_GetPhase)
+		local phase = C.RunPhase()
 		data.inRun = phase == "playing" or phase == "choosing" or phase == "paused" or phase == "dead" or phase == "victory"
 		data.run = run
 	end

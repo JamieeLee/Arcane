@@ -721,7 +721,7 @@ local function ReadLive()
 	R.ok = false
 	if type(AZS_GetPhase) ~= "function" then return end
 	local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY
-	local phase = Call(AZS_GetPhase)
+	local phase = AUI.RunPhase()
 	R.phase = phase
 	-- A new run's zone comes in before anyone moves ("Move to begin", a party gathering): until
 	-- the clock starts, the bar already shows, at 0:00. Any zone seen in another phase is old.

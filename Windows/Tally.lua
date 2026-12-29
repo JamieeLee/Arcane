@@ -178,8 +178,9 @@ local function StepCell(c, v, dt, now, gold)
 		c.shown = c.shown + (target - c.shown) * (1 - math.exp(-dt * 12))
 		if math.abs(target - c.shown) < 0.5 then c.shown = target end
 	end
-	local text = (c.numNow ~= c.shown) and Number(c.shown) or c.textNow
-	c.numNow = c.shown
+	local rounded = math.floor(c.shown + 0.5)
+	local text = (c.numNow ~= rounded) and Number(rounded) or c.textNow
+	c.numNow = rounded
 	if c.textNow ~= text then
 		c.textNow = text
 		C.SetText(c.text, text)
@@ -214,7 +215,7 @@ end
 
 local function Step(dt)
 	local now = GetTime()
-	local phase = Call(AZS_GetPhase)
+	local phase = C.RunPhase()
 	local vals, sample = nil, false
 	if db.enabled then vals, sample = Values(phase) end
 

@@ -261,15 +261,25 @@ end
 local IconKey -- forward declaration: counters run before the loadout helpers
 
 local function TotemCounts()
-	if type(AZS_GetTotems) ~= "function" then return nil end
-	local ok, list = pcall(AZS_GetTotems)
-	if not ok or type(list) ~= "table" then return nil end
+	local list
+	local published = type(AZS_TOTEMS) == "table"
+	if published then
+		if not S.totemsDirty and S.totemTable == AZS_TOTEMS and S.totemStamp == AZS_TOTEMS_UPDATED then
+			return S.totemCounts
+		end
+		list = AZS_TOTEMS
+	else
+		list = Call(AZS_GetTotems)
+	end
+	S.totemsDirty, S.totemTable, S.totemStamp = false, AZS_TOTEMS, AZS_TOTEMS_UPDATED
+	if type(list) ~= "table" then S.totemCounts = nil; return nil end
 	local out = {}
 	for i = 1, table.getn(list) do
 		local t = list[i]
 		local key = type(t) == "table" and IconKey(t.icon)
 		if key then out[key] = (out[key] or 0) + (tonumber(t.count) or 0) end
 	end
+	S.totemCounts = out
 	return out
 end
 
@@ -290,7 +300,10 @@ local function StepCounts(now, totems)
 		if not lasts then
 			for k = table.getn(s.casts), 1, -1 do table.remove(s.casts, k) end
 		end
-		C.SetText(s.active, (n > 0) and tostring(n) or "")
+		if s.activeCount ~= n then
+			s.activeCount = n
+			C.SetText(s.active, (n > 0) and tostring(n) or "")
+		end
 	end
 end
 
@@ -487,7 +500,7 @@ local function StepSlot(s, now, dt, pal)
 			C.Vis(s.shade, false)
 			C.Vis(s.edge, false)
 		else
-			s.shade:SetHeight(h)
+			if s.shadeHeight ~= h then s.shade:SetHeight(h); s.shadeHeight = h end
 			C.Vis(s.shade, true)
 			C.Place(s.edge, "CENTER", s.button, "TOP", 0, -(s.size - s.inner) * 0.5 - h)
 			local g = pal.glow
@@ -498,11 +511,19 @@ local function StepSlot(s, now, dt, pal)
 		-- skills show theirs too)
 		if s.cdDur >= 0.5 then
 			if left > 3 then
-				C.SetText(s.text, tostring(math.ceil(left - 0.01)))
-				C.TextColor(s.text, 1, 1, 1)
+				local value = math.ceil(left - 0.01)
+				if s.textStep ~= value or s.textTenths then
+					s.textStep, s.textTenths = value, false
+					C.SetText(s.text, tostring(value))
+					C.TextColor(s.text, 1, 1, 1)
+				end
 			else
-				C.SetText(s.text, string.format("%.1f", math.max(0.1, math.ceil(left * 10 - 0.01) / 10)))
-				C.TextColor(s.text, 0.98, 0.85, 0.52)
+				local value = math.max(1, math.ceil(left * 10 - 0.01))
+				if s.textStep ~= value or not s.textTenths then
+					s.textStep, s.textTenths = value, true
+					C.SetText(s.text, string.format("%.1f", value / 10))
+					C.TextColor(s.text, 0.98, 0.85, 0.52)
+				end
 			end
 			C.Vis(s.text, true)
 		else
@@ -693,7 +714,7 @@ local function Step(dt)
 		root:SetAlpha(k)
 		if k < 0.01 then root:Hide() else root:Show() end
 	end
-	local phase = Call(AZS_GetPhase)
+	local phase = C.RunPhase()
 	local frozen = phase and FROZEN[phase] and true or false
 	if frozen then
 		if not S.freezeAt then S.freezeAt = real end
@@ -731,7 +752,7 @@ local function Step(dt)
 		UpdateRanks()
 	end
 	S.countClock = (S.countClock or 0) - dt
-	if S.countClock <= 0 then
+	if S.countClock <= 0 or S.totemsDirty or S.totemTable ~= AZS_TOTEMS or S.totemStamp ~= AZS_TOTEMS_UPDATED then
 		S.countClock = 0.2
 		StepCounts(now, TotemCounts())
 	end
@@ -783,7 +804,7 @@ local function Apply()
 		C.TakeHud("build")
 		C.HideStock("MainMenuBar")
 		root:Show()
-		S.xpDirty, S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true, true
+		S.xpDirty, S.abilitiesDirty, S.jewelryDirty, S.spellsDirty, S.totemsDirty = true, true, true, true, true
 		S.cardsK = nil -- the next step puts it where the cards want it (away, if they're up)
 	else
 		C.ReleaseHud("build")
@@ -867,7 +888,7 @@ C.OnInit(function()
 	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:SetScript("OnEvent", function()
 		if event == "PLAYER_ENTERING_WORLD" then
-			S.xpDirty, S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true, true
+			S.xpDirty, S.abilitiesDirty, S.jewelryDirty, S.spellsDirty, S.totemsDirty = true, true, true, true, true
 		elseif event == "PLAYER_XP_UPDATE" or (event == "UNIT_LEVEL" and arg1 == "player") then
 			S.xpDirty = true
 		elseif event == "ACTIONBAR_SLOT_CHANGED" then
@@ -880,7 +901,10 @@ C.OnInit(function()
 			S.jewelryDirty = true
 		elseif event == "CHAT_MSG_ADDON" and arg1 == "AZSSPELLS" then
 			S.spellsDirty = true
+		elseif event == "CHAT_MSG_ADDON" and arg1 == "AZSTOTEMS" then
+			S.totemsDirty = true
 		elseif event == "CHAT_MSG_ADDON" and arg1 == "AZSZONE" then
+			S.totemsDirty = true
 			S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true
 		end
 	end)
@@ -908,7 +932,7 @@ C.OnWorld(function()
 		C.HideStock("MainMenuBar")
 	end
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
-	S.lvl, S.wrap, S.paceAt, S.xpDirty = nil, false, nil, true
+	S.lvl, S.wrap, S.paceAt, S.xpDirty, S.totemsDirty = nil, false, nil, true, true
 	S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true
 	xp.snap = true
 	Levels()

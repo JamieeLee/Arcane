@@ -380,7 +380,7 @@ end
 
 local function Step(dt)
 	local now = GetTime()
-	local phase = Call(AZS_GetPhase)
+	local phase = C.RunPhase()
 	local list = AZS_CHESTS
 	Notice(list, now, dt, phase)
 	Flag(dt)

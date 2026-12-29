@@ -60,11 +60,7 @@ do
 	watch:SetScript("OnUpdate", function()
 		local dt = arg1 or 0
 		if dt > 0.1 then dt = 0.1 end
-		local up = false
-		if type(AZS_GetPhase) == "function" then
-			local ok, phase = pcall(AZS_GetPhase)
-			up = ok and phase == "choosing"
-		end
+		local up = C.RunPhase() == "choosing"
 		C.cardsUp = up
 		C.cardsFade = C.Toward(C.cardsFade, up and 1 or 0, up and 10 or 6, dt)
 	end)

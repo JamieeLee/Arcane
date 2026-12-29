@@ -43,9 +43,7 @@ end)
 local menu = { pausedAt = -10, hideNext = false, done = false }
 
 local function Paused()
-	if type(AZS_GetPhase) ~= "function" then return false end
-	local ok, phase = pcall(AZS_GetPhase)
-	return ok and phase == "paused"
+	return C.RunPhase() == "paused"
 end
 
 local function GuardGameMenu()

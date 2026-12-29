@@ -18,6 +18,15 @@ function C.Call(fn, a, b)
 	return nil
 end
 
+-- The current client's phase getter returns AZS_RUN.ph directly. Prefer
+-- the published value in hot render paths; keep the protected getter for
+-- older/partial clients that do not publish a phase.
+function C.RunPhase()
+	local run = AZS_RUN
+	if type(run) == "table" and run.ph ~= nil then return run.ph end
+	return C.Call(AZS_GetPhase)
+end
+
 ------------------------------------------------------------------------ icons by name
 -- Spell icons the damage numbers have seen, by the spell's name: for meter lines that come by
 -- name only (the game's older meter getters).

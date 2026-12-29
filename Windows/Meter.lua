@@ -1396,7 +1396,7 @@ end
 
 local function Step(dt)
 	local now = GetTime()
-	local phase = Call(AZS_GetPhase)
+	local phase = C.RunPhase()
 	local want = ((db.enabled and db.shown and phase ~= nil) or (db.enabled and C.unlocked)) and not C.cardsUp
 	S.alpha = C.Toward(S.alpha, want and 1 or 0, 8, dt)
 	if want and S.alpha > 0.995 then S.alpha = 1 end

@@ -355,6 +355,90 @@ if arg and arg[1]=="pet-layout" then
  print("PASS: pet portrait/ability/action sizes, matching bronze ring, row geometry, cooldown/clicks, pool reuse, independent scale, and default/custom party anchors")
  return
 end
+-- Native event paths: no list recreation during stable frames, even while
+-- countdowns, hits and cooldown sweeps continue to refresh.
+if arg and arg[1]=="native-pet-events" then
+ local now,runClock,groupReads,actionReads,cdReads=1,10,0,0,0
+ GetTime=function() return now end
+ AZS_GetRunTime=function() return runClock end
+ AZS_PETS={};AZS_PETS_UPDATED=1
+ local groups={{key="wolf",name="Wolf",count=2,remaining=13}}
+ AZS_GetSummonGroups=function() groupReads=groupReads+1;return groups end
+ local actionBar=false
+ PetHasActionBar=function() return actionBar end
+ GetPetActionInfo=function(i) actionReads=actionReads+1;if i==1 then return "Bite",nil,"BiteIcon",false,1,nil,nil end end
+ GetPetActionCooldown=function(i) cdReads=cdReads+1;return now,2,1 end
+ C.hitValues={Bite={last=456}}
+ ArcanePlayer=region(UIParent,"ArcanePlayer","Frame")
+ for _,init in ipairs(C.inits) do
+  if debug.getinfo(init,"S").source=="@Windows/Pets.lua" then init() end
+ end
+ local driver=ArcanePetBarDriver
+ local st
+ for i=1,100 do local n,v=debug.getupvalue(driver.scripts.OnUpdate,i);if not n then break end;if n=="S" then st=v;break end end
+ assert(st)
+ local function tick(n)
+  for i=1,n do now=now+1/60;arg1=1/60;driver.scripts.OnUpdate();assert(not st.broken) end
+ end
+ local function fire(e,a) event,arg1=e,a;driver.scripts.OnEvent() end
+ tick(1)
+ assert(groupReads==1 and st.slots[1].time.text=="13" and st.slots[2].time.text=="456")
+ local watch=st.skillWatch
+ tick(120);assert(groupReads==1 and st.skillWatch==watch and st.slots[1].time.text=="13")
+ runClock=11;tick(8);assert(st.slots[1].time.text=="12","run clock countdown stopped")
+ C.hitValues.Bite.last=999;tick(8);assert(st.slots[2].time.text=="999" and st.skillWatch==watch)
+ C.hitValues["Kill Command"]={last=360};tick(8);assert(st.n==3 and st.skillWatch~=watch)
+ groups[1].count=3;groups[1].remaining=12
+ fire("CHAT_MSG_ADDON","AZSPETS");fire("CHAT_MSG_ADDON","AZSPETS");tick(1)
+ assert(groupReads==2 and st.slots[1].count.text=="3","same-stamp publications must coalesce")
+ AZS_PETS={};groups={};tick(1);assert(groupReads==3 and st.n==0)
+ actionBar=true;fire("UNIT_PET","player");tick(1)
+ assert(st.actions==1 and actionReads==10)
+ local a,c=actionReads,cdReads
+ tick(15);assert(actionReads==a and cdReads==c)
+ fire("PET_BAR_UPDATE_COOLDOWN");tick(1);assert(actionReads==a and cdReads==c+1)
+ watch=st.skillWatch;tick(60)
+ assert(actionReads==a+10 and st.skillWatch==watch,"repair probe rebuilt unchanged actions")
+ local part
+ for _,p in ipairs(C.parts) do if p.key=="pets" then part=p end end
+ part.set(false);a=actionReads;tick(120);assert(actionReads==a)
+ part.set(true);tick(1);assert(st.actions==1 and ArcanePetBar.visible)
+ print("PASS: published pet groups, pause-aware labels, hit updates, coalesced events, action/cooldown separation and repair probes")
+ return
+end
+if arg and arg[1]=="summary-events" then
+ local now,reads,phaseReads=1,0,0
+ GetTime=function() return now end
+ AZS_RUN={ph="ready"};AZS_END={};AZS_END_UPDATED=1
+ AZS_GetRunSummary=function() reads=reads+1;return AZS_END end
+ AZS_GetPhase=function() phaseReads=phaseReads+1;return AZS_RUN.ph end
+ for _,init in ipairs(C.inits) do
+  if debug.getinfo(init,"S").source=="@Windows/Summary.lua" then init() end
+ end
+ local driver=ArcaneSummaryDriver
+ local st
+ for i=1,100 do local n,v=debug.getupvalue(driver.scripts.OnUpdate,i);if not n then break end;if n=="S" then st=v;break end end
+ assert(st)
+ local function tick(n)
+  for i=1,n do now=now+1/60;arg1=1/60;driver.scripts.OnUpdate();assert(not st.broken) end
+ end
+ tick(1);AZS_RUN.ph="playing";tick(120)
+ assert(reads==0 and phaseReads==0 and not ArcaneSummary.visible)
+ AZS_RUN.ph="dead";AZS_END={result="dead",t=100,kills=42,hero="Wolf"};tick(1)
+ assert(st.result=="dead" and st.values.kills==42 and ArcaneSummary.visible)
+ tick(180);assert(st.countedUp and reads==0 and phaseReads==0)
+ local count=0;local format=C.Commas
+ C.Commas=function(v) count=count+1;return format(v) end
+ tick(120);assert(count==0,"settled summary formatted numbers again")
+ local opened=st.openedAt
+ AZS_END.kills=44;event,arg1="CHAT_MSG_ADDON","AZSEND";driver.scripts.OnEvent();tick(1)
+ assert(st.openedAt==opened and st.values.kills==42,"same ending should preserve first summary")
+ AZS_RUN.ph="ready";tick(1);AZS_RUN.ph="playing";tick(1);AZS_RUN.ph="dead"
+ AZS_END.kills=55;event,arg1="CHAT_MSG_ADDON","AZSEND";driver.scripts.OnEvent();tick(1)
+ assert(st.openedAt>opened and st.values.kills==55 and reads==0 and phaseReads==0)
+ print("PASS: native run summary publication, same-stamp update, settled formatting, repeated outcome and no getter reads")
+ return
+end
 -- Real timer with the unknown-zone fallback used by Onyxia's Lair and
 -- with a known particle theme. Test motion, clock accuracy, pause and resize.
 if arg and arg[1]=="timer-animation" then
@@ -526,6 +610,23 @@ if arg and arg[1]=="skill-events" then
  assert(reads["jewel:11"]==1 and not reads["action:1"])
  reads={};phase="choosing";frames(1);phase="playing";frames(1)
  assert(reads["action:1"]==2 and reads["jewel:11"]==2,"card transition did not refresh identities")
+ -- Published totem counts must not invoke the old getter or reconstruct
+ -- the aggregate on each count tick; events cover same-stamp mutation.
+ local state
+ for i=1,100 do
+  local n,v=debug.getupvalue(driver.scripts.OnUpdate,i)
+  if not n then break end
+  if n=="Step" then
+   for j=1,100 do local k,x=debug.getupvalue(v,j);if not k then break end;if k=="S" then state=x;break end end
+  end
+ end
+ assert(state)
+ AZS_TOTEMS={{icon=actions[1],count=2}};AZS_TOTEMS_UPDATED=1
+ AZS_GetTotems=function() error("unexpected native totem getter") end
+ frames(1);local totals=state.totemCounts;assert(totals and totals.replacementspell==2)
+ frames(120);assert(state.totemCounts==totals)
+ AZS_TOTEMS[1].count=4;fire("CHAT_MSG_ADDON","AZSTOTEMS");frames(1)
+ assert(state.totemCounts~=totals and state.totemCounts.replacementspell==4)
  print("PASS: native slot/inventory events, spell identity publications, zero idle icon reads and live cooldowns")
  return
 end
@@ -1204,7 +1305,8 @@ for _,scale in ipairs({.64,.8,1.12}) do
     almost(expected[1],.90);almost(expected[2],.74);almost(expected[3],.32)
     almost(C.BarStyles.Palette().gem[1],.67)
    end
-   local railY=(16*76/110-(C.PANEL_RAIL or 8))/2
+   local baseRail=C.PANEL_RAIL or 8
+   local railY=(16*76/110-baseRail)/2
    anchor(deco.railT,"TOPLEFT","TOPLEFT",44,railY)
    anchor(deco.railT,"TOPRIGHT","TOPRIGHT",-24,railY)
    anchor(deco.railB,"BOTTOMLEFT","BOTTOMLEFT",44,-railY)

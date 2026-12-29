@@ -5,6 +5,10 @@ local P = {}
 C.Poll = P
 local jobs, ordered = {}, {}
 local dispatching, dirty = false, false
+local nextDue -- earliest deadline; the render heartbeat does not walk idle jobs
+local function WakeAt(at)
+	if nextDue == nil or at < nextDue then nextDue = at end
+end
 local driver = CreateFrame("Frame", "ArcanePollDriver")
 driver:Hide()
 
@@ -19,6 +23,7 @@ function P.Add(key, interval, callback, immediate)
 	end
 	job.interval, job.callback, job.error = interval, callback, nil
 	job.nextAt = immediate and 0 or GetTime() + interval
+	WakeAt(job.nextAt)
 	driver:Show()
 	return true
 end
@@ -28,6 +33,7 @@ function P.Kick(key)
 	local job = jobs[key]
 	if not job then return false end
 	job.nextAt = 0
+	WakeAt(0)
 	return true
 end
 
@@ -43,12 +49,13 @@ function P.Remove(key)
 			if ordered[i] == job then table.remove(ordered, i); break end
 		end
 	end
-	if not next(jobs) then driver:Hide() end
+	if not next(jobs) then nextDue = nil; driver:Hide() end
 	return true
 end
 
 driver:SetScript("OnUpdate", function()
 	local now = GetTime()
+	if nextDue == nil or now < nextDue then return end
 	dispatching = true
 	-- The numeric loop captures its end before callbacks add new jobs.
 	for i = 1, table.getn(ordered) do
@@ -81,4 +88,8 @@ driver:SetScript("OnUpdate", function()
 		for i = last, n + 1, -1 do table.remove(ordered, i) end
 		dirty = false
 	end
+	-- Callbacks can kick/re-add/remove jobs, including jobs earlier in the
+	-- list. Recalculate only after actual dispatch, not every render frame.
+	nextDue = nil
+	for _, job in pairs(jobs) do WakeAt(job.nextAt) end
 end)
