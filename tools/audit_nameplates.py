@@ -253,8 +253,10 @@ require('if C.ArcaneNameplatesRefresh then C.ArcaneNameplatesRefresh(true) end' 
 # Keep all existing nameplate compatibility contracts.
 require("bossGuardianNames = {}" in SPECIAL and "bossGuardianUnitsByName = {}" in SPECIAL,
         "boss identity indexes must be rebuilt together")
-require("debuffCache[unitID]" in SPECIAL and "runTimeRead" in SPECIAL,
-        "special-target and debuff fallback queries must remain cached")
+require("debuffsByID[unitID]" in SPECIAL and "runClock.read" in SPECIAL
+        and "AZS_UNITS_UPDATED" in SPECIAL and "AZS_DEBUFFS_UPDATED" in SPECIAL
+        and all("pcall(" + api not in SPECIAL for api in ("AZS_GetBosses", "AZS_GetGuardians", "AZS_GetDebuffs")),
+        "special-target data must use published tables and share a countdown clock, not poll derived native lists")
 require('CreateFrame("Frame", "ArcaneNameplatesOptions", UIParent)' in OPTIONS
         and 'C.SetPartScale(panel, 1, false, true)' in OPTIONS,
         "nameplate settings must be an independently scaled dialog")

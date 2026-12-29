@@ -469,7 +469,8 @@ if arg and arg[1]=="boss-layout" then
  local now=1
  GetTime=function() return now end
  local bosses,guards={},{}
- AZS_GetPhase=function() return "playing" end
+ local bossPhase="playing"
+ AZS_GetPhase=function() return bossPhase end
  AZS_GetRunTime=function() return now end
  local bossReads, guardReads = 0, 0
  AZS_GetBosses=function() bossReads=bossReads+1;return bosses end
@@ -791,6 +792,41 @@ if arg and arg[1]=="boss-layout" then
  guards[2]=nil;publish("AZSUNITS")
  for i=1,120 do step(1/60);checkRows(#active()) end
  checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
+ -- A guardian can wake without an AZSUNITS notification or new unit revision;
+ -- consume its dedicated lair event even while the native awake flag is stale.
+ guards={};bosses={};publish("AZSUNITS")
+ for i=1,120 do step(1/60);checkRows(#active()) end
+ checkRows(0)
+ guards={unit("Silent Guardian",false)}
+ AZS_LAIRS={{id=guards[1].id,state="asleep",left=0}}
+ publish("AZSUNITS");publish("AZSLAIRS")
+ for i=1,30 do step(1/60) end
+ checkRows(0)
+ AZS_LAIRS[1].state="awake";publish("AZSLAIRS") -- no unit stamp or notification
+ for i=1,60 do step(1/60);checkRows(#active()) end
+ checkRows(1);assert(namedRow("Silent Guardian"))
+ local beforeLairReads=bossReads+guardReads
+ for i=1,120 do step(1/60) end
+ AZS_LAIRS[1].left=1;publish("AZSLAIRS");step(1/60)
+ assert(bossReads+guardReads==beforeLairReads,"countdown-only lair updates rebuilt the boss/guardian snapshot")
+ guards[1].hp=1000;publish("AZSUNITS")
+ for i=1,12 do step(1/60) end
+ local _,hpLabel=rowLabels(namedRow("Silent Guardian"))
+ assert(hpLabel.text:find("1,000",1,true) or hpLabel.text:find("1.0K",1,true) or hpLabel.text:find("1K",1,true),"silent HP change did not render: "..tostring(hpLabel.text))
+ AZS_LAIRS[1].state="asleep";publish("AZSLAIRS")
+ for i=1,120 do step(1/60);checkRows(#active()) end
+ checkRows(0)
+ AZS_LAIRS=nil
+ -- The zone and its first unit snapshot can arrive while still on the ready
+ -- screen. Entering playing must not discard an already-fresh snapshot.
+ bossPhase="ready";step(.016)
+ AZS_ZONE_UPDATED=100;publish("AZSZONE");step(.016)
+ guards={unit("Ready Guardian",true)}
+ AZS_UNITS_UPDATED=101;publish("AZSUNITS");step(.016)
+ bossPhase="playing"
+ for i=1,90 do step(1/60);checkRows(#active()) end
+ checkRows(1);assert(namedRow("Ready Guardian"))
+ print("PASS: guardian wake/sleep via dedicated lair events, health via unit publication, no idle snapshot reads")
  print("PASS: boss name fitting, full text, cached metrics, language/scale/enrage/reuse, fade-slide and non-overlapping live rows at width "..width)
  return
 end
@@ -1366,6 +1402,29 @@ assert(ArcaneStatsMenu:IsShown() and ArcaneStatsMenu.point==statsPoint)
 rows.stats.setScale(1.05)
 assert(ArcaneStatsMenu.point==statsPoint,"moving/scaling stats must not re-anchor the dragged picker")
 rows.stats.setScale(1)
+-- Stats publication reads happen once, never at idle frame rate; a same-tick
+-- event must still refresh in-place table changes and preserve a color flash.
+local backingStats={dmg=2,crit=.2,hp=100}
+local statReads=0
+AZS_STATS=setmetatable({}, {__index=function(_,k) statReads=statReads+1;return backingStats[k] end})
+AZS_STATS_UPDATED=1
+rows.stats.set(true)
+C.cardsUp=false
+local function statStep(dt) arg1=dt;ArcaneStatsDriver.scripts.OnUpdate() end
+statStep(.1)
+assert(ArcaneStats.rows[1].value.text=="+100%" and statReads>0,"initial stat snapshot missing")
+statReads=0
+for i=1,120 do statStep(.016) end
+assert(statReads==0,"idle Stats window reread unchanged published data")
+backingStats.dmg=3
+event="CHAT_MSG_ADDON";arg1="AZS";ArcaneStatsDriver.scripts.OnEvent()
+statStep(.016)
+assert(ArcaneStats.rows[1].value.text=="+200%" and statReads>0,"same-timestamp stat event ignored")
+statReads=0
+for i=1,120 do statStep(.016) end
+assert(statReads==0,"stat color animation must not reread data")
+AZS_STATS=nil
+print("PASS: stat publications, same-timestamp events, idle and flash frames without stat reads")
 C.ToggleTalents()
 assert(ArcaneTalents:IsShown())
 assertDraggable(ArcaneTalents)

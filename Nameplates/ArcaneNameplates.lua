@@ -39,7 +39,7 @@ local checkedWorldChildren = {}
 local GEOMETRY_INTERVAL = 0.25
 local DEBUFF_INTERVAL = 0.25
 local refreshPending = true
-local specialDirty = false
+local specialDirty, specialDebuffsDirty = false, false
 local worldChildCount = -1
 local nextPoolProbe = 0
 local styleRevision = 0
@@ -54,8 +54,8 @@ local function ReportError(scope, err)
 	C.Print(C.L("Arcane Nameplates encountered an error in ") .. scope .. ": " .. message)
 end
 
-local function SafeCall(scope, callback, first, second)
-	local ok, result, extra, fourth = pcall(callback, first, second)
+local function SafeCall(scope, callback, first, second, third)
+	local ok, result, extra, fourth = pcall(callback, first, second, third)
 	if not ok then
 		ReportError(scope, result)
 		return false
@@ -108,16 +108,17 @@ end
 -- remains same-frame to avoid showing the previous enemy on a pooled plate.
 local function RefreshDebuffs()
 	if P.nativeComparison then return end
-	local ok, changed = SafeCall("boss and guardian index", P.Special.RefreshNames, specialDirty, orderedPlates)
+	local ok, changed = SafeCall("boss and guardian index", P.Special.RefreshNames, specialDirty, orderedPlates, specialDebuffsDirty)
 	if ok then
-		specialDirty = false
+		specialDirty, specialDebuffsDirty = false, false
 		if changed then specialRevision = specialRevision + 1 end
 	end
+	local runClock = {} -- at most one run-clock read for all visible boss debuffs
 	for i = 1, table.getn(activePlates) do
 		local frame = activePlates[i]
 		if frame.arcaneNameplatesAppliedCategory == "boss" and frame:IsVisible() then
 			if P.Option("showDebuffs") then
-				SafeCall("boss debuff update", P.Special.UpdateDebuffs, frame)
+				SafeCall("boss debuff update", P.Special.UpdateDebuffs, frame, runClock)
 			else
 				P.Special.HideDebuffs(frame)
 			end
@@ -207,7 +208,7 @@ local function ScanNameplates()
 	if refreshPending then
 		local ok = SafeCall("boss and guardian index", P.Special.RefreshNames, true, orderedPlates)
 		if ok then
-			refreshPending, specialDirty = false, false
+			refreshPending, specialDirty, specialDebuffsDirty = false, false, false
 			specialRevision = specialRevision + 1
 		end
 	end
@@ -337,7 +338,8 @@ C.OnInit(function()
 	scanFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 	scanFrame:SetScript("OnEvent", function()
 		if event == "CHAT_MSG_ADDON" then
-			if arg1 == "AZSUNITS" then specialDirty = true end
+			if arg1 == "AZSUNITS" then specialDirty = true
+			elseif arg1 == "AZSDEBUFFS" then specialDebuffsDirty = true end
 			return
 		end
 		RefreshAll()

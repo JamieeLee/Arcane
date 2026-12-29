@@ -644,9 +644,9 @@ local function RefreshData(t)
 	-- The schedule still uses the live clock, but boss health has its own
 	-- publication. Reuse the snapshot between unit changes, rather than
 	-- rebuilding the native boss/debuff list at every schedule refresh.
-	if S.bossDirty or not S.bossRead or S.bossStamp ~= AZS_UNITS_UPDATED or S.bossZone ~= AZS_ZONE_UPDATED then
+	if S.bossDirty or not S.bossRead or S.bossStamp ~= AZS_UNITS_UPDATED or S.bossZone ~= AZS_ZONE_UPDATED or S.bossUnits ~= AZS_UNITS then
 		S.bossRead, S.bossDirty = true, false
-		S.bossStamp, S.bossZone = AZS_UNITS_UPDATED, AZS_ZONE_UPDATED
+		S.bossStamp, S.bossZone, S.bossUnits = AZS_UNITS_UPDATED, AZS_ZONE_UPDATED, AZS_UNITS
 		S.bosses = Call(AZS_GetBosses)
 	end
 	local bosses = S.bosses

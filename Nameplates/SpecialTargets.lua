@@ -9,14 +9,14 @@ local bossGuardianUnitsByName = {}
 local lastSpecialPhase
 local lastSpecialUnitsUpdate
 local lastSpecialDebuffsUpdate
-local lastSpecialRefreshTime = 0
-local debuffCache = {}
+local lastUnits, lastDebuffs
+local debuffsByID = {}
 
-local function AddBossGuardianNames(units, requireKind)
+local function AddBossGuardianNames(units)
 	if type(units) ~= "table" then return end
 	for i = 1, table.getn(units) do
 		local unit = units[i]
-		if unit.name and (not requireKind or unit.kind == "final"
+		if unit.name and (unit.kind == "final"
 				or unit.kind == "boss" or unit.kind == "guardian") then
 			bossGuardianNames[unit.name] = true
 			if unit.id then
@@ -56,7 +56,7 @@ local function NamesChanged(previous, current)
 	return false
 end
 
-local function RefreshBossGuardianNames(force, orderedPlates)
+local function RefreshBossGuardianNames(force, orderedPlates, debuffsDirty)
 	local phase
 	if type(AZS_GetPhase) == "function" then
 		local ok, value = pcall(AZS_GetPhase)
@@ -71,32 +71,48 @@ local function RefreshBossGuardianNames(force, orderedPlates)
 	if resetNames then
 		bossGuardianNames = {}
 		bossGuardianUnitsByName = {}
-		debuffCache = {}
+		debuffsByID = {}
 		ClearPlateFlags(orderedPlates)
 	end
-	local retryCache = phase ~= "ready" and GetTime() - lastSpecialRefreshTime >= 1
 	local changed = false
-	if phase ~= "ready" and (force or retryCache or phase ~= lastSpecialPhase
-			or unitsUpdate ~= lastSpecialUnitsUpdate
-			or debuffsUpdate ~= lastSpecialDebuffsUpdate or newRun) then
-		-- Rebuild both indexes together so names from an earlier data snapshot do not linger.
+	-- The server publishes these raw tables before broadcasting CHAT_MSG_ADDON.
+	-- GetBosses/GetGuardians are derived copies, not independent sources.
+	if phase ~= "ready" and (force or phase ~= lastSpecialPhase
+			or unitsUpdate ~= lastSpecialUnitsUpdate or AZS_UNITS ~= lastUnits or newRun) then
 		local previous = bossGuardianNames
 		bossGuardianNames = {}
 		bossGuardianUnitsByName = {}
-		AddBossGuardianNames(AZS_UNITS, true)
-		if type(AZS_GetBosses) == "function" then
-			local ok, units = pcall(AZS_GetBosses)
-			if ok then AddBossGuardianNames(units, false) end
-		end
-		if type(AZS_GetGuardians) == "function" then
-			local ok, units = pcall(AZS_GetGuardians)
-			if ok then AddBossGuardianNames(units, false) end
-		end
-		lastSpecialRefreshTime = GetTime()
-		-- Unit/debuff snapshots can change without changing membership. Only
-		-- invalidate the entire visible plate classification when names change.
+		AddBossGuardianNames(AZS_UNITS)
 		changed = NamesChanged(previous, bossGuardianNames)
 	end
+	if phase ~= "ready" and (force or debuffsDirty or phase ~= lastSpecialPhase
+			or debuffsUpdate ~= lastSpecialDebuffsUpdate or AZS_DEBUFFS ~= lastDebuffs) then
+		local previous = debuffsByID
+		debuffsByID = {}
+		if type(AZS_DEBUFFS) == "table" then
+			for i = 1, table.getn(AZS_DEBUFFS) do
+				local d = AZS_DEBUFFS[i]
+				if d.id then
+					local list = debuffsByID[d.id]
+					if not list then list = {}; debuffsByID[d.id] = list end
+					list[table.getn(list) + 1] = d
+				end
+			end
+		end
+		-- A publication can change just one target's debuffs. Preserve list
+		-- identity for the other targets so their texture/stack writes stay idle.
+		for id, list in pairs(debuffsByID) do
+			local parts = {}
+			for i = 1, table.getn(list) do
+				local d = list[i]
+				parts[i] = tostring(d.icon or "") .. ":" .. tostring(d.stacks or 0)
+					.. ":" .. tostring(d.permanent or 0) .. ":" .. tostring(d.ends or -1)
+			end
+			list.signature = table.concat(parts, "|")
+			if previous[id] and previous[id].signature == list.signature then debuffsByID[id] = previous[id] end
+		end
+	end
+	lastUnits, lastDebuffs = AZS_UNITS, AZS_DEBUFFS
 	lastSpecialPhase = phase
 	lastSpecialUnitsUpdate = unitsUpdate
 	lastSpecialDebuffsUpdate = debuffsUpdate
@@ -252,25 +268,7 @@ local function FindBossGuardianUnit(frame, name)
 	return best or candidates[1]
 end
 
-local function GetDebuffs(unitID, unit)
-	if unit and type(unit.debuffs) == "table" then return unit.debuffs end
-	if type(AZS_GetDebuffs) ~= "function" then return nil end
-	local revision = AZS_DEBUFFS_UPDATED or 0
-	local now = GetTime()
-	local cached = debuffCache[unitID]
-	if not cached or cached.revision ~= revision or now - cached.checkedAt >= 1 then
-		local ok, value = pcall(AZS_GetDebuffs, unitID)
-		cached = {
-			revision = revision,
-			checkedAt = now,
-			debuffs = ok and type(value) == "table" and value or nil,
-		}
-		debuffCache[unitID] = cached
-	end
-	return cached.debuffs
-end
-
-local function UpdateBossGuardianDebuffs(frame)
+local function UpdateBossGuardianDebuffs(frame, runClock)
 	local name = frame.arcaneNameplatesPlateName
 	local unit = FindBossGuardianUnit(frame, name)
 	local unitID = unit and unit.id or nil
@@ -282,7 +280,7 @@ local function UpdateBossGuardianDebuffs(frame)
 		if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 		return
 	end
-	local debuffs = GetDebuffs(unitID, unit)
+	local debuffs = debuffsByID[unitID]
 	if type(debuffs) ~= "table" then
 		if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 		return
@@ -296,33 +294,20 @@ local function UpdateBossGuardianDebuffs(frame)
 		frame.arcaneNameplatesDebuffRow = row
 	end
 
-	-- Build a dense signature even if the API ever returns a sparse debuff array.
+	-- The list identity changes only when a new debuff snapshot is indexed.
 	local scale = C.GetUIScale and C.GetUIScale() or 1
 	local scaleChanged = row.arcanePlateScale ~= scale
 	if scaleChanged then
 		row.arcanePlateScale = scale
 		row:SetHeight(DEBUFF_ICON_SIZE * scale)
 	end
-	local signatureParts = {}
 	local count = math.min(table.getn(debuffs), MAX_DEBUFF_ICONS)
-	local iconIndex = 0
-	for i = 1, count do
-		local d = debuffs[i]
-		if d then
-			iconIndex = iconIndex + 1
-			signatureParts[iconIndex] = tostring(d.icon or "") .. ":" .. tostring(d.stacks or 0)
-				.. ":" .. tostring(d.permanent and 1 or 0) .. ":" .. tostring(d.ends or "")
-		end
-	end
-	local signature = table.concat(signatureParts, "|")
-	local changed = frame.arcaneNameplatesDebuffSignature ~= signature
-	frame.arcaneNameplatesDebuffSignature = signature
+	local changed = frame.arcaneNameplatesDebuffSignature ~= debuffs
+	frame.arcaneNameplatesDebuffSignature = debuffs
 
 	local icons = frame.arcaneNameplatesDebuffIcons
 	if not icons then icons = {}; frame.arcaneNameplatesDebuffIcons = icons end
 	local visibleIndex = 0
-	local runTime
-	local runTimeRead = false
 	for i = 1, count do
 		local debuff = debuffs[i]
 		if debuff then
@@ -349,17 +334,20 @@ local function UpdateBossGuardianDebuffs(frame)
 				if debuff.stacks and debuff.stacks > 1 then icon.stacks:SetText(debuff.stacks)
 				else icon.stacks:SetText("") end
 			end
-			local remaining = debuff.remaining
-			if not remaining and debuff.ends and type(AZS_GetRunTime) == "function" then
-				if not runTimeRead then
-					local ok, value = pcall(AZS_GetRunTime)
-					if ok then runTime = value end
-					runTimeRead = true
+			local remaining
+			local permanent = debuff.permanent == 1
+			if not permanent and type(debuff.ends) == "number" and debuff.ends >= 0 then
+				if not runClock.read then
+					runClock.read = true
+					if type(AZS_GetRunTime) == "function" then
+						local ok, value = pcall(AZS_GetRunTime)
+						if ok then runClock.value = value end
+					end
 				end
-				if runTime and debuff.ends >= 0 then remaining = debuff.ends - runTime end
+				if type(runClock.value) == "number" then remaining = debuff.ends - runClock.value end
 			end
 			local durationText
-			if debuff.permanent then durationText = "∞"
+			if permanent then durationText = "∞"
 			elseif type(remaining) == "number" and remaining >= 0 then durationText = math.ceil(remaining)
 			else durationText = "" end
 			if icon.duration.arcaneText ~= durationText then

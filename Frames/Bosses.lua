@@ -28,7 +28,7 @@ local DISPEL = { Magic = { 0.2, 0.6, 1 }, Curse = { 0.6, 0.2, 1 }, Disease = { 0
 
 local db
 local root, rows, byKey = nil, {}, {}
-local S = { alpha = 0, dataDirty = true, takeClock = 0, list = {}, n = 0, stamp = -1, shown = false, asleep = {} }
+local S = { alpha = 0, dataDirty = true, lairsDirty = true, lairs = {}, takeClock = 0, list = {}, n = 0, stamp = -1, shown = false, asleep = {} }
 
 -- fills: every enemy bar is red. Bosses run crimson to scarlet, mini-bosses a deeper blood red
 -- (their amber gem tells them apart), and an enraged boss burns hotter
@@ -290,12 +290,49 @@ local function WatchRuns(phase, t)
 	if fresh and (AZS_UNITS_UPDATED ~= nil or S.heard) then
 		local units, since = tonumber(AZS_UNITS_UPDATED), tonumber(zone)
 		-- units that came in with the new zone (or after it) are already the new run's
-		if not (byZone and units and since and units >= since) then
-			S.staleUnits, S.staleHeard, S.waiting = AZS_UNITS_UPDATED, S.heard or 0, true
+		local zoneIsNew = byZone or (zone ~= nil and zone ~= S.runZone)
+		if zoneIsNew and units and since and units >= since then
+			S.waiting = false
+		else
+			S.staleUnits, S.staleTable, S.staleHeard, S.waiting = AZS_UNITS_UPDATED, AZS_UNITS, S.heard or 0, true
 		end
 	end
+	if phase == "playing" then S.runZone = zone end
 	-- fresh units: a new publication since (counted as it arrives, in case it bears the same time)
-	if S.waiting and (AZS_UNITS_UPDATED ~= S.staleUnits or (S.heard or 0) ~= S.staleHeard) then S.waiting = false end
+	if S.waiting and (AZS_UNITS_UPDATED ~= S.staleUnits or AZS_UNITS ~= S.staleTable
+			or (S.heard or 0) ~= S.staleHeard) then S.waiting = false end
+end
+
+-- Guardian activity also has its own publication, independent of health.
+-- AZSLAIRS may announce awakening before AZSUNITS refreshes its awake flag.
+-- Ignore respawn countdown-only publications; they do not change the roster.
+local function WatchLairs()
+	local revision, lairs, zone = AZS_LAIRS_UPDATED, AZS_LAIRS, AZS_ZONE_UPDATED
+	if not S.lairsDirty and S.lairsSeen == revision and S.lairsTable == lairs and S.lairZone == zone then return end
+	S.lairsDirty, S.lairsSeen, S.lairsTable, S.lairZone = false, revision, lairs, zone
+	local states = {}
+	local at, start = tonumber(revision), tonumber(zone)
+	if type(lairs) == "table" and not (at and start and at < start) then
+		for i = 1, table.getn(lairs) do
+			local l = lairs[i]
+			if l.id and l.id ~= 0 and (l.state == "awake" or l.state == "asleep" or l.state == "empty") then
+				states[l.id] = l.state
+			end
+		end
+	end
+	for id, state in pairs(states) do
+		if S.lairs[id] ~= state then S.dataDirty = true; break end
+	end
+	for id in pairs(S.lairs) do
+		if not states[id] then S.dataDirty = true; break end
+	end
+	S.lairs = states
+end
+
+local function GuardianAwake(g)
+	local state = S.lairs[g.id]
+	if state then return state == "awake" end
+	return g.awake
 end
 
 -- the units to show, in order: bosses (the final one first), then awake guardians
@@ -326,7 +363,7 @@ local function Read(list)
 		if type(guards) == "table" then
 			for i = 1, table.getn(guards) do
 				local g = guards[i]
-				if type(g) == "table" and not g.awake then
+				if type(g) == "table" and not GuardianAwake(g) then
 					S.asleep["g" .. tostring(g.id or g.name)] = true -- back home asleep: not dead
 				elseif type(g) == "table" and n < MAX_ROWS then
 					n = n + 1
@@ -581,14 +618,16 @@ local function Step(dt)
 	local runTime = Call(AZS_GetRunTime)
 	WatchRuns(phase, runTime)
 
-	-- Health/debuff records are published on change, not on every render.
-	-- The native helper computes remaining debuff time at read time; use the
-	-- run clock to advance that snapshot, including across pause/resume.
+	-- Unit/debuff publications update cached health, while a dedicated lair
+	-- publication can wake/sleep guardians even when the unit stamp is unchanged.
+	WatchLairs()
 	local active = inRun and db.enabled and not S.waiting and true or false
-	if S.dataDirty or S.unitsSeen ~= AZS_UNITS_UPDATED or S.debuffsSeen ~= AZS_DEBUFFS_UPDATED
+	if S.dataDirty or S.unitsSeen ~= AZS_UNITS_UPDATED or S.unitsTable ~= AZS_UNITS
+			or S.debuffsSeen ~= AZS_DEBUFFS_UPDATED or S.debuffsTable ~= AZS_DEBUFFS
 			or S.active ~= active or S.guardiansSeen ~= db.guardians then
 		S.dataDirty, S.active, S.guardiansSeen = false, active, db.guardians
-		S.unitsSeen, S.debuffsSeen = AZS_UNITS_UPDATED, AZS_DEBUFFS_UPDATED
+		S.unitsSeen, S.unitsTable = AZS_UNITS_UPDATED, AZS_UNITS
+		S.debuffsSeen, S.debuffsTable = AZS_DEBUFFS_UPDATED, AZS_DEBUFFS
 		if active then
 			-- Do not mutate entries owned by departing/fading rows.
 			S.list = {}
@@ -782,6 +821,7 @@ C.OnInit(function()
 	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:SetScript("OnEvent", function()
 		if arg1 == "AZSUNITS" then S.heard = (S.heard or 0) + 1 end
+		if arg1 == "AZSLAIRS" or arg1 == "AZSZONE" then S.lairsDirty = true end
 		if arg1 == "AZSUNITS" or arg1 == "AZSDEBUFFS" or arg1 == "AZSZONE" then S.dataDirty = true end
 	end)
 	local broken = false
@@ -801,7 +841,7 @@ end)
 
 C.OnWorld(function()
 	if not db then return end
-	S.dataDirty = true
+	S.dataDirty, S.lairsDirty = true, true
 	if db.enabled then C.TakeHud("bosses") end
 	-- the timer is built now, so the bars can sit under it
 	C.RefreshBossAnchor()

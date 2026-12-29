@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.6-dev.1**
+**Current release: v0.8.6-dev.2**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The installer asset for this version is named `ArcaneV0.8.6-dev.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The installer asset for this version is named `ArcaneV0.8.6-dev.2.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -275,6 +275,15 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.6-dev.2 — December 29, 2026
+
+**Development test — guardian lifecycle fix and event-driven follow-up**
+
+- Boss and mini-boss health bars now listen for the dedicated guardian lair publication as well as unit and debuff changes. A guardian waking up or returning to its lair can change the roster without another unit publication. The new run's first already-published unit snapshot is preserved across the ready-to-playing transition. Existing fade/slide, paired rows, debuff countdowns and name fitting are unchanged.
+- Special world nameplates index the published unit and debuff tables only when they change, rather than periodically calling the derived boss/guardian/debuff APIs. Timed debuffs share a single run-clock read per refresh. Regular nameplates retain their red gradient, event-driven health, immediate identity/level tracking and scale.
+- The Stats window reads changed stat snapshots instead of re-reading and formatting identical numbers at 4 Hz. Color flashes still animate independently; countdown-only lair publications do not rebuild the boss roster.
+- Added regression coverage for a guardian that wakes with a stale native awake flag and no unit publication, a snapshot arriving before play begins, same-timestamp publications, no idle health/stat reads, and continued boss-row transitions. The in-game guardian event contract requires confirmation in Naxxramas; no health-polling workaround was added.
+
 ### v0.8.6-dev.1 — December 29, 2026
 
 **Development test — event-driven HUD and full performance/maintenance review.**

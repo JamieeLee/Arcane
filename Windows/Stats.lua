@@ -58,8 +58,7 @@ local SAMPLE = { dmg = 2.57, crit = 0.404, cm = 2.97, cd = 0.71, echo = 0.32, hp
 	liv = 1, bp = 0.3, dots = 1, doth = 0, big = 0, exe = 0.3, cc = 0, dotd = 0.15, shd = 0, auto = 0, pet = 0 }
 
 local db, root, menu
-local S = { alpha = 0, stamp = -1, lang = -1, layoutKey = nil, values = {}, flash = {}, readClock = 0 }
-local Call = C.Call
+local S = { alpha = 0, stamp = -1, lang = -1, layoutKey = nil, values = {}, flash = {}, dirty = true }
 
 local function Tracked(name)
 	local t = db and db.track
@@ -351,12 +350,15 @@ local function Step(dt)
 	end
 	if S.layoutKey ~= true then
 		S.layoutKey = true
+		S.dirty = true
 		Layout()
 	end
-	-- the numbers, read a few times a second; a change flashes green going up, red going down
-	S.readClock = S.readClock - dt
-	local read = S.readClock <= 0
-	if read then S.readClock = 0.25 end
+	-- Read a published stat snapshot once; only active color flashes need animation.
+	local revision = AZS_STATS_UPDATED
+	local read = S.dirty or S.statsSeen ~= stats or S.statsRevision ~= revision
+	if read then
+		S.dirty, S.statsSeen, S.statsRevision = false, stats, revision
+	elseif not next(S.flash) then return end
 	for i = 1, table.getn(STATS) do
 		local st, r = STATS[i], root.rows[i]
 		if Tracked(st[1]) then
@@ -383,6 +385,8 @@ local function Step(dt)
 			else
 				C.TextColor(r.value, base1, base2, base3)
 			end
+		else
+			S.flash[i] = nil
 		end
 	end
 end
@@ -409,6 +413,11 @@ C.OnInit(function()
 	C.OverCards(root)
 	C.Draggable(root, mover)
 	local driver = CreateFrame("Frame", "ArcaneStatsDriver")
+	driver:RegisterEvent("CHAT_MSG_ADDON")
+	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+	driver:SetScript("OnEvent", function()
+		if event == "PLAYER_ENTERING_WORLD" or arg1 == "AZS" then S.dirty = true end
+	end)
 	local broken = false
 	driver:SetScript("OnUpdate", function()
 		if broken then return end
@@ -425,6 +434,7 @@ end)
 
 C.OnWorld(function()
 	if not db then return end
+	S.dirty = true
 	for i = 1, table.getn(C.movers) do
 		if C.movers[i].frame == root then C.ApplyPos(C.movers[i]) end
 	end

@@ -116,6 +116,9 @@ C.Poll={tasks={},Add=function(k,_,f) C.Poll.tasks[k]=f end,Kick=function() end}
 function AZS_GetPhase() call("phase");return "playing" end
 function AZS_GetBosses() call("bossAPI");return {} end
 function AZS_GetGuardians() call("guardianAPI");return {} end
+function AZS_GetDebuffs() call("debuffAPI");return {} end
+local runNow = 0
+function AZS_GetRunTime() call("runClock");return runNow end
 AZS_UNITS={{name="Boss",kind="boss",id="boss"}}
 dofile("Nameplates/State.lua")
 dofile("Nameplates/SpecialTargets.lua")
@@ -245,7 +248,7 @@ local function benchmark()
             local b=WorldFrame.children[i].arcaneNameplatesHealthBar
             assert(not b.plateEcho and not b.plateFlow and not b.plateSpark)
         end
-        assert(spawn.boss<=5,"boss/guardian index refreshed per spawn instead of coalesced")
+        assert(spawn.boss==0 and n("guardianAPI")==0 and n("debuffAPI")==0,"special plate data should use published snapshots")
         assert(#errors==0,"swarm produced runtime errors")
     end
 end
@@ -308,7 +311,7 @@ assert(regular.arcaneNameplatesOverlay:IsShown())
 -- coordinate space. A game scale change is external; Arcane must not write
 -- any projected frame scale, nor multiply the 0.8 HUD baseline into plates.
 opts.showShrunkName=true;opts.showDebuffs=true
-AZS_UNITS[1].debuffs={{icon="spell",stacks=3,remaining=5},{icon="spell2",permanent=true}}
+AZS_DEBUFFS={{id="boss",icon="spell",stacks=3,ends=5,permanent=0},{id="boss",icon="spell2",ends=-1,permanent=1}}
 local function near(a,b) assert(math.abs(a-b)<.000001, tostring(a).." ~= "..tostring(b)) end
 local errorsBefore=#errors
 reset()
@@ -352,6 +355,7 @@ for _,gameScale in ipairs({.65,.8,1,1.2}) do
         near(icon.stacks.font,10*userScale)
         near(icon.duration.font,8*userScale)
         assert(icon.stacks.text==3 and icon.duration.text==5)
+        assert(f.arcaneNameplatesDebuffIcons[2].duration.text=="∞")
     end
 end
 assert(counts.scaleWrite==nil, "native-relative nameplate scaling must never call SetScale")
@@ -461,6 +465,26 @@ C.Nameplates.Special.IsBossOrGuardianPlate=function(plate) classifications=class
 AZS_DEBUFFS_UPDATED=1
 now=now+.25;debuffs();scan()
 assert(classifications==0,"unchanged boss names must not invalidate all active plate classifications")
+-- A countdown is computed from the live run clock, not a stale native getter snapshot.
+opts.showDebuffs=true
+AZS_DEBUFFS={{id="boss",icon="spell",stacks=3,ends=5,permanent=0},
+    {id="boss",icon="spell2",ends=-1,permanent=1},{id="late",icon="spell3",ends=7,permanent=0}}
+event="CHAT_MSG_ADDON";arg1="AZSDEBUFFS";driver.scripts.OnEvent()
+runNow=2;reset();debuffs()
+assert(f.arcaneNameplatesDebuffIcons[1].duration.text==3)
+assert(fresh.arcaneNameplatesDebuffIcons[1].duration.text==5)
+assert(n("runClock")==1,"multiple visible debuff rows must share one run-clock read")
+for i=1,8 do now=now+.25;debuffs() end
+assert(n("bossAPI")==0 and n("guardianAPI")==0 and n("debuffAPI")==0,
+    "settled special plates must not query derived native lists")
+local unaffectedSignature=f.arcaneNameplatesDebuffSignature
+AZS_DEBUFFS[3]=nil
+event="CHAT_MSG_ADDON";arg1="AZSDEBUFFS";driver.scripts.OnEvent()
+debuffs()
+assert(f.arcaneNameplatesDebuffSignature==unaffectedSignature,"another target's debuff update must not invalidate this row")
+assert(not fresh.arcaneNameplatesDebuffRow:IsShown(),"same-revision debuff removal must hide the row")
+opts.showDebuffs=false
+
 -- Reusing a regular overlay at the same scale must not re-anchor it.
 local saved=regular.arcaneNameplatesOverlay.point
 regular:Hide();regular.regions[3].text="New regular";regular:Show();scan()
