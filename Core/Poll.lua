@@ -5,6 +5,7 @@ local P = {}
 C.Poll = P
 local jobs, ordered = {}, {}
 local dispatching, dirty = false, false
+local profileJob
 local nextDue -- earliest deadline; the render heartbeat does not walk idle jobs
 local function WakeAt(at)
 	if nextDue == nil or at < nextDue then nextDue = at end
@@ -22,10 +23,19 @@ function P.Add(key, interval, callback, immediate)
 		table.insert(ordered, job)
 	end
 	job.interval, job.callback, job.error = interval, callback, nil
+	job.profileCallback = profileJob and profileJob(key, callback) or nil
 	job.nextAt = immediate and 0 or GetTime() + interval
 	WakeAt(job.nextAt)
 	driver:Show()
 	return true
+end
+
+-- Diagnostic wrappers are installed only during a requested sample.
+function P.ProfileJobs(wrap)
+	profileJob = wrap
+	for key, job in pairs(jobs) do
+		job.profileCallback = wrap and wrap(key, job.callback) or nil
+	end
 end
 
 -- Events can request an early read; repeated requests coalesce into one tick.
@@ -64,7 +74,7 @@ driver:SetScript("OnUpdate", function()
 		if job and jobs[job.key] == job and now >= job.nextAt then
 			-- Never replay missed intervals after an FPS hitch or a loading screen.
 			job.nextAt = now + job.interval
-			local ok, err = pcall(job.callback, now)
+			local ok, err = pcall(job.profileCallback or job.callback, now)
 			if ok then
 				job.error = nil
 			elseif job.error ~= tostring(err) then

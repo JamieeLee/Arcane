@@ -107,7 +107,7 @@ subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "be
 subprocess.run([lua, str(ROOT / "tools/tests/test_nameplate_swarm.lua"), "", "benchmark", "names", "animated", "90", "250", "250", "layers"], cwd=ROOT, check=True)
 print("PASS: event-only health lifecycle and bounded dense/sparse static/animated swarm regression")
 
-for test in ("test_hud_bar_render.lua", "test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
+for test in ("test_stutter.lua", "test_hud_bar_render.lua", "test_ui_scale.lua", "test_scaled_levelups.lua", "test_arcane_load.lua"):
     subprocess.run([lua, str(ROOT / "tools" / "tests" / test)], cwd=ROOT, check=True)
 
 # Exercise default, narrow-single and paired guardian threshold layouts.

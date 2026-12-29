@@ -55,6 +55,8 @@ local function Slash(msg)
 		if C.ArcaneNameplatesCompareNative then C.ArcaneNameplatesCompareNative() end
 	elseif cmd == "platemask" then
 		if C.ArcaneNameplatesReportMask then C.ArcaneNameplatesReportMask() end
+	elseif cmd == "stutter" then
+		C.ToggleStutter()
 	elseif cmd == "hitch" then
 		Hitch()
 	elseif cmd == "plateevents" then

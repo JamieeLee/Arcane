@@ -18,7 +18,7 @@ CORE_ORDER = [
     "Core/Theme.lua", "Core/Storage.lua", "Core/Poll.lua", "Core/HUD.lua",
     "Core/Bars.lua", "Core/Sizing.lua", "Core/Panels.lua",
     "Core/SafeCalls.lua", "Core/Movement.lua", "Core/Options.lua",
-    "Core/Commands.lua", "Core/Cards.lua", "Core/UnitFrames.lua",
+    "Core/Stutter.lua", "Core/Commands.lua", "Core/Cards.lua", "Core/UnitFrames.lua",
     "Core/Startup.lua",
 ]
 
