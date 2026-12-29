@@ -519,9 +519,14 @@ end
 -- Preserve a departing row's ordinal inside its group until it is fully
 -- faded, even when the data immediately renumbers the surviving units.
 local order, fading, placed = {}, {}, {}
+-- Lua 5.0 remembers sizes set by table.insert; assigning nil does not
+-- shrink them. Pop from the end so reused sort/collision lists stay dense.
+local function ClearRows(list)
+	for i = table.getn(list), 1, -1 do table.remove(list, i) end
+end
 local function OrderedRows()
-	for i = table.getn(order), 1, -1 do order[i] = nil end
-	for i = table.getn(fading), 1, -1 do fading[i] = nil end
+	ClearRows(order)
+	ClearRows(fading)
 	for _, r in pairs(byKey) do
 		table.insert(r.gone and fading or order, r)
 	end
@@ -687,7 +692,7 @@ local function Step(dt)
 	end
 	-- First place incumbents at their animated positions. Only then offer
 	-- space to arrivals. Pending arrivals cannot displace visible bars.
-	for i = table.getn(placed), 1, -1 do placed[i] = nil end
+	ClearRows(placed)
 	for i = 1, table.getn(order) do
 		local r = order[i]
 		if not r.entering then PlaceRow(r, placed) end

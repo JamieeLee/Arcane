@@ -228,7 +228,7 @@ local function ReadAbilities(cds, frozen)
 			if s.has ~= has or s.tex ~= tex then
 				s.has, s.tex = has, tex
 				s.cdStart, s.cdDur, s.castAt = 0, 0, nil
-				if s.casts then for j = table.getn(s.casts), 1, -1 do s.casts[j] = nil end end
+				if s.casts then for j = table.getn(s.casts), 1, -1 do table.remove(s.casts, j) end end
 				if has then
 					s.icon:SetTexture(tex)
 					s.iconA, s.iconMax = 0, 1

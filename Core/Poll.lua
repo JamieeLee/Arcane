@@ -76,7 +76,9 @@ driver:SetScript("OnUpdate", function()
 				ordered[n] = job
 			end
 		end
-		for i = n + 1, last do ordered[i] = nil end
+		-- Retire the tail through the table library to update Lua 5.0's
+		-- remembered list size as well as its actual numeric entries.
+		for i = last, n + 1, -1 do table.remove(ordered, i) end
 		dirty = false
 	end
 end)

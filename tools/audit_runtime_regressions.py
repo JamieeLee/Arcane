@@ -13,6 +13,7 @@ def run(name, code):
     print("PASS:", name)
 
 run("poll removal during dispatch, re-add and deferred new work", r'''
+dofile("tools/tests/lua50_tables.lua")
 Arcane = {}
 local driver = { shown = false }
 function driver:Show() self.shown = true end
@@ -39,6 +40,20 @@ driver.OnUpdate()
 assert(order=="ABCDE", order)
 p.Remove("old"); p.Remove("new")
 assert(not driver.shown)
+-- Repeated dispatch/compaction must not retain nil holes from old jobs.
+for i=1,4 do
+    p.Add("again", .1, function() p.Remove("again") end,true)
+    driver.OnUpdate()
+    assert(not driver.shown)
+end
+local function up(fn,key)
+    for i=1,100 do
+        local n,v=debug.getupvalue(fn,i)
+        if not n then break end
+        if n==key then return v end
+    end
+end
+assert(table.getn(up(driver.OnUpdate,"ordered"))==0,"legacy poll list contains stale length")
 ''')
 
 run("memoized anchors distinguish relative points and skip true repeats", r'''

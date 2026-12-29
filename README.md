@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.6-dev.3**
+**Current release: v0.8.6-dev.4**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The installer asset for this version is named `ArcaneV0.8.6-dev.3.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The installer asset for this version is named `ArcaneV0.8.6-dev.4.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -275,6 +275,15 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.6-dev.4 — December 29, 2026
+
+**Development test — confirmed boss-row renderer compatibility fix**
+
+- The live Naxxramas diagnostic confirmed a healthy encounter feed, one awake guardian, one allocated row and a renderer error at the row sort. Lua 5.0 retains the size recorded by `table.insert`, even after entries are assigned nil. Repeatedly clearing and reusing the row-order, fading-row and collision lists without updating the recorded size left nil entries in the sort. Clear the lists with tail removals so both contents and size stay synchronized. Preserve the event-driven encounter updates and every visual transition.
+- Correct the same legacy list-size issue in deferred polling-job compaction and ability cast-history resets. No per-frame health polling or new fallback.
+- Model Lua 5.0 remembered table sizes in the Lua 5.1 regression harness, and exercise the exact four-guardian Naxxramas snapshot, repeated render frames, changes in health, and a guardian transition. The pre-fix renderer fails the new legacy-style tests. Full live-client confirmation is still required.
+
+
 ### v0.8.6-dev.3 — December 29, 2026
 
 **Development test — native event contract and missing encounter bars**

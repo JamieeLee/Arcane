@@ -1,6 +1,6 @@
 -- Load all production Lua modules in TOC order, build real options hub
 -- against an abstract legacy-frame implementation, click the new scale row.
-table.getn = function(t) return #t end
+dofile("tools/tests/lua50_tables.lua")
 math.mod = math.fmod
 getglobal=function(n)return _G[n]end
 getfenv=function()return _G end
@@ -496,6 +496,10 @@ if arg and arg[1]=="skill-events" then
  assert(reads["cooldown:1"] and reads["jcd:11"],"cooldown sampling was lost")
  reads={};actions[2]="SpellTwo";fire("ACTIONBAR_SLOT_CHANGED",2);frames(1)
  assert(reads["action:2"]==1 and not reads["action:1"] and not reads["jewel:11"],"slot event was not isolated")
+ -- Replace an occupied slot with recorded casts. In Lua 5.0, clearing
+ -- a list with nil retains the old table.insert length and breaks cast aging.
+ reads={};actions[1]="ReplacementSpell";fire("ACTIONBAR_SLOT_CHANGED",1);frames(120)
+ assert(reads["action:1"]==1,"replacement action must be read once")
  reads={};AZS_SPELLS[1].cd=.5;fire("CHAT_MSG_ADDON","AZSSPELLS");frames(1)
  assert(not reads["action:1"],"cooldown-only publication reread icons")
  AZS_SPELLS[1].rank=2;fire("CHAT_MSG_ADDON","AZSSPELLS");frames(1)
@@ -933,6 +937,30 @@ if arg and arg[1]=="boss-layout" then
  bossPhase="ready";step(.016)
  for i=1,120 do step(1/60) end
  checkRows(0)
+ -- Reproduce Jamie's live Naxxramas probe: normal native booleans,
+ -- one awake guardian, no scheduled boss. The original failure was
+ -- on the next sort after the first row had been populated.
+ guards={
+  {id=2214592601,name="Highlord Mograine",hp=68317,hpm=68317,awake=false},
+  {id=2231369818,name="Thane Korth'azz",hp=62361,hpm=69110,awake=true},
+  {id=2248147035,name="Lady Blaumeux",hp=68317,hpm=68317,awake=false},
+  {id=2264924252,name="Sir Zeliek",hp=68317,hpm=68317,awake=false},
+ }
+ bosses={};bossPhase="playing";AZS_RUN={t=30.62,bu=0,ga=1}
+ publish("AZSRUN");publish("AZSUNITS")
+ for i=1,120 do step(1/60);checkRows(1) end
+ local _,thaneRow=labelFor("Thane Korth'azz")
+ guards[2].hp=50000;publish("AZSUNITS")
+ for i=1,60 do step(1/60);checkRows(1) end
+ local _,thaneHp=rowLabels(thaneRow)
+ assert(thaneHp.text:find("50",1,true),"live unit HP change not painted")
+ guards[2].awake=false;guards[3].awake=true;publish("AZSUNITS")
+ for i=1,120 do step(1/60);checkRows(#active()) end
+ checkRows(1);labelFor("Lady Blaumeux")
+ bossPhase="ready";step(.016)
+ for i=1,120 do step(1/60) end
+ checkRows(0)
+ print("PASS: exact Naxxramas probe roster, Lua 5.0 remembered list sizes, health and guardian transition")
  print("PASS: native guardian state, independent run/lair/schedule publications, no unit latch or idle roster reads")
  print("PASS: boss name fitting, full text, cached metrics, language/scale/enrage/reuse, fade-slide and non-overlapping live rows at width "..width)
  return
