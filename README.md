@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.7-beta.2** (development branch; latest stable remains v0.8.6)
+**Current release: v0.8.7-beta.3** (isolated experimental branch; beta.2 and stable v0.8.6 remain unchanged)
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The installer asset for this version is named `ArcaneV0.8.7-beta.2.zip` (test build, not a published release). The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, runs the runtime regressions in upstream Lua 5.0, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The installer asset for this version is named `ArcaneV0.8.7-beta.3.zip` (test build, not a published release). The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, runs the runtime regressions in upstream Lua 5.0, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -275,6 +275,16 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.7-beta.3 — December 29, 2026
+
+**Isolated nameplate lab — native draw-layer suppression**
+
+- Keep the exact beta.2 renderer, native-relative projection, HP callbacks, identity reads, and native V handling. Try one-shot native `DisableDrawLayer` on the recognized root ARTWORK and OVERLAY and native health bar ARTWORK. These methods are present in the supplied executable; the [public Benilla renderer](https://github.com/benilla-dev/benilla/blob/main/crates/benilla-ui/src/script/extract.rs) uses per-owner draw-layer bits, leaving all regions' shown state, data, geometry and child-frame artwork intact.
+- Require the exact native layer layout and supported methods; fall back to beta.2 on mismatch or failure. Keep the same-frame hover glow guard because HIGHLIGHT can be toggled by the native Button. Re-enable the three bits on fallback, reuse, native comparison, mode switch and logout. No texture paths, alpha, native text, geometry or health-source properties are modified by the experimental mask.
+- `/arcane platemask` switches between experimental (default) and unmodified beta.2 masking in the same session; `/arcane platemask status` reports how many active plates actually use draw layers. `/arcane platecompare` still switches to full native V rendering. `/arcane hitch` labels the three modes. None of these switches writes saved settings.
+- At 250 active plates, 500 hidden slots and 90 simulated updates/sec, the stationary native-mask reads fall by 112,500 shown checks and 22,500 alpha reads per second. Layer writes are zero when settled; HP reads, visual geometry writes, and Arcane frame/texture counts remain identical. These are mock operation counts, not measured FPS.
+- Actual Azeroth Survivors render and transition testing is required: the public Benilla source is not guaranteed to exactly match the shipped client. Do not merge before the live visual and performance comparison. Beta.2 remains the rollback build.
+
 ### v0.8.7-beta.2 — December 29, 2026
 
 **Local combined validation build — eliminate quadratic plate-list maintenance**

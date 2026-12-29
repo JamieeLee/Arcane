@@ -20,6 +20,17 @@ local function obj(kind,parent,w,h)
              children={},regions={},scripts={},level=1}
     local m={}
     function m:GetObjectType() call("type");return self.kind end
+    function m:GetDrawLayer() call("drawLayerRead");return self.drawLayer end
+    function m:DisableDrawLayer(layer)
+        call("layerDisable")
+        self.disabledLayers=self.disabledLayers or {}
+        self.disabledLayers[layer]=true
+        if self.failLayer==layer then error("layer API failed after writing") end
+    end
+    function m:EnableDrawLayer(layer)
+        call("layerEnable")
+        if self.disabledLayers then self.disabledLayers[layer]=nil end
+    end
     function m:GetName() return nil end
     function m:GetParent() return self.p end
     function m:GetChildren() call("children");return unpack(self.children) end
@@ -125,13 +136,19 @@ dofile("Nameplates/SpecialTargets.lua")
 dofile("Nameplates/Visuals.lua")
 dofile("Nameplates/ArcaneNameplates.lua")
 for _,f in ipairs(C.inits) do f() end
-local function make(name,visible)
+local function configureLayers(f,bar)
+    local layers={"ARTWORK","HIGHLIGHT","OVERLAY","OVERLAY","OVERLAY","ARTWORK"}
+    for i=1,6 do f.regions[i].drawLayer=layers[i] end
+    local fill=obj("Texture",bar);fill.drawLayer="ARTWORK";bar.regions={fill}
+end
+local function make(name,visible,layered)
     local f=obj("Button",WorldFrame,185,30)
     table.insert(WorldFrame.children,f)
     f.regions={obj("Texture",f),obj("Texture",f),obj("FontString",f),obj("FontString",f),obj("Texture",f),obj("Texture",f)}
     f.regions[3].text=name;f.regions[4].text="5"
     local bar=obj("StatusBar",f,100,12);bar.hp=80;bar.maxhp=100
     f.children={bar};f.shown=visible
+    if layered then configureLayers(f,bar) end
     return f,bar
 end
 local driver=drivers.ArcaneNameplatesDriver
@@ -184,8 +201,9 @@ local function benchmark()
     opts.animateSpecialHealth=arg and arg[4]=="animated" or false
     -- Legacy baseline support only. Current regular mobs must ignore this flag.
     opts.animateRegularHealth=opts.animateSpecialHealth
-    for i=1,active do make("Whelp",true) end
-    for i=1,hidden do make("Dormant",false) end
+    local layerBenchmark=arg and arg[8]=="layers"
+    for i=1,active do make("Whelp",true,layerBenchmark) end
+    for i=1,hidden do make("Dormant",false,layerBenchmark) end
     reset();scan();sync();debuffs()
     local frames,textures=n("create:Frame"),n("create:Texture")
     local stationary,changed,spawn
@@ -197,10 +215,11 @@ local function benchmark()
             height=n("heightWrite"),anchors=n("anchorWrite"),boss=n("bossAPI"),
             color=n("colorWrite"),alpha=n("alphaWrite"),visibility=n("showWrite")+n("hideWrite"),
             textures=n("create:Texture"),frames=n("create:Frame"),peakHP=peakHP,peakUV=peakUV,
-            text=n("text"),center=n("center"),hotGetn=n("hotGetn"),hotLengthEntries=n("hotLengthEntries")}
+            text=n("text"),center=n("center"),hotGetn=n("hotGetn"),hotLengthEntries=n("hotLengthEntries"),
+            alphaRead=n("alphaRead"),layerDisable=n("layerDisable"),layerEnable=n("layerEnable")}
     end
     local function report(k,t)
-        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss","color","alpha","visibility","textures","frames","peakHP","peakUV","text","center","hotGetn","hotLengthEntries"}
+        local keys={"visible","type","shown","health","range","flow","font","measure","width","height","anchors","boss","color","alpha","visibility","textures","frames","peakHP","peakUV","text","center","hotGetn","hotLengthEntries","alphaRead","layerDisable","layerEnable"}
         local out={}
         for _,key in ipairs(keys) do table.insert(out,key.."="..t[key]) end
         print(k.." "..table.concat(out," "))
@@ -257,6 +276,11 @@ local function benchmark()
     report("stationary",stationary);report("combat",changed);report("reuse",spawn)
     table.getn=nativeGetn
     if not baseline then
+        if layerBenchmark then
+            assert(stationary.layerDisable==0 and stationary.layerEnable==0 and stationary.alphaRead==0,
+                "settled layer masking must not perform repeated layer or alpha work")
+            for i=1,active do assert(WorldFrame.children[i].arcaneNameplatesLayerMask==3) end
+        end
         assert(stationary.hotGetn==0 and changed.hotGetn==0 and spawn.hotGetn==0,
             "hot dense lists must not request their length on each render")
         -- Two frames/plate (bar + level badge); nine textures (seven bar
@@ -719,3 +743,89 @@ assert(n("hp")==0,"hidden queued health may not be sampled")
 print("PASS: event-only health, missing callback stays stale, maximum-only changes, coalescing, preserved native handler and reuse")
 print("PASS: session-only native comparison, no Arcane work while bypassed, visibility recovery")
 print("PASS: nameplate reuse, native fallback, theme options and late boss metadata")
+
+-- Isolated native draw-layer path. Model the public Benilla per-owner
+-- render filter, not region visibility: native Show/alpha writes cannot
+-- make a disabled layer draw, and children retain independent layer bits.
+local function paints(region)
+    local owner=region.p
+    return region.shown and owner.shown
+        and (not owner.disabledLayers or not owner.disabledLayers[region.drawLayer])
+        and region.alpha>0 and owner.alpha>0
+end
+local experimental,experimentalBar=make("Layered Whelp",true,true)
+experimental.regions[5]:Hide()
+experimental.regions[6]:Hide()
+scan()
+assert(experimental.arcaneNameplatesLayerMask==3)
+assert(experimentalBar:GetAlpha()==1 and experimentalBar:IsShown())
+assert(experimental.regions[3]:IsShown() and experimental.regions[4]:IsShown())
+assert(experimental.arcaneNameplatesOverlay:IsShown())
+assert(experimental.arcaneNameplatesOverlay.p==experimental)
+assert(not experimental.arcaneNameplatesOverlay.disabledLayers)
+for i=1,6 do assert(not paints(experimental.regions[i])) end
+assert(not paints(experimentalBar.regions[1]))
+local anchor=experimental.arcaneNameplatesOverlay.point
+reset()
+for i=1,90 do
+    -- The engine reasserts glow, skull and raid visibility and source alpha.
+    experimental.regions[2].shown=true
+    experimental.regions[5].shown=true
+    experimental.regions[6].shown=true
+    experimentalBar.alpha=.75
+    scan()
+    for j=1,6 do assert(not paints(experimental.regions[j])) end
+    assert(not paints(experimentalBar.regions[1]))
+end
+assert(n("layerDisable")==0 and n("layerEnable")==0 and n("drawLayerRead")==0)
+assert(n("hp")==0 and n("range")==0 and n("anchorWrite")==0)
+assert(experimental.arcaneNameplatesOverlay.point==anchor)
+experimentalBar:SetValue(52);scan()
+assert(experimental.arcaneNameplatesHealthText.text=="52/100")
+-- Restoring native view restores the draw layers, and keeps the live
+-- skull/raid state and original native health/alpha untouched.
+C.ArcaneNameplatesCompareNative()
+assert(not experimental.arcaneNameplatesLayerMask)
+assert(paints(experimental.regions[5]) and paints(experimental.regions[6]))
+assert(paints(experimentalBar.regions[1]) and experimentalBar.alpha==.75)
+assert(not experimental.arcaneNameplatesOverlay:IsShown())
+C.ArcaneNameplatesCompareNative();scan()
+assert(experimental.arcaneNameplatesLayerMask==3)
+-- Reuse and late level retain the layer mask and existing Arcane bounds.
+experimental:Hide()
+experimental.regions[3].text="Layered Reuse"
+experimental.regions[4].text="17"
+experimentalBar.hp=62
+experimental:Show();scan()
+assert(experimental.arcaneNameplatesLayerMask==3
+    and experimental.arcaneNameplatesLevelBadge.text.text=="17"
+    and experimental.arcaneNameplatesHealthText.text=="62/100")
+-- Failed geometry restores actual native presentation.
+experimental.arcaneNameplatesOverlay.badCenter=true;now=now+.25;sync()
+assert(not experimental.arcaneNameplatesLayerMask and paints(experimentalBar.regions[1]))
+experimental.arcaneNameplatesOverlay.badCenter=false;now=now+.6;scan();sync()
+assert(experimental.arcaneNameplatesLayerMask==3)
+-- Reversible live switching to the old per-region mask, then back.
+C.ArcaneNameplatesToggleLayerMask();scan()
+assert(not experimental.arcaneNameplatesLayerMask and experimentalBar.alpha==0)
+assert(not experimental.disabledLayers.ARTWORK and not experimental.disabledLayers.OVERLAY
+    and not experimentalBar.disabledLayers.ARTWORK)
+C.ArcaneNameplatesToggleLayerMask();scan()
+assert(experimental.arcaneNameplatesLayerMask==3 and experimentalBar.alpha>0)
+-- API error after a partial write rolls back every attempted layer and
+-- uses the same proven fallback as a layout mismatch, with no repeated probes.
+local broken,brokenBar=make("Partial failure",true,true)
+broken.failLayer="OVERLAY"
+local mismatch,mismatchBar=make("Unexpected layer",true,true)
+mismatch.regions[3].drawLayer="HIGHLIGHT"
+scan()
+assert(not broken.arcaneNameplatesLayerMask and broken.arcaneNameplatesLayerMaskSupported==false)
+assert(not broken.disabledLayers.ARTWORK and not broken.disabledLayers.OVERLAY and brokenBar.alpha==0)
+assert(not mismatch.arcaneNameplatesLayerMask and mismatchBar.alpha==0)
+reset();scan()
+assert(n("layerDisable")==0 and n("drawLayerRead")==0)
+C.ArcaneNameplatesToggleLayerMask("status")
+assert(string.find(errors[table.getn(errors)],"active plates using native draw layers",1,true))
+C.ArcaneNameplatesCompareNative()
+assert(paints(experimentalBar.regions[1]) and brokenBar.alpha>0 and mismatchBar.alpha>0)
+print("PASS: native layer mask, dynamic native reasserts, preserved source, reuse, geometry fallback, A/B and partial API rollback")

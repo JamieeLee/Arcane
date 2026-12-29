@@ -6,7 +6,8 @@ local C = Arcane
 -- Create the driver only on request and hide it when sampling is stopped.
 local hitchFrame, hitch
 local function PlateMode()
-	return C.Nameplates and C.Nameplates.nativeComparison and "native plates" or "Arcane plates"
+	if C.Nameplates and C.Nameplates.nativeComparison then return "native plates" end
+	return C.Nameplates and C.Nameplates.layerMaskExperiment and "Arcane plates (experimental mask)" or "Arcane plates (beta.2 mask)"
 end
 
 local function Hitch()
@@ -52,6 +53,8 @@ local function Slash(msg)
 		if C.ToggleTalents then C.ToggleTalents() end
 	elseif cmd == "platecompare" then
 		if C.ArcaneNameplatesCompareNative then C.ArcaneNameplatesCompareNative() end
+	elseif cmd == "platemask" then
+		if C.ArcaneNameplatesToggleLayerMask then C.ArcaneNameplatesToggleLayerMask(string.lower(rest or "")) end
 	elseif cmd == "hitch" then
 		Hitch()
 	elseif cmd == "plateevents" then

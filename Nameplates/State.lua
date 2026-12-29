@@ -6,6 +6,8 @@ local C = Arcane
 C.Nameplates = C.Nameplates or {}
 local P = C.Nameplates
 P.State = {}
+-- Isolated beta experiment; session-only, never saved.
+P.layerMaskExperiment = true
 
 local function NormalizeName(text)
 	if not text then return nil end
@@ -128,14 +130,82 @@ local function CaptureNativeState(frame)
 	frame.arcaneNameplatesNativeRestored = true
 end
 
+-- The native renderer has independent per-frame draw-layer bits. A layer
+-- mask does not hide a frame or a region, change its alpha, remove texture
+-- objects or alter its health/geometry. The Arcane visuals are child frames.
+-- The native Button can turn HIGHLIGHT back on during mouseover: keep the
+-- existing same-frame glow guard rather than guessing about hover timing.
+local layerNames = { "ARTWORK", "OVERLAY", "ARTWORK" }
+
+local function ValidateLayerMask(frame)
+	local regions, bar = frame.arcaneNameplatesNativeRegions, frame.arcaneNameplatesNativeBar
+	if type(frame.DisableDrawLayer) ~= "function" or type(frame.EnableDrawLayer) ~= "function"
+			or type(bar.DisableDrawLayer) ~= "function" or type(bar.EnableDrawLayer) ~= "function" then
+		return false
+	end
+	-- Only opt in on the public Benilla/1.12 layout. Do not guess at a
+	-- different client layout or apply a blanket mask to unrelated layers.
+	if regions[1]:GetDrawLayer() ~= "ARTWORK" or regions[2]:GetDrawLayer() ~= "HIGHLIGHT"
+			or regions[3]:GetDrawLayer() ~= "OVERLAY" or regions[4]:GetDrawLayer() ~= "OVERLAY"
+			or regions[5]:GetDrawLayer() ~= "OVERLAY" or regions[6]:GetDrawLayer() ~= "ARTWORK" then
+		return false
+	end
+	local fill = { bar:GetRegions() }
+	return table.getn(fill) == 1 and fill[1]:GetObjectType() == "Texture"
+		and fill[1]:GetDrawLayer() == "ARTWORK"
+end
+
+local function RestoreLayerMask(frame)
+	local count = frame.arcaneNameplatesLayerMask
+	if not count then return false end
+	local bar = frame.arcaneNameplatesNativeBar
+	local failed
+	for i = count, 1, -1 do
+		local owner = i == 3 and bar or frame
+		if not pcall(owner.EnableDrawLayer, owner, layerNames[i]) then failed = true end
+	end
+	frame.arcaneNameplatesLayerMask = nil
+	if failed then
+		frame.arcaneNameplatesLayerMaskSupported = false
+		if not P.layerMaskRestoreWarning then
+			P.layerMaskRestoreWarning = true
+			C.Print("Nameplate layer restore failed. /reload restores the native client frames.")
+		end
+	end
+	return true
+end
+
+local function TryLayerMask(frame)
+	if frame.arcaneNameplatesLayerMaskSupported == nil then
+		local ok, supported = pcall(ValidateLayerMask, frame)
+		frame.arcaneNameplatesLayerMaskSupported = ok and supported and true or false
+	end
+	if not frame.arcaneNameplatesLayerMaskSupported then return false end
+	local bar = frame.arcaneNameplatesNativeBar
+	for i = 1, 3 do
+		local owner = i == 3 and bar or frame
+		-- Record each attempted bit first, so even an exception after a write
+		-- is reversible. Unsupported plates use the unchanged beta.2 mask.
+		frame.arcaneNameplatesLayerMask = i
+		if not pcall(owner.DisableDrawLayer, owner, layerNames[i]) then
+			RestoreLayerMask(frame)
+			frame.arcaneNameplatesLayerMaskSupported = false
+			return false
+		end
+	end
+	return true
+end
+
 local function RestoreNativeState(frame)
 	if P.Visuals and P.Visuals.StopAnimation then P.Visuals.StopAnimation(frame) end
 	if frame.arcaneNameplatesOverlay then frame.arcaneNameplatesOverlay:Hide() end
+	local layered = RestoreLayerMask(frame)
 	if type(frame.arcaneNameplatesNativeState) == "table" then
 		for i = 1, table.getn(frame.arcaneNameplatesNativeState) do
 			local state = frame.arcaneNameplatesNativeState[i]
 			local object = state.object
-			if object and not IsOwnObject(frame, object) then
+			if object and not IsOwnObject(frame, object)
+					and (not layered or object == frame.arcaneNameplatesNativeRegions[2]) then
 				if object.SetAlpha and state.alpha ~= nil and object:GetAlpha() ~= state.alpha then
 					object:SetAlpha(state.alpha)
 				end
@@ -150,14 +220,15 @@ local function RestoreNativeState(frame)
 	if frame.arcaneNameplatesBossGuardianLabelHolder then frame.arcaneNameplatesBossGuardianLabelHolder:Hide() end
 	if frame.arcaneNameplatesDebuffRow then frame.arcaneNameplatesDebuffRow:Hide() end
 	frame.arcaneNameplatesNativeRestored = true
+	return layered
 end
 
 local function FallbackNative(frame, delay)
-	RestoreNativeState(frame)
+	local layered = RestoreNativeState(frame)
 	-- An initially hidden pooled plate may have been captured with its bar hidden.
 	-- The game owns the parent visibility (including V); only restore its health child.
 	local source = frame.arcaneNameplatesNativeBar
-	if source and frame:IsVisible() then
+	if source and frame:IsVisible() and not layered then
 		source:Show()
 		-- Some pooled entries were first observed while hidden. Restore a
 		-- drawable native bar and current name/level, not its empty snapshot.
@@ -182,6 +253,14 @@ end
 
 local function HideNativePresentation(frame)
 	local regions = frame.arcaneNameplatesNativeRegions
+	-- Once the draw bits are set there is no repeated layer/API work. The
+	-- native name and level remain readable; only the hover glow needs the
+	-- old guard because the Button owns its HIGHLIGHT layer.
+	if P.layerMaskExperiment and (frame.arcaneNameplatesLayerMask or TryLayerMask(frame)) then
+		local glow = regions[2]
+		if glow:IsShown() then glow:Hide() end
+		return
+	end
 	if regions then
 		for index = 1, 6 do
 			local region = regions[index]

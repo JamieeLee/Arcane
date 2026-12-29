@@ -254,8 +254,8 @@ local function ScanNameplates()
 					SafeCall("native fallback", P.State.FallbackNative, frame)
 				end
 			end
-			-- The native game updates level/skull/raid/hover regions after creating the pooled plate.
-			-- Re-hide only the cached native presentation after those writes each UI update.
+			-- Keep the hover guard and legacy fallback immediate. The experimental
+			-- native draw-layer mask is applied only on the relevant lifecycle transition.
 			if frame.arcaneNameplatesAppliedCategory and frame.arcaneNameplatesOverlay
 					and frame.arcaneNameplatesOverlay:IsVisible() then
 				P.State.HideNativePresentation(frame)
@@ -287,6 +287,18 @@ local function RestoreAll(nativeCompare)
 	end
 end
 
+local function ResumeArcane()
+	for i = 1, table.getn(orderedPlates) do
+		local frame = orderedPlates[i]
+		frame.arcaneNameplatesWasShown = false
+		frame.arcaneNameplatesPendingReuse = true
+		frame.arcaneNameplatesRetryAt = nil
+		P.Visuals.InstallHealthHook(frame)
+	end
+	nextVisibilityProbe, nextPoolProbe = 0, 0
+	refreshPending = true
+end
+
 -- Test-only, session-local A/B: keep V and all other addons/HUD parts
 -- unchanged. The native renderer takes full ownership until restored.
 C.ArcaneNameplatesCompareNative = function()
@@ -296,17 +308,32 @@ C.ArcaneNameplatesCompareNative = function()
 		RestoreAll(true)
 		C.Print("Nameplate comparison: native plates. /arcane platecompare to restore Arcane.")
 	else
-		for i = 1, table.getn(orderedPlates) do
-			local frame = orderedPlates[i]
-			frame.arcaneNameplatesWasShown = false
-			frame.arcaneNameplatesPendingReuse = true
-			frame.arcaneNameplatesRetryAt = nil
-			P.Visuals.InstallHealthHook(frame)
-		end
-		nextVisibilityProbe, nextPoolProbe = 0, 0
-		refreshPending = true
+		ResumeArcane()
 		C.Print("Nameplate comparison: Arcane plates restored.")
 	end
+end
+
+-- Session-local A/B: compare the one-shot native layer mask with the
+-- unchanged beta.2 per-frame region/alpha mask, without a reload.
+C.ArcaneNameplatesToggleLayerMask = function(option)
+	if not scanFrame then return end
+	if option == "status" then
+		local layered = 0
+		for i = 1, activePlates.n do
+			if activePlates[i].arcaneNameplatesLayerMask then layered = layered + 1 end
+		end
+		C.Print("Plate mask: " .. (P.layerMaskExperiment and "experimental" or "beta.2")
+			.. "; " .. layered .. "/" .. activePlates.n .. " active plates using native draw layers."
+			.. (P.nativeComparison and " Native comparison is active." or ""))
+		return
+	end
+	P.layerMaskExperiment = not P.layerMaskExperiment
+	if not P.nativeComparison then
+		RestoreAll(true)
+		ResumeArcane()
+	end
+	C.Print("Plate mask: " .. (P.layerMaskExperiment and "experimental native draw layers" or "beta.2 legacy mask")
+		.. ". /arcane platemask to switch back; /arcane platemask status for coverage.")
 end
 
 -- Manual, read-only diagnostics: reveal unsupported/silent native events
