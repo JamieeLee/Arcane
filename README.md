@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.6-dev.5**
+**Current release: v0.8.6**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The installer asset for this version is named `ArcaneV0.8.6-dev.5.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, runs the runtime regressions in upstream Lua 5.0, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The installer asset for this version is named `ArcaneV0.8.6.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, runs the runtime regressions in upstream Lua 5.0, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -275,6 +275,22 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.6 — December 29, 2026
+
+**Less polling. More playing.**
+
+Arcane now relies more heavily on Azeroth Survivors' own update events. Your HUD stays responsive without repeatedly asking the game for information that hasn't changed.
+
+- **Lighter player and party frames:** Health, resources, auras and identity update for the affected unit, not the entire party on every render.
+- **Smoother encounter handling:** Boss and guardian bars respond to the game's native encounter updates, including guardian wake-ups and boss transitions. The run timer consumes the published roster instead of rebuilding its own boss list. Existing animated health bars, full names, enrage indicators and fade/slide transitions remain intact.
+- **More efficient XP and combat feedback:** XP, level changes and incoming damage/healing use native events or changed snapshots. The combat-text boss classification no longer performs a separate periodic name scan.
+- **Less work in busy fights:** Special nameplates share cached publication data; regular enemy health continues to update on native status-bar changes with its static red gradient. Stats refresh on changed snapshots, and skill icons and jewelry identity update on supported slot, spell and inventory notifications.
+- **Minimap improvements:** Cache and lair updates now use the published lists, current-world positions, and the pause-aware run clock.
+- **Same Arcane look:** No artwork, animations, settings or customization options removed. All previous v0.8.5 improvements are included.
+
+Boss and guardian appearance and transitions were confirmed in live testing. This release prioritizes reliable native events and reduced redundant work, rather than claiming a universal FPS improvement. Normal frame rendering, visibility, camera projection and necessary native snapshots still have a cost.
+
+
 ### v0.8.6-dev.5 — December 29, 2026
 
 **Development test — native publication cleanup and real Lua 5.0 regression coverage**
