@@ -136,6 +136,15 @@ dofile("Nameplates/SpecialTargets.lua")
 dofile("Nameplates/Visuals.lua")
 dofile("Nameplates/ArcaneNameplates.lua")
 for _,f in ipairs(C.inits) do f() end
+local function paints(region)
+    local owner=region.p
+    return region.shown and owner.shown
+        and (not owner.disabledLayers or not owner.disabledLayers[region.drawLayer])
+        and region.alpha>0 and owner.alpha>0
+end
+local function masked(bar)
+    return bar.disabledLayers and bar.disabledLayers.ARTWORK and bar:GetAlpha()>0
+end
 local function configureLayers(f,bar)
     local layers={"ARTWORK","HIGHLIGHT","OVERLAY","OVERLAY","OVERLAY","ARTWORK"}
     for i=1,6 do f.regions[i].drawLayer=layers[i] end
@@ -148,7 +157,7 @@ local function make(name,visible,layered)
     f.regions[3].text=name;f.regions[4].text="5"
     local bar=obj("StatusBar",f,100,12);bar.hp=80;bar.maxhp=100
     f.children={bar};f.shown=visible
-    if layered then configureLayers(f,bar) end
+    if layered ~= false then configureLayers(f,bar) end
     return f,bar
 end
 local driver=drivers.ArcaneNameplatesDriver
@@ -201,7 +210,7 @@ local function benchmark()
     opts.animateSpecialHealth=arg and arg[4]=="animated" or false
     -- Legacy baseline support only. Current regular mobs must ignore this flag.
     opts.animateRegularHealth=opts.animateSpecialHealth
-    local layerBenchmark=arg and arg[8]=="layers"
+    local layerBenchmark=not baseline
     for i=1,active do make("Whelp",true,layerBenchmark) end
     for i=1,hidden do make("Dormant",false,layerBenchmark) end
     reset();scan();sync();debuffs()
@@ -312,7 +321,7 @@ for i=41,250 do make("Enemy"..i,false) end
 scan();sync()
 assert(f.arcaneNameplatesAppliedCategory=="boss")
 assert(f.arcaneNameplatesHealthBar.fillA:GetWidth()+f.arcaneNameplatesHealthBar.fillB:GetWidth()==80)
-assert(f.arcaneNameplatesBossGuardianLabel:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+assert(f.arcaneNameplatesBossGuardianLabel:IsShown() and bar:IsShown() and masked(bar))
 local regular=WorldFrame.children[2]
 assert(regular.arcaneNameplatesAppliedCategory=="regular")
 assert(regular.arcaneNameplatesOverlay:IsShown())
@@ -324,7 +333,7 @@ assert(regular.arcaneNameplatesLevelBadge.text.text=="5")
 C.SetUIScale(.8);scan();sync()
 assert(regular.arcaneNameplatesOverlay:GetWidth()==60)
 assert(regular.arcaneNameplatesOverlay:GetScale()==1)
-assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+assert(regular.arcaneNameplatesNativeBar:IsShown() and masked(regular.arcaneNameplatesNativeBar))
 C.SetUIScale(1);scan();sync()
 assert(regular.arcaneNameplatesOverlay:GetWidth()==75)
 -- Late native level metadata can arrive after the first successful style.
@@ -346,10 +355,10 @@ assert(regular.arcaneNameplatesLevelBadge.text.text=="13", "changed level must n
 local native=regular.arcaneNameplatesNativeBar
 regular:Hide();regular:Show();native.maxhp=0
 scan()
-assert(native:IsShown() and native:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+assert(native:IsShown() and (not masked(native) and native:GetAlpha()>0) and not regular.arcaneNameplatesOverlay:IsShown())
 native.maxhp=100
 now=now+.016;scan()
-assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0,
+assert(regular.arcaneNameplatesOverlay:IsShown() and masked(native),
        "newly ready pooled plate must take over on the very next frame")
 -- A genuinely unready plate cannot trigger expensive re-styling forever.
 regular:Hide();regular:Show();native.maxhp=0
@@ -386,8 +395,8 @@ for _,gameScale in ipairs({.65,.8,1,1.2}) do
         near(f.arcaneNameplatesOverlay:GetWidth(),100*userScale)
         near(f.arcaneNameplatesOverlay:GetHeight(),12*userScale)
         near(native:GetWidth(),100);near(native:GetHeight(),12)
-        assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0)
-        assert(f.arcaneNameplatesOverlay:IsShown() and bar:GetAlpha()==0)
+        assert(regular.arcaneNameplatesOverlay:IsShown() and masked(native))
+        assert(f.arcaneNameplatesOverlay:IsShown() and masked(bar))
         local badge=regular.arcaneNameplatesLevelBadge
         near(badge:GetWidth(),18*userScale)
         assert(badge.text.text=="13" and badge:IsShown())
@@ -419,12 +428,12 @@ print("PASS: 24 native/game and Arcane scale combinations, immediate late-level 
 -- A shown replacement with no resolved screen position is not drawable.
 regular.arcaneNameplatesOverlay.badCenter=true
 now=now+.1;sync()
-assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0)
+assert(regular.arcaneNameplatesNativeBar:IsShown() and (not masked(regular.arcaneNameplatesNativeBar) and regular.arcaneNameplatesNativeBar:GetAlpha()>0))
 assert(regular.arcaneNameplatesLevelRegion:IsShown())
 assert(not regular.arcaneNameplatesOverlay:IsShown())
 regular.arcaneNameplatesOverlay.badCenter=false
 now=now+.6;scan();sync()
-assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+assert(regular.arcaneNameplatesOverlay:IsShown() and masked(regular.arcaneNameplatesNativeBar))
 reset()
 for i=1,100 do scan() end
 assert(counts.children==nil, "steady-state scans must not enumerate WorldFrame")
@@ -438,8 +447,8 @@ for j=1,6 do regular.regions[j]:Show() end
 native:SetAlpha(1)
 reset();traceHotLengths();scan();table.getn=nativeGetn
 assert(n("hotGetn")==0 and n("hp")==0 and n("range")==0 and n("widthWrite")==0 and n("anchorWrite")==0)
-for j=1,6 do assert(not regular.regions[j]:IsShown(),"native pixel escaped masking on same frame") end
-assert(native:IsShown() and native:GetAlpha()==0)
+for j=1,6 do assert(not paints(regular.regions[j]),"native pixel escaped masking on same frame") end
+assert(native:IsShown() and masked(native))
 assert(regular.arcaneNameplatesOverlay.point==originalAnchor and regular.arcaneNameplatesHealthText.text==originalHP)
 assert(activeList.n==40)
 -- Silent hide/reappearance (without OnShow/OnHide) must not duplicate
@@ -484,29 +493,29 @@ C.Nameplates.Visuals.Apply=function(frame)
     return apply(frame)
 end
 C.ArcaneNameplatesRefresh(true);scan()
-assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
-assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+assert(bar:IsShown() and (not masked(bar) and bar:GetAlpha()>0) and not f.arcaneNameplatesOverlay:IsShown())
+assert(regular.arcaneNameplatesNativeBar:IsShown() and (not masked(regular.arcaneNameplatesNativeBar) and regular.arcaneNameplatesNativeBar:GetAlpha()>0) and not regular.arcaneNameplatesOverlay:IsShown())
 assert(f.arcaneNameplatesAppliedCategory==nil and regular.arcaneNameplatesAppliedCategory==nil)
 assert(table.getn(errors)>=1)
 scan();assert(bar:IsShown()) -- no immediate re-hide during retry interval
 f:Hide();f:Show();assert(bar:IsShown()) -- pooled OnShow must not suppress native while replacement is unavailable
 C.Nameplates.Visuals.Apply=apply;now=now+.6;scan();sync()
-assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
-assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()==0)
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and masked(bar))
+assert(regular.arcaneNameplatesOverlay:IsShown() and regular.arcaneNameplatesNativeBar:IsShown() and masked(regular.arcaneNameplatesNativeBar))
 -- A single failed health read cannot stop subsequent plates from updating.
 local read=bar.GetValue
 bar.GetValue=function() error("health API failure") end
 bar:SetValue(44);regular.arcaneNameplatesNativeBar:SetValue(42)
 now=now+.1;sync()
-assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
+assert(bar:IsShown() and (not masked(bar) and bar:GetAlpha()>0) and not f.arcaneNameplatesOverlay:IsShown())
 assert(math.abs(regular.arcaneNameplatesHealthBar.fillA:GetWidth()+regular.arcaneNameplatesHealthBar.fillB:GetWidth()-75*.42)<.000001)
 bar.GetValue=read;now=now+.6;scan();sync()
-assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and masked(bar))
 -- Simulate a late resize into invalid geometry; do not hide both native and replacement.
 bar:SetWidth(0);now=now+.1;sync()
-assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
+assert(bar:IsShown() and (not masked(bar) and bar:GetAlpha()>0) and not f.arcaneNameplatesOverlay:IsShown())
 bar:SetWidth(100);now=now+.6;scan();sync()
-assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and bar:GetAlpha()==0)
+assert(f.arcaneNameplatesOverlay:IsShown() and bar:IsShown() and masked(bar))
 -- Saved theme settings are read by the real options module and survive reload.
 dofile("Nameplates/ArcaneNameplatesOptions.lua")
 local db=C.DB("nameplates")
@@ -536,7 +545,7 @@ AZS_UNITS_UPDATED=2
 event="CHAT_MSG_ADDON";arg1="AZSUNITS";driver.scripts.OnEvent()
 now=now+.25;debuffs();scan()
 assert(fresh.arcaneNameplatesAppliedCategory=="boss")
-assert(fresh.arcaneNameplatesOverlay:GetWidth()==100 and freshSource:GetAlpha()==0)
+assert(fresh.arcaneNameplatesOverlay:GetWidth()==100 and masked(freshSource))
 -- A debuff-only revision keeps the lookup data fresh without reclassifying
 -- every visible enemy. Adding or removing an actual special name still does.
 local classifications=0
@@ -650,9 +659,9 @@ freshSource:SetValue(30);now=now+.1;sync();now=now+.05;animate()
 local original=C.PlateBarAnimate
 C.PlateBarAnimate=function(b,t,calm) if b==sb then error("effect failure") end return original(b,t,calm) end
 now=now+.06;animate()
-assert(freshSource:GetAlpha()>0 and not fresh.arcaneNameplatesOverlay:IsShown())
+assert((not masked(freshSource) and freshSource:GetAlpha()>0) and not fresh.arcaneNameplatesOverlay:IsShown())
 C.PlateBarAnimate=original;now=now+.6;scan();sync()
-assert(freshSource:GetAlpha()==0 and fresh.arcaneNameplatesOverlay:IsShown())
+assert(masked(freshSource) and fresh.arcaneNameplatesOverlay:IsShown())
 near(specialWidth(),30)
 freshSource:SetValue(70);now=now+.1;sync();now=now+.05;animate()
 C.SetUIScale(.8);scan();sync();near(specialWidth(),80*.70)
@@ -674,7 +683,7 @@ print("PASS: immediate regular fill, special-only animation, calm, idle zero wri
 -- Native-only diagnostic must do no Arcane visual or polling work, even
 -- if new native pool entries appear. On return, restore current identities.
 C.ArcaneNameplatesCompareNative()
-assert(native:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
+assert((not masked(native) and native:GetAlpha()>0) and not regular.arcaneNameplatesOverlay:IsShown())
 local compareNew, compareBar=make("Comparison spawn",true)
 regular:Hide();regular.regions[3].text="Comparison reuse";regular.regions[4].text="23";native.hp=48;regular:Show()
 reset()
@@ -683,10 +692,10 @@ assert(n("hp")==0 and n("range")==0 and n("visible")==0 and n("text")==0
     and n("widthWrite")==0 and n("texCoordWrite")==0 and n("hideWrite")==0 and n("showWrite")==0)
 C.ArcaneNameplatesCompareNative()
 scan();sync()
-assert(regular.arcaneNameplatesOverlay:IsShown() and native:GetAlpha()==0)
+assert(regular.arcaneNameplatesOverlay:IsShown() and masked(native))
 assert(regular.arcaneNameplatesLevelBadge.text.text=="23")
 near(drawWidth(),75*.48)
-assert(compareNew.arcaneNameplatesOverlay:IsShown() and compareBar:GetAlpha()==0)
+assert(compareNew.arcaneNameplatesOverlay:IsShown() and masked(compareBar))
 -- A missed native visibility event should still recover by reconciliation.
 compareNew.shown=false
 now=now+.11;scan()
@@ -747,12 +756,6 @@ print("PASS: nameplate reuse, native fallback, theme options and late boss metad
 -- Isolated native draw-layer path. Model the public Benilla per-owner
 -- render filter, not region visibility: native Show/alpha writes cannot
 -- make a disabled layer draw, and children retain independent layer bits.
-local function paints(region)
-    local owner=region.p
-    return region.shown and owner.shown
-        and (not owner.disabledLayers or not owner.disabledLayers[region.drawLayer])
-        and region.alpha>0 and owner.alpha>0
-end
 local experimental,experimentalBar=make("Layered Whelp",true,true)
 experimental.regions[5]:Hide()
 experimental.regions[6]:Hide()
@@ -805,27 +808,30 @@ experimental.arcaneNameplatesOverlay.badCenter=true;now=now+.25;sync()
 assert(not experimental.arcaneNameplatesLayerMask and paints(experimentalBar.regions[1]))
 experimental.arcaneNameplatesOverlay.badCenter=false;now=now+.6;scan();sync()
 assert(experimental.arcaneNameplatesLayerMask==3)
--- Reversible live switching to the old per-region mask, then back.
-C.ArcaneNameplatesToggleLayerMask();scan()
-assert(not experimental.arcaneNameplatesLayerMask and experimentalBar.alpha==0)
-assert(not experimental.disabledLayers.ARTWORK and not experimental.disabledLayers.OVERLAY
-    and not experimentalBar.disabledLayers.ARTWORK)
-C.ArcaneNameplatesToggleLayerMask();scan()
+-- The status command must be read-only; it may not switch renderer.
+reset()
+C.ArcaneNameplatesReportMask()
 assert(experimental.arcaneNameplatesLayerMask==3 and experimentalBar.alpha>0)
+assert(n("layerDisable")==0 and n("layerEnable")==0 and n("alphaWrite")==0)
+assert(string.find(errors[table.getn(errors)],"No legacy mask",1,true))
 -- API error after a partial write rolls back every attempted layer and
--- uses the same proven fallback as a layout mismatch, with no repeated probes.
+-- leaves it unstyled just like a layout mismatch, with no repeated probes.
 local broken,brokenBar=make("Partial failure",true,true)
 broken.failLayer="OVERLAY"
 local mismatch,mismatchBar=make("Unexpected layer",true,true)
 mismatch.regions[3].drawLayer="HIGHLIGHT"
 scan()
 assert(not broken.arcaneNameplatesLayerMask and broken.arcaneNameplatesLayerMaskSupported==false)
-assert(not broken.disabledLayers.ARTWORK and not broken.disabledLayers.OVERLAY and brokenBar.alpha==0)
-assert(not mismatch.arcaneNameplatesLayerMask and mismatchBar.alpha==0)
+assert(not broken.disabledLayers.ARTWORK and not broken.disabledLayers.OVERLAY and brokenBar.alpha>0 and not broken.arcaneNameplatesOverlay:IsShown())
+assert(not mismatch.arcaneNameplatesLayerMask and mismatchBar.alpha>0 and not mismatch.arcaneNameplatesOverlay:IsShown())
 reset();scan()
 assert(n("layerDisable")==0 and n("drawLayerRead")==0)
-C.ArcaneNameplatesToggleLayerMask("status")
+C.ArcaneNameplatesReportMask()
 assert(string.find(errors[table.getn(errors)],"active plates using native draw layers",1,true))
+assert(string.find(errors[table.getn(errors)],"2 REJECTED (unstyled)",1,true))
+assert(broken.arcaneNameplatesLayerFailure and mismatch.arcaneNameplatesLayerFailure)
+assert(not broken.arcaneNameplatesAppliedCategory and not mismatch.arcaneNameplatesAppliedCategory)
+assert(not brokenBar:GetScript("OnValueChanged") and not mismatchBar:GetScript("OnValueChanged"))
 C.ArcaneNameplatesCompareNative()
 assert(paints(experimentalBar.regions[1]) and brokenBar.alpha>0 and mismatchBar.alpha>0)
-print("PASS: native layer mask, dynamic native reasserts, preserved source, reuse, geometry fallback, A/B and partial API rollback")
+print("PASS: native layer mask, dynamic native reasserts, preserved source, reuse, geometry restoration, read-only status and explicit partial API rejection")

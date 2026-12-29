@@ -417,4 +417,11 @@ Arcane.Nameplates.nativeComparison=true
 slash("hitch");arg1=.016;frame.OnUpdate();frame.OnUpdate()
 slash("hitch")
 assert(Arcane.messages[4]:find("native plates",1,true) and Arcane.messages[4]:find("1 frames",1,true))
+local reports=0
+Arcane.ArcaneNameplatesReportMask=function() reports=reports+1 end
+slash("platemask")
+slash("platemask status")
+assert(reports==2 and Arcane.Nameplates.nativeComparison==true,
+    "both mask commands must be read-only and independent of argument parsing")
+
 ''')

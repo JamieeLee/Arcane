@@ -72,7 +72,7 @@ end
 local function RegisterPlate(frame)
 	local registered = P.State.RegisterPlate(frame, knownPlates, orderedPlates)
 	if registered then
-		P.Visuals.InstallHealthHook(frame)
+		if frame.arcaneNameplatesLayerMaskSupported ~= false then P.Visuals.InstallHealthHook(frame) end
 		if frame:IsVisible() then SetActive(frame, true) end
 	end
 	return registered
@@ -215,6 +215,10 @@ local function ScanNameplates()
 		if not frame:IsVisible() then
 			frame.arcaneNameplatesWasShown = false
 			SetActive(frame, false)
+		elseif frame.arcaneNameplatesLayerMaskSupported == false then
+			-- A rejected native layer signature/API is never retried or styled
+			-- by an alternate renderer. Keep it active only for coverage status.
+			i = i + 1
 		else
 			local ok, registered = SafeCall("plate lifecycle", P.State.RefreshIdentity, frame)
 			if not ok or not registered then SafeCall("native fallback", P.State.FallbackNative, frame) end
@@ -254,11 +258,19 @@ local function ScanNameplates()
 					SafeCall("native fallback", P.State.FallbackNative, frame)
 				end
 			end
-			-- Keep the hover guard and legacy fallback immediate. The experimental
-			-- native draw-layer mask is applied only on the relevant lifecycle transition.
+			-- Native layer bits are set only on the relevant lifecycle transition.
+			-- On failure restore the original native plate and explicitly report it.
 			if frame.arcaneNameplatesAppliedCategory and frame.arcaneNameplatesOverlay
 					and frame.arcaneNameplatesOverlay:IsVisible() then
-				P.State.HideNativePresentation(frame)
+				if P.State.HideNativePresentation(frame) == false then
+					SafeCall("native restoration", P.State.FallbackNative, frame)
+					P.Visuals.DetachHealthHook(frame)
+					if not P.nativeLayerFailureReported then
+						P.nativeLayerFailureReported = true
+						C.Print("Native plate mask FAILED: " .. tostring(frame.arcaneNameplatesLayerFailure)
+							.. ". Affected plates are UNSTYLED; no legacy masking. /arcane platemask for counts.")
+					end
+				end
 			elseif frame.arcaneNameplatesAppliedCategory then
 				SafeCall("native fallback", P.State.FallbackNative, frame)
 			end
@@ -293,7 +305,7 @@ local function ResumeArcane()
 		frame.arcaneNameplatesWasShown = false
 		frame.arcaneNameplatesPendingReuse = true
 		frame.arcaneNameplatesRetryAt = nil
-		P.Visuals.InstallHealthHook(frame)
+		if frame.arcaneNameplatesLayerMaskSupported ~= false then P.Visuals.InstallHealthHook(frame) end
 	end
 	nextVisibilityProbe, nextPoolProbe = 0, 0
 	refreshPending = true
@@ -313,27 +325,28 @@ C.ArcaneNameplatesCompareNative = function()
 	end
 end
 
--- Session-local A/B: compare the one-shot native layer mask with the
--- unchanged beta.2 per-frame region/alpha mask, without a reload.
-C.ArcaneNameplatesToggleLayerMask = function(option)
+-- Read-only coverage. No argument parsing, saved setting or renderer switch.
+C.ArcaneNameplatesReportMask = function()
 	if not scanFrame then return end
-	if option == "status" then
-		local layered = 0
-		for i = 1, activePlates.n do
-			if activePlates[i].arcaneNameplatesLayerMask then layered = layered + 1 end
-		end
-		C.Print("Plate mask: " .. (P.layerMaskExperiment and "experimental" or "beta.2")
-			.. "; " .. layered .. "/" .. activePlates.n .. " active plates using native draw layers."
-			.. (P.nativeComparison and " Native comparison is active." or ""))
+	if P.nativeComparison then
+		C.Print("Plate mask: native comparison is active (Arcane plates intentionally bypassed).")
 		return
 	end
-	P.layerMaskExperiment = not P.layerMaskExperiment
-	if not P.nativeComparison then
-		RestoreAll(true)
-		ResumeArcane()
+	local layered, rejected, pending, reason = 0, 0, 0, nil
+	for i = 1, activePlates.n do
+		local frame = activePlates[i]
+		if frame.arcaneNameplatesLayerMask == 3 then
+			layered = layered + 1
+		elseif frame.arcaneNameplatesLayerMaskSupported == false then
+			rejected = rejected + 1
+			reason = reason or frame.arcaneNameplatesLayerFailure
+		else
+			pending = pending + 1
+		end
 	end
-	C.Print("Plate mask: " .. (P.layerMaskExperiment and "experimental native draw layers" or "beta.2 legacy mask")
-		.. ". /arcane platemask to switch back; /arcane platemask status for coverage.")
+	C.Print("Plate mask: " .. layered .. "/" .. activePlates.n .. " active plates using native draw layers; "
+		.. rejected .. " REJECTED (unstyled), " .. pending .. " pending. No legacy mask."
+		.. (reason and (" First rejection: " .. reason) or ""))
 end
 
 -- Manual, read-only diagnostics: reveal unsupported/silent native events

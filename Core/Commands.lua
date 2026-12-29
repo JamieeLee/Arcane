@@ -7,7 +7,7 @@ local C = Arcane
 local hitchFrame, hitch
 local function PlateMode()
 	if C.Nameplates and C.Nameplates.nativeComparison then return "native plates" end
-	return C.Nameplates and C.Nameplates.layerMaskExperiment and "Arcane plates (experimental mask)" or "Arcane plates (beta.2 mask)"
+	return "Arcane plates (native draw layers)"
 end
 
 local function Hitch()
@@ -54,7 +54,7 @@ local function Slash(msg)
 	elseif cmd == "platecompare" then
 		if C.ArcaneNameplatesCompareNative then C.ArcaneNameplatesCompareNative() end
 	elseif cmd == "platemask" then
-		if C.ArcaneNameplatesToggleLayerMask then C.ArcaneNameplatesToggleLayerMask(string.lower(rest or "")) end
+		if C.ArcaneNameplatesReportMask then C.ArcaneNameplatesReportMask() end
 	elseif cmd == "hitch" then
 		Hitch()
 	elseif cmd == "plateevents" then

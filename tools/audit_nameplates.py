@@ -91,18 +91,20 @@ for token in (
     "RestoreNativeState(frame)",
 ):
     require(token in STATE, f"pooled plate lifecycle handling is missing {token!r}")
-require("if object ~= plate then" in STATE and "if not object:IsShown() then object:Show() end" in STATE
-        and "elseif object:IsShown() then object:Hide() end" in STATE,
-        "native restoration must restore child state, never the root plate visibility")
+require("local function RestoreLayerMask(frame)" in STATE and "owner.EnableDrawLayer" in STATE
+        and "frame.arcaneNameplatesNativeGlowShown" in STATE,
+        "restore only native draw-layer bits and the glow, not other region state")
 require("frame:SetPoint(" not in STATE and "frame:ClearAllPoints()" not in STATE,
         "native restoration must not reposition the projected WorldFrame plate")
 require("local function HideNativePresentation(frame)" in STATE,
         "native regions must have one targeted suppression path")
-for token in ("regions[3]", "regions[4]", "regions[index]", "frame.arcaneNameplatesNativeBar"):
-    require(token in STATE, f"native presentation suppression is missing {token!r}")
-require("regions[i]:Show()" not in STATE and "children[i]:Show()" not in STATE
-        and "source:SetAlpha(1)" in STATE,
-        "do not use blanket show/alpha restoration")
+require("owner.DisableDrawLayer" in STATE and "TryLayerMask(frame)" in STATE
+        and "bar:SetAlpha(0)" not in STATE and "source:SetAlpha(1)" not in STATE
+        and "layerMaskExperiment" not in STATE + CONTROLLER and "ToggleLayerMask" not in CONTROLLER,
+        "native draw layers must be the only Arcane masking method")
+require("frame.arcaneNameplatesLayerMaskSupported == false" in CONTROLLER
+        and "Affected plates are UNSTYLED" in CONTROLLER and "C.ArcaneNameplatesReportMask" in CONTROLLER,
+        "rejected layer masks must be visible and reported without a legacy renderer")
 
 # The controller performs one-time structural recognition and processes known cached plate
 # objects each update; there must be no half-second discovery delay or recursive frame walk.
@@ -210,7 +212,7 @@ require("table.getn(activePlates)" not in CONTROLLER + VISUALS
         "dense hot lists must maintain their length without Lua 5.0 repeated prefix scans")
 require("C.SetPartScale(overlay" not in VISUALS and "P.Visuals.IsDrawable" in VISUALS,
         "projected native plate overlays must retain native coordinate scale and validate geometry")
-require("bar:SetAlpha(0)" in STATE and "bar:Hide()" not in STATE,
+require("bar:SetAlpha(0)" not in STATE and "bar:Hide()" not in STATE and "owner.DisableDrawLayer" in STATE,
         "native health source must stay available for the overlay anchor")
 require("badge.text:SetWidth" not in VISUALS and "badge.text:SetHeight" not in VISUALS,
         "level font must use natural dimensions and fit its actual text")
