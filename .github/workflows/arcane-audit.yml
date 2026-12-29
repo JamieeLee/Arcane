@@ -79,6 +79,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes lua5.1 zip unzip
 
+      - name: Build pinned upstream Lua 5.0 for native runtime tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/lua50"
+          # Official lua/lua v5.0 tag, pinned to the verified commit.
+          revision=762c7370376dbd13cd8aeb4d8c8da0bb153269c3
+          git init -q "$engine"
+          git -C "$engine" fetch --depth=1 https://github.com/lua/lua.git "$revision"
+          git -C "$engine" checkout --detach FETCH_HEAD
+          test "$(git -C "$engine" rev-parse HEAD)" = "$revision"
+          mkdir -p "$RUNNER_TEMP/legacy-lua-bin"
+          (
+            cd "$engine"
+            sources=()
+            for file in *.c; do
+              case "$file" in ltests.c|linit.c) continue ;; esac
+              sources+=("$file")
+            done
+            cc -O2 -I. "${sources[@]}" -lm -ldl -o "$RUNNER_TEMP/legacy-lua-bin/lua5.0"
+          )
+          "$RUNNER_TEMP/legacy-lua-bin/lua5.0" -e 'assert(_VERSION == "Lua 5.0")'
+          echo "$RUNNER_TEMP/legacy-lua-bin" >> "$GITHUB_PATH"
+
       - name: Build and verify browser-compatible BLP2 mirrors for TGA artwork
         run: |
           python tools/build_browser_blp.py
@@ -133,6 +157,9 @@ jobs:
 
       - name: Exercise runtime UI and lifecycle regressions
         run: python tools/audit_runtime_regressions.py
+
+      - name: Exercise production modules and UI regressions on actual Lua 5.0
+        run: python tools/audit_runtime_regressions.py --lua50
 
       - name: Verify combined co-op and performance beta integration
         run: python tools/audit_combined_integration.py

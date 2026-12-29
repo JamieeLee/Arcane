@@ -9,9 +9,14 @@ local C = N.Config
 
 S.lastNow = nil
 
+local bossNamesDirty, bossUnits, bossStamp, bossPhase = true, nil, nil, nil
+
 local function RefreshBossNames()
-	N.Combat.bossNames = {}
-	local units = AZS_UNITS
+	local run = AZS_RUN
+	bossUnits, bossStamp, bossPhase, bossNamesDirty = AZS_UNITS, AZS_UNITS_UPDATED, type(run) == "table" and run.ph, false
+	local names = N.Combat.bossNames
+	for name in pairs(names) do names[name] = nil end
+	local units = bossUnits
 	if type(units) ~= "table" then
 		return
 	end
@@ -27,9 +32,23 @@ local function RefreshBossNames()
 			local kind = unit.kind or unit[1]
 			local name = unit.name or unit[3]
 			if name and (kind == "final" or kind == "boss" or kind == "guardian") then
-				N.Combat.bossNames[name] = true
+				names[name] = true
 			end
 		end
+	end
+end
+
+-- The client publishes AZSUNITS before the addon message handler runs.
+-- Observe the publication, including multiple messages at the same stamp;
+-- the next combat-frame callback sees the new names before reading hits.
+S.BossNamesChanged = function()
+	bossNamesDirty = true
+end
+local function WatchBossNames()
+	local run = AZS_RUN
+	local phase = type(run) == "table" and run.ph
+	if bossNamesDirty or bossUnits ~= AZS_UNITS or bossStamp ~= AZS_UNITS_UPDATED or bossPhase ~= phase then
+		RefreshBossNames()
 	end
 end
 
@@ -44,9 +63,6 @@ end
 
 -- Housekeeping uses the same shared polling bus as nameplate metadata.
 -- The combat event stream and live number animations remain frame-driven.
-AUI.Poll.Add("numbers.boss_names", 1, function()
-	if N.CombatAPI.active then RefreshBossNames() end
-end, true)
 AUI.Poll.Add("numbers.housekeeping", 2, function(now)
 	if not N.CombatAPI.active then return end
 	Sweep()
@@ -85,6 +101,7 @@ local function Step(now)
 	N.Icons.WatchSummons(now)
 
 	if N.CombatAPI.active then
+		WatchBossNames()
 		N.CombatAPI.ReadEvents(now)
 	end
 	if N.Preview.testUntil then

@@ -43,9 +43,10 @@ check("WorldFrame:GetNumChildren()" in plate and plate.count("WorldFrame:GetChil
       "WorldFrame enumeration is not cached by child count")
 check('C.Poll.Add("nameplates.geometry"' in plate and 'C.Poll.Add("nameplates.debuffs"' in plate,
       "nameplate low-frequency reads must use shared polling")
-check('AUI.Poll.Add("numbers.boss_names"' in numbers_lifecycle
+check('AUI.Poll.Add("numbers.boss_names"' not in numbers_lifecycle
+      and 'WatchBossNames()' in numbers_lifecycle
       and 'AUI.Poll.Add("numbers.housekeeping"' in numbers_lifecycle,
-      "damage-number housekeeping must use shared polling")
+      "damage-number encounter metadata must use publications, periodic cleanup uses shared polling")
 check('N.Combat.PruneCrowd(now)' in numbers_lifecycle
       and 'S.ResetCrowd()' in numbers_labels,
       "crowd history needs periodic and world-transition cleanup")

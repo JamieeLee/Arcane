@@ -65,9 +65,9 @@ local function obj(kind,parent,w,h)
     function m:GetMinMaxValues() call("range");return 0,self.maxhp end
     function m:CreateTexture() local t=obj("Texture",self);table.insert(self.regions,t);return t end
     function m:CreateFontString() local t=obj("FontString",self);table.insert(self.regions,t);return t end
-    function m:SetPoint(...) call("anchorWrite");self.point={...} end
-    function m:SetTexCoord(...) call("texCoordWrite");self.uv={...} end
-    function m:SetVertexColor(...) call("colorWrite");self.vertex={...} end
+    function m:SetPoint(a,b,c,d,e) call("anchorWrite");self.point={a,b,c,d,e} end
+    function m:SetTexCoord(a,b,c,d,e,f,g,h) call("texCoordWrite");self.uv={a,b,c,d,e,f,g,h} end
+    function m:SetVertexColor(a,b,c,d) call("colorWrite");self.vertex={a,b,c,d} end
     function m:GetPoint() return unpack(self.point or {}) end
     function m:GetEffectiveScale() return self.scale * (self.p and self.p:GetEffectiveScale() or 1) end
     -- Model projected native anchors becoming unavailable when a StatusBar is
@@ -249,7 +249,7 @@ local function benchmark()
             assert(not b.plateEcho and not b.plateFlow and not b.plateSpark)
         end
         assert(spawn.boss==0 and n("guardianAPI")==0 and n("debuffAPI")==0,"special plate data should use published snapshots")
-        assert(#errors==0,"swarm produced runtime errors")
+        assert(table.getn(errors)==0,"swarm produced runtime errors")
     end
 end
 if baseline or (arg and arg[2]=="benchmark") then benchmark();return end
@@ -313,7 +313,7 @@ assert(regular.arcaneNameplatesOverlay:IsShown())
 opts.showShrunkName=true;opts.showDebuffs=true
 AZS_DEBUFFS={{id="boss",icon="spell",stacks=3,ends=5,permanent=0},{id="boss",icon="spell2",ends=-1,permanent=1}}
 local function near(a,b) assert(math.abs(a-b)<.000001, tostring(a).." ~= "..tostring(b)) end
-local errorsBefore=#errors
+local errorsBefore=table.getn(errors)
 reset()
 for _,gameScale in ipairs({.65,.8,1,1.2}) do
     WorldFrame.scale=gameScale
@@ -359,7 +359,7 @@ for _,gameScale in ipairs({.65,.8,1,1.2}) do
     end
 end
 assert(counts.scaleWrite==nil, "native-relative nameplate scaling must never call SetScale")
-assert(#errors==errorsBefore, "scale matrix caused a runtime error")
+assert(table.getn(errors)==errorsBefore, "scale matrix caused a runtime error")
 WorldFrame.scale=1; UIParent.scale=1; C.SetUIScale(1)
 opts.showShrunkName=false;opts.showDebuffs=false;scan();sync();C.Poll.tasks["nameplates.debuffs"]()
 print("PASS: 24 native/game and Arcane scale combinations, immediate late-level update and bounded ready retries")
@@ -407,7 +407,7 @@ C.ArcaneNameplatesRefresh(true);scan()
 assert(bar:IsShown() and bar:GetAlpha()>0 and not f.arcaneNameplatesOverlay:IsShown())
 assert(regular.arcaneNameplatesNativeBar:IsShown() and regular.arcaneNameplatesNativeBar:GetAlpha()>0 and not regular.arcaneNameplatesOverlay:IsShown())
 assert(f.arcaneNameplatesAppliedCategory==nil and regular.arcaneNameplatesAppliedCategory==nil)
-assert(#errors>=1)
+assert(table.getn(errors)>=1)
 scan();assert(bar:IsShown()) -- no immediate re-hide during retry interval
 f:Hide();f:Show();assert(bar:IsShown()) -- pooled OnShow must not suppress native while replacement is unavailable
 C.Nameplates.Visuals.Apply=apply;now=now+.6;scan();sync()

@@ -150,6 +150,7 @@ driver:RegisterEvent("VARIABLES_LOADED")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 driver:RegisterEvent("PLAYER_LEAVING_WORLD")
 driver:RegisterEvent("PLAYER_LOGOUT")
+driver:RegisterEvent("CHAT_MSG_ADDON")
 
 driver:SetScript("OnEvent", function(self, eventArg, argument)
 	local name = eventArg or event
@@ -168,7 +169,10 @@ driver:SetScript("OnEvent", function(self, eventArg, argument)
 		if C.db.enabled and not N.Lifecycle.blocked then
 			N.Lifecycle.Activate()
 		end
+	elseif name == "CHAT_MSG_ADDON" then
+		if first == "AZSUNITS" or first == "AZSZONE" then N.Lifecycle.BossNamesChanged() end
 	elseif name == "PLAYER_LEAVING_WORLD" then
+		N.Lifecycle.BossNamesChanged()
 		N.Combat.ClearAll()
 		N.CombatAPI.cursor = nil
 	elseif name == "PLAYER_LOGOUT" then

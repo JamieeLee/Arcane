@@ -1,4 +1,4 @@
-table.getn = function(t) return #t end -- legacy client compatibility in Lua 5.4
+if _VERSION ~= "Lua 5.0" then dofile("tools/tests/lua50_tables.lua") end
 local frames, inits, dbs = {}, {}, {}
 local native, stored, opened, owned, clock, cls = true, 3, 0, false, 0, "HUNTER"
 UIParent = {}
@@ -13,17 +13,17 @@ local function region(name)
   function f:GetScale() return self.scale or 1 end
   function f:GetStringWidth()
     local max=0
-    for line in string.gmatch(self.text or "", "[^\n]+") do max=math.max(max,#line*(self.fontSize or 9)*.52) end
+    for line in (string.gmatch or string.gfind)(self.text or "", "[^\n]+") do max=math.max(max,string.len(line)*(self.fontSize or 9)*.52) end
     return max
   end
   function f:EnableMouse() end
-  function f:SetPoint(...) table.insert(self.points,{...}) end
+  function f:SetPoint(a,b,c,d,e) table.insert(self.points,{a,b,c,d,e}) end
   function f:ClearAllPoints() self.points={} end
   function f:SetAllPoints() end
   function f:SetFrameLevel() end
   function f:GetFrameLevel() return 1 end
-  function f:SetVertexColor(...) self.color={...} end
-  function f:SetTextColor(...) self.color={...} end
+  function f:SetVertexColor(a,b,c,d) self.color={a,b,c,d} end
+  function f:SetTextColor(a,b,c,d) self.color={a,b,c,d} end
   function f:SetScript(key,val) self.scripts[key]=val end
   return f
 end
@@ -50,10 +50,10 @@ function C.DB(key,defaults)
   return dbs[key]
 end
 function C.BasePal() return {trough={.07,.05,.03},glow={1,.80,.45},title={.98,.85,.52}} end
-function C.Call(f,...) if type(f)=="function" then return f(...) end end
+function C.Call(f,a,b) if type(f)=="function" then if b~=nil then return f(a,b) elseif a~=nil then return f(a) else return f() end end end
 function C.SetFace(f,_,sz) f.fontSize=sz end
 function C.L(s) return s end
-function C.F(s,x) return (s:gsub("{1}",x)) end
+function C.F(s,x) return (string.gsub(s,"{1}",x)) end
 C.langStamp=0
 function C.Tex(parent,layer,file,blend) local t=region();t.file=file;table.insert(parent.textures,t);return t end
 function C.Text(parent,font,size,flags,justify,width) local t=region();t.w=width;return t end
@@ -111,7 +111,7 @@ for key,theme in pairs(C.BarStyleData) do
   color(root.deco.fill,{.521,.485,.449})
   color(root.label,{.98,.85,.52})
   assert(root.count.text=="3")
-  assert(#root.deco.metal==12)
+  assert(table.getn(root.deco.metal)==12)
   print("PASS class:",key)
 end
 stored=12;tick();assert(root.count.text=="12")
@@ -128,5 +128,5 @@ stored=0;for i=1,10 do tick() end;assert(not root.visible)
 stored=5;tick();assert(root.visible and root.count.text=="5")
 native=false;C.sync();assert(not owned and not root.visible and not C.part.get())
 C.part.set(true);assert(native and owned);tick();assert(root.visible and root.count.text=="5")
-for _,t in ipairs(root.textures) do assert(not t.file:find("Book") and not t.file:find("Tome")) end
+for _,t in ipairs(root.textures) do assert(not string.find(t.file,"Book") and not string.find(t.file,"Tome")) end
 print("PASS count, native setting sync, click, zero-level visibility, top jewel centered anchor and isolated saved-position migration, actual binding changes, unbound action, and geometry")

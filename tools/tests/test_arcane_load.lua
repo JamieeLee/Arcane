@@ -1,7 +1,9 @@
 -- Load all production Lua modules in TOC order, build real options hub
 -- against an abstract legacy-frame implementation, click the new scale row.
-dofile("tools/tests/lua50_tables.lua")
-math.mod = math.fmod
+-- On the actual Lua 5.0 interpreter leave its library completely native.
+-- On Lua 5.1 CI reproduce the legacy size rules for the same fixtures.
+if _VERSION ~= "Lua 5.0" then dofile("tools/tests/lua50_tables.lua") end
+math.mod = math.mod or math.fmod
 getglobal=function(n)return _G[n]end
 getfenv=function()return _G end
 local frames, created={},{}
@@ -11,16 +13,16 @@ local frames, created={},{}
 -- exercise font-size changes caused by pixel rounding as well.
 local bossLayoutTest=arg and arg[1]=="boss-layout"
 local function naturalWidth(f,size)
- local visible=(f.text or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+ local visible=string.gsub(string.gsub(f.text or "", "|c%x%x%x%x%x%x%x%x",""),"|r","")
  local units=0
- for glyph in visible:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+ for glyph in (string.gmatch or string.gfind)(visible,"[%z\1-\127\194-\244][\128-\191]*") do
   if glyph==" " then units=units+.33
-  elseif #glyph>1 then units=units+1
-  elseif glyph:match("%u") then units=units+.72
+  elseif string.len(glyph)>1 then units=units+1
+  elseif string.find(glyph,"%u") then units=units+.72
   else units=units+.62 end
  end
  local scale=f:GetEffectiveScale()
- local faceFactor=f.face and f.face:find("LettersCJK",1,true) and 1.12 or 1
+ local faceFactor=f.face and string.find(f.face,"LettersCJK",1,true) and 1.12 or 1
  return math.floor(units*(size or f.fontSize or 12)*scale*faceFactor+.5)/scale
 end
 local function region(parent,name,kind)
@@ -50,18 +52,18 @@ local function region(parent,name,kind)
  function functions:GetWidth()return self.w end
  function functions:GetHeight()return self.h end
  function functions:SetWidth(v)self.w=v end
- function functions:SetPoint(...)
-  self.point={...}
+ function functions:SetPoint(a,b,c,d,e)
+  self.point={a,b,c,d,e}
   self.points=self.points or {}
   self.points[self.point[1]]=self.point
  end
  function functions:ClearAllPoints()self.point=nil;self.points={} end
  function functions:SetTexture(v)self.texture=v end
- function functions:SetTexCoord(...)self.uv={...}; self.uvWrites=(self.uvWrites or 0)+1 end
+ function functions:SetTexCoord(a,b,c,d,e,f,g,h)self.uv={a,b,c,d,e,f,g,h}; self.uvWrites=(self.uvWrites or 0)+1 end
  function functions:SetChecked(v)self.checked=v end
  function functions:GetChecked()return self.checked end
- function functions:SetVertexColor(...)self.color={...} end
- function functions:SetTextColor(...)self.textColor={...} end
+ function functions:SetVertexColor(a,b,c,d)self.color={a,b,c,d} end
+ function functions:SetTextColor(a,b,c,d)self.textColor={a,b,c,d} end
  function functions:SetAlpha(v)self.alpha=v end
  function functions:SetHeight(v)self.h=v end
  function functions:SetScript(k,v)self.scripts[k]=v end
@@ -81,7 +83,7 @@ local function region(parent,name,kind)
  function functions:GetFont()return self.face or 'font',self.fontSize or 12,self.flags or '' end
  function functions:SetJustifyH(v)self.justifyH=v end
  function functions:SetJustifyV(v)self.justifyV=v end
- function functions:AddMessage(...) self.messages=self.messages or {};table.insert(self.messages,{...}) end
+ function functions:AddMessage(a,b,c,d,e,f,g) self.messages=self.messages or {};table.insert(self.messages,{a,b,c,d,e,f,g}) end
  function functions:Clear()self.messages={} end
  function functions:GetStringWidth()
   if not bossLayoutTest then return 30 end
@@ -102,7 +104,7 @@ local function region(parent,name,kind)
  local function noop() end
  setmetatable(f,{__index=function(_,k)
     if functions[k] then return functions[k] end
-    if k:find('^Set') or k:find('^Enable') or k:find('^Register') or k:find('^Clear') or k:find('^Unregister') then return noop end
+    if string.find(k,'^Set') or string.find(k,'^Enable') or string.find(k,'^Register') or string.find(k,'^Clear') or string.find(k,'^Unregister') then return noop end
  end})
  if name then _G[name]=f;frames[name]=f end
  table.insert(created,f)
@@ -120,7 +122,7 @@ UISpecialFrames={}
 ArcaneDB={bar={style=3,medallionSide="LEFT",scale=1},pos={stats={x=123,y=456}}}
 local n=0
 for line in io.lines('Arcane.toc') do
- if line:match('%.lua$') then
+ if string.find(line,'%.lua$') then
   n=n+1
   local ok,e=pcall(dofile,''..line)
   assert(ok,line..': '..tostring(e))
@@ -190,7 +192,7 @@ if arg and arg[1]=="unit-events" then
    now=now+1/60;arg1=1/60
    player.scripts.OnUpdate();party.scripts.OnUpdate();hurt.scripts.OnUpdate()
    stepXP(1/60,now,phase)
-   assert(#reports==0,reports[1])
+   assert(table.getn(reports)==0,reports[1])
   end
  end
  tick(1)
@@ -218,7 +220,7 @@ if arg and arg[1]=="unit-events" then
  assert(rows[2].data.mp==25)
  reads={}
  AZS_RUN.sh=120;AZS_RUN_UPDATED=2;fire(player,"CHAT_MSG_ADDON","AZSRUN")
- tick(1);assert(P.hp.shield==.12 and P.hpText.text:find("+120",1,true))
+ tick(1);assert(P.hp.shield==.12 and string.find(P.hpText.text,"+120",1,true))
  assert(not next(reads),"run shield publication read native unit data")
  -- Aura change reads that row alone and unchanged auras are not rescanned.
  fire(party,"UNIT_AURA","party1");tick(1)
@@ -237,7 +239,7 @@ if arg and arg[1]=="unit-events" then
  phase="ready";AZS_RUN_UPDATED=3;tick(1);reads={}
  tick(10);assert(not reads["xp:player"] and not reads["xpn:player"])
  model.player.xp=41;fire(skill,"PLAYER_XP_UPDATE","player");tick(1)
- assert(reads["xp:player"]==1 and xp.text.text:find("41 / 100",1,true))
+ assert(reads["xp:player"]==1 and string.find(xp.text.text,"41 / 100",1,true))
  -- Incoming and healing lists are read only on publication, even while
  -- the animation driver runs. Same-timestamp messages also invalidate.
  phase="playing";AZS_RUN_UPDATED=4
@@ -248,7 +250,7 @@ if arg and arg[1]=="unit-events" then
  assert(H.seen.Wolf==45 and H.healSeen==heal and H.seen~=taken)
  AZS_HEALING[1].dmg=30;AZS_HEALING_UPDATED=2;tick(1)
  assert(H.healSeen.Heal==30)
- tick(18);assert(#H.live>0,"damage/healing animation lost")
+ tick(18);assert(table.getn(H.live)>0,"damage/healing animation lost")
  print("PASS: native per-unit health/power, run shields, aura events, roster/fade, native XP, and event-driven damage/healing")
  return
 end
@@ -292,7 +294,7 @@ if arg and arg[1]=="pet-layout" then
  step()
  assert(pet.visible and pet.h==112)
  local slots=st.slots
- assert(#slots==8)
+ assert(table.getn(slots)==8)
  assert(slots[1].kind=="summon" and slots[5].kind=="summon")
  assert(slots[1].button.w==34 and slots[5].button.w==34)
  assert(slots[2].button.w==22 and slots[2].button.h==22)
@@ -304,12 +306,12 @@ if arg and arg[1]=="pet-layout" then
  assert(math.abs(slots[1].bezel.w-34*.91)<1e-6 and math.abs(slots[2].bezel.w-22*.91)<1e-6)
  assert(slots[1].bezel.color[1]==C.BRONZE.rim[1] and slots[1].bezel.point[1]=="CENTER")
  assert(slots[2].circleParts[1].visible and not slots[2].coolParts[1].visible)
- local count=#created
- step(8);assert(#created==count,"settled pet strip allocated extra regions")
+ local count=table.getn(created)
+ step(8);assert(table.getn(created)==count,"settled pet strip allocated extra regions")
  local reads=groupReads
  for i=1,120 do clock=clock+1/60;arg1=1/60;driver() end
  assert(groupReads-reads>=17 and groupReads-reads<=21,"pet data reads must be bounded to about 10 Hz at 60 FPS")
- assert(#created==count and pet.h==112 and slots[2].time.text=="456")
+ assert(table.getn(created)==count and pet.h==112 and slots[2].time.text=="456")
  C.hitValues.Bite.last=999
  step();assert(slots[2].time.text=="999","latest hit data must still refresh")
  C.hitValues.Bite.last=456
@@ -361,7 +363,8 @@ if arg and arg[1]=="timer-animation" then
  AZS_GetPhase=function() return phase end
  AZS_GetRunTime=function() return raw end
  AZS_GetRunLength=function() return 1200 end
- AZS_GetBosses=function() return {} end
+ local nativeBossReads=0
+ AZS_GetBosses=function() nativeBossReads=nativeBossReads+1;return {} end
  AZS_ZONE={zone="onyxia",zname="Onyxia's Lair",len=1200}
  AZS_ZONE_UPDATED=1
  AZS_RUN={}
@@ -389,7 +392,7 @@ if arg and arg[1]=="timer-animation" then
  end
  step(600,true)
  assert(W.root.visible and W.fillA.visible and W.fillB.visible)
- assert(W.title.text:find("Onyxia",1,true))
+ assert(string.find(W.title.text,"Onyxia",1,true))
  assert(W.flow1.visible and W.flow2.visible and W.spark.visible and W.head.visible)
  local u, v, head = W.flow1.uv[1], W.flow2.uv[1], W.head.color[4]
  local count=W.flow1.uvWrites
@@ -415,8 +418,21 @@ if arg and arg[1]=="timer-animation" then
  assert(W.flow1.visible and W.flow2.visible)
  phase="playing";AZS_ZONE={zone="brm",zname="Blackrock Mountain",len=1200};AZS_ZONE_UPDATED=2
  step(600,true)
- assert(S.themeKey=="brm" and W.title.text:find("Blackrock",1,true))
+ assert(S.themeKey=="brm" and string.find(W.title.text,"Blackrock",1,true))
  assert(S.motif==C.TimerData.MOTIFS.embers)
+ -- Live schedule HP comes from the documented AZS_UNITS list. A guardian
+ -- with the same name may not be matched to the scheduled boss, and no
+ -- separate native boss/debuff getter is needed.
+ local R=up(stepfn,"R")
+ AZS_SCHEDULE={{at=300,name="Scheduled",state="up",final=1}}
+ AZS_UNITS={{kind="guardian",name="Scheduled",hp=1,hpm=100,state=1},
+            {kind="boss",name="Scheduled",hp=75,hpm=100,state=0}}
+ event,arg1="CHAT_MSG_ADDON","AZSBOSSES";ArcaneTimerDriver.scripts.OnEvent();step(20,true)
+ assert(R.sched[1].hp==.75 and not R.sched[1].enraged)
+ AZS_UNITS[2].hp,AZS_UNITS[2].state=25,1
+ event,arg1="CHAT_MSG_ADDON","AZSUNITS";ArcaneTimerDriver.scripts.OnEvent();step(1,true)
+ assert(R.sched[1].hp==.25 and R.sched[1].enraged)
+ assert(nativeBossReads==0,"timer rebuilt the native boss/debuff list")
  C.timerReset();step(120,true)
  assert(math.abs(W.fillA.w+W.fillB.w-S.width*S.fill)<=.031251)
  print("PASS: Onyxia fallback and ember timer, two scrolling flows, flicker, particles, pause, options, exact clock and resize")
@@ -449,15 +465,15 @@ if arg and arg[1]=="xp-animation" then
  end
  frames(720)
  assert(reads<=63 and reads>=50,"pace read count "..reads)
- assert(xp.text.text:find("Level 1",1,true) and xp.text.text:find("xp/s",1,true))
+ assert(string.find(xp.text.text,"Level 1",1,true) and string.find(xp.text.text,"xp/s",1,true))
  assert(xp.flowTex.visible and math.abs(xp.value-.9)<1e-6)
  AZS_RUN.xp,AZS_RUN.xpn,AZS_RUN.lvl=5,120,2
  frames(1)
- assert(S.wrap and S.flashLevel>.9 and xp.text.text:find("Level 2",1,true))
+ assert(S.wrap and S.flashLevel>.9 and string.find(xp.text.text,"Level 2",1,true))
  local sawEcho=false
  for i=1,240 do frames(1);if not S.wrap and xp.echoTex.visible then sawEcho=true end end
  assert(sawEcho and not S.wrap and math.abs(xp.value-5/120)<.001)
- assert(S.flashLevel==0 and xp.text.text:find("5 / 120",1,true))
+ assert(S.flashLevel==0 and string.find(xp.text.text,"5 / 120",1,true))
  print("PASS: actual XP text, 10Hz pace reads, immediate level text, level flash, wrap and pale echo")
  return
 end
@@ -487,12 +503,12 @@ if arg and arg[1]=="skill-events" then
  local driver=ArcaneBarDriver
  local function fire(e,a) event,arg1=e,a;driver.scripts.OnEvent() end
  local function frames(n)
-  for i=1,n do now=now+1/60;arg1=1/60;driver.scripts.OnUpdate();assert(#reports==0,reports[1]) end
+  for i=1,n do now=now+1/60;arg1=1/60;driver.scripts.OnUpdate();assert(table.getn(reports)==0,reports[1]) end
  end
  frames(1)
  assert(reads["action:1"]==1 and reads["action:2"]==1 and reads["jewel:11"]==1)
  reads={};frames(120)
- for k in pairs(reads) do assert(not k:find("^action:") and not k:find("^jewel:"),"settled identity reread: "..k) end
+ for k in pairs(reads) do assert(not string.find(k,"^action:") and not string.find(k,"^jewel:"),"settled identity reread: "..k) end
  assert(reads["cooldown:1"] and reads["jcd:11"],"cooldown sampling was lost")
  reads={};actions[2]="SpellTwo";fire("ACTIONBAR_SLOT_CHANGED",2);frames(1)
  assert(reads["action:2"]==1 and not reads["action:1"] and not reads["jewel:11"],"slot event was not isolated")
@@ -562,6 +578,40 @@ if arg and arg[1]=="minimap-events" then
  print("PASS: minimap publication-only identity, same-stamp chests/lairs, run-clock countdown and current-world coordinates")
  return
 end
+-- Check classification before combat intake, not after a timed rescan.
+if arg and arg[1]=="number-events" then
+ local N=C.Numbers
+ local now,phase,phaseReads=1,"playing",0
+ GetTime=function() return now end
+ AZS_GetPhase=function() phaseReads=phaseReads+1;return phase end
+ AZS_RUN={ph=phase};AZS_UNITS_UPDATED=1
+ AZS_UNITS={{kind="guardian",name="First"},{kind="elite",name="Ordinary"}}
+ N.Config.InitDB();N.CombatAPI.active=true
+ C.cardsFade=0;C.cardsUp=false
+ local expected="First"
+ N.CombatAPI.ReadEvents=function()
+  local names=N.Combat.bossNames
+  if expected then assert(names[expected],"new boss was not classified before hit intake")
+  else assert(next(names)==nil,"stale encounter names") end
+  assert(not names.Ordinary,"ordinary elites must not receive boss treatment")
+ end
+ local function frames(n)
+  for i=1,n do now=now+1/60;N.Lifecycle.OnFrame();assert(N.Lifecycle.errors==0,"combat text driver failed") end
+ end
+ local function publish(prefix) event,arg1="CHAT_MSG_ADDON",prefix;ArcaneNumbersDriver.scripts.OnEvent() end
+ frames(1);local n=phaseReads
+ frames(120);assert(phaseReads==n,"idle combat frames rebuilt boss-name index")
+ AZS_UNITS[1].name="Second";expected="Second";publish("AZSUNITS")
+ frames(1);assert(not N.Combat.bossNames.First)
+ AZS_UNITS[1]={kind="final",name="Third"};expected="Third";AZS_UNITS_UPDATED=2
+ frames(1);assert(not N.Combat.bossNames.Second)
+ phase,expected="ready",nil;AZS_RUN.ph=phase;frames(1)
+ phase,expected="playing","Third";AZS_RUN.ph=phase;publish("AZSZONE");frames(1)
+ assert(not C.Poll.Kick("numbers.boss_names"),"obsolete timer still registered")
+ print("PASS: combat text classifies encounters on published unit/phase changes before hit intake")
+ return
+end
+
 -- Separate execution mode exercises the actual timer and animated boss rows
 -- without the rest of the hub test changing their fixtures.
 if arg and arg[1]=="boss-layout" then
@@ -629,7 +679,7 @@ if arg and arg[1]=="boss-layout" then
  end
  local function step(dt)
   now=now+dt;arg1=dt;ArcaneBossesDriver.scripts.OnUpdate()
-  assert(#reports==0,reports[1])
+  assert(table.getn(reports)==0,reports[1])
  end
  local debuffs={}
  for i=1,10 do debuffs[i]={icon="Spell"..i,remaining=8,duration=10,stacks=2} end
@@ -666,7 +716,7 @@ if arg and arg[1]=="boss-layout" then
  end
  local function checkRows(expected)
   local list=active()
-  assert(#list==expected,"expected "..expected.." visible rows, got "..#list)
+  assert(table.getn(list)==expected,"expected "..expected.." visible rows, got "..table.getn(list))
   local bounds={}
   for _,f in ipairs(list) do
    local x,y=f.point[4],-f.point[5]
@@ -702,7 +752,7 @@ if arg and arg[1]=="boss-layout" then
    assert(b.bottom<=root.h+.01,"row extends beyond mover")
    table.insert(bounds,b)
   end
-  for i=1,#bounds do for j=i+1,#bounds do
+  for i=1,table.getn(bounds) do for j=i+1,table.getn(bounds) do
    local a,b=bounds[i],bounds[j]
    assert(a.right<=b.left or b.right<=a.left or a.bottom<=b.top or b.bottom<=a.top,
       "animated boss/guardian rows intersect")
@@ -799,7 +849,7 @@ if arg and arg[1]=="boss-layout" then
  assert(firstRow.alpha>0 and firstRow.alpha<1,"death fade missing")
  near(secondRow.point[5],oldY);near(root.h,firstHeight)
  for i=1,150 do
-  step(.05);checkRows(#active())
+  step(.05);checkRows(table.getn(active()))
   if firstRow:IsShown() then near(secondRow.point[5],oldY) end
  end
  checkRows(5);assert(root.h<firstHeight)
@@ -810,7 +860,7 @@ if arg and arg[1]=="boss-layout" then
  guards={guards[1],guards[2],guards[3]};publish("AZSUNITS");step(.1);checkRows(5)
  local crossed=false
  for i=1,150 do
-  step(.05);checkRows(#active())
+  step(.05);checkRows(table.getn(active()))
   local x=thirdGuardian.point[4]
   if gx<0 and x>gx and x<0 then crossed=true end
  end
@@ -818,15 +868,15 @@ if arg and arg[1]=="boss-layout" then
  if width>=340 then assert(gx<0 and crossed and thirdGuardian.point[4]==0,"guardian re-pair slide was removed") end
  -- Reinsert the missing guardian, including the intermediate crossing.
  guards[4]=unit("G5",true);publish("AZSUNITS")
- step(.1);checkRows(#active())
+ step(.1);checkRows(table.getn(active()))
  if width>=340 then
-  assert(#active()==4,"new guardian must wait while its partner glides out of the way")
+  assert(table.getn(active())==4,"new guardian must wait while its partner glides out of the way")
   assert(thirdGuardian.point[4]<0 and thirdGuardian.point[4]>gx,"existing guardian must glide before the newcomer appears")
  end
  local appeared=false
  for i=1,60 do
-  step(.025);checkRows(#active())
-  if #active()==5 and not appeared then
+  step(.025);checkRows(table.getn(active()))
+  if table.getn(active())==5 and not appeared then
    appeared=true
    local newcomer
    for _,f in ipairs(active()) do
@@ -837,13 +887,13 @@ if arg and arg[1]=="boss-layout" then
  end
  checkRows(5)
  if width>=340 then near(thirdGuardian.point[4],gx);assert(appeared,"guardian never entered") end
- table.insert(bosses,unit("B3",false,true));publish("AZSUNITS");step(.1);checkRows(#active())
- for i=1,60 do step(.025);checkRows(#active()) end
+ table.insert(bosses,unit("B3",false,true));publish("AZSUNITS");step(.1);checkRows(table.getn(active()))
+ for i=1,60 do step(.025);checkRows(table.getn(active())) end
  checkRows(6)
  -- Clear the encounter, then exercise a real one-to-two-to-one transition
  -- at 60 FPS, including removal of the FIRST guardian, not only the last.
  bosses,guards={},{};publish("AZSUNITS")
- for i=1,150 do step(.025);checkRows(#active()) end
+ for i=1,150 do step(.025);checkRows(table.getn(active())) end
  checkRows(0)
  local function namedRow(id)
   for _,f in ipairs(active()) do
@@ -854,14 +904,14 @@ if arg and arg[1]=="boss-layout" then
   end
  end
  guards={unit("Solo",true)};publish("AZSUNITS")
- for i=1,80 do step(1/60);checkRows(#active()) end
+ for i=1,80 do step(1/60);checkRows(table.getn(active())) end
  checkRows(1)
  local solo=namedRow("Solo");assert(solo);near(solo.point[4],0)
  guards[2]=unit("Partner",true);publish("AZSUNITS")
  local newcomer
  local visibleWhileMoving=false
  for i=1,80 do
-  step(1/60);checkRows(#active())
+  step(1/60);checkRows(table.getn(active()))
   local f=namedRow("Partner")
   if f and not newcomer then
    newcomer=f;assert(f.alpha>0 and f.alpha<1,"paired entrant must fade")
@@ -877,7 +927,7 @@ if arg and arg[1]=="boss-layout" then
  guards={guards[2]};publish("AZSUNITS")
  local moved=false
  for i=1,120 do
-  step(1/60);checkRows(#active())
+  step(1/60);checkRows(table.getn(active()))
   if solo:IsShown() then
    near(newcomer.point[4],liveX);near(newcomer.point[5],liveY)
    assert(namedRow("Solo")==solo,"departing unit lost its original name during fade")
@@ -889,15 +939,15 @@ if arg and arg[1]=="boss-layout" then
  -- A newcomer that disappears before its delayed fade must not leave
  -- a ghost slot, nor prevent the surviving guardian from recentering.
  guards[2]=unit("Transient",true);publish("AZSUNITS")
- for i=1,7 do step(1/60);checkRows(#active()) end
- guards[2]=nil;publish("AZSUNITS")
- for i=1,120 do step(1/60);checkRows(#active()) end
+ for i=1,7 do step(1/60);checkRows(table.getn(active())) end
+ table.remove(guards,2);publish("AZSUNITS")
+ for i=1,120 do step(1/60);checkRows(table.getn(active())) end
  checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
  -- Native getters are the source of truth, including awake state.
  -- The game may publish the run pulse or the lair/schedule without an
  -- AZSUNITS notification. None may be blocked on an unrelated stamp.
  guards={};bosses={};publish("AZSUNITS")
- for i=1,120 do step(1/60);checkRows(#active()) end
+ for i=1,120 do step(1/60);checkRows(table.getn(active())) end
  checkRows(0)
  guards={unit("Silent Guardian",false)}
  AZS_LAIRS={{id=guards[1].id,state="asleep",left=0}}
@@ -905,7 +955,7 @@ if arg and arg[1]=="boss-layout" then
  for i=1,30 do step(1/60) end
  checkRows(0)
  guards[1].awake=true;publish("AZSRUN") -- no unit or lair publication
- for i=1,60 do step(1/60);checkRows(#active()) end
+ for i=1,60 do step(1/60);checkRows(table.getn(active())) end
  checkRows(1);assert(namedRow("Silent Guardian"))
  local beforeLairReads=bossReads+guardReads
  for i=1,120 do step(1/60) end
@@ -913,9 +963,9 @@ if arg and arg[1]=="boss-layout" then
  guards[1].hp=1000;AZS_RUN={t=1};step(1/60)
  for i=1,12 do step(1/60) end
  local _,hpLabel=rowLabels(namedRow("Silent Guardian"))
- assert(hpLabel.text:find("1,000",1,true) or hpLabel.text:find("1.0K",1,true) or hpLabel.text:find("1K",1,true),"run snapshot HP change did not render: "..tostring(hpLabel.text))
+ assert(string.find(hpLabel.text,"1,000",1,true) or string.find(hpLabel.text,"1.0K",1,true) or string.find(hpLabel.text,"1K",1,true),"run snapshot HP change did not render: "..tostring(hpLabel.text))
  guards[1].awake=0;publish("AZSLAIRS")
- for i=1,120 do step(1/60);checkRows(#active()) end
+ for i=1,120 do step(1/60);checkRows(table.getn(active())) end
  checkRows(0)
  AZS_LAIRS=nil
  -- Run transitions must not stay blocked waiting for an unrelated unit
@@ -924,15 +974,15 @@ if arg and arg[1]=="boss-layout" then
  AZS_ZONE_UPDATED=100;publish("AZSZONE");step(.016)
  guards={unit("Ready Guardian",true)}
  bossPhase="playing";AZS_RUN.t=2;publish("AZSRUN")
- for i=1,90 do step(1/60);checkRows(#active()) end
+ for i=1,90 do step(1/60);checkRows(table.getn(active())) end
  checkRows(1);assert(namedRow("Ready Guardian"))
  bosses={unit("Scheduled Boss",false,false)};publish("AZSBOSSES")
- for i=1,90 do step(1/60);checkRows(#active()) end
+ for i=1,90 do step(1/60);checkRows(table.getn(active())) end
  checkRows(2);assert(namedRow("Scheduled Boss"))
  C.BossProbe()
- assert(#reports>=7 and reports[1]:find("phase=playing",1,true))
+ assert(table.getn(reports)>=7 and string.find(reports[1],"phase=playing",1,true))
  local logged=table.concat(reports," ")
- assert(logged:find("Scheduled Boss",1,true) and logged:find("Ready Guardian",1,true) and logged:find("AZSRUN=",1,true))
+ assert(string.find(logged,"Scheduled Boss",1,true) and string.find(logged,"Ready Guardian",1,true) and string.find(logged,"AZSRUN=",1,true))
  reports={}
  bossPhase="ready";step(.016)
  for i=1,120 do step(1/60) end
@@ -953,9 +1003,9 @@ if arg and arg[1]=="boss-layout" then
  guards[2].hp=50000;publish("AZSUNITS")
  for i=1,60 do step(1/60);checkRows(1) end
  local _,thaneHp=rowLabels(thaneRow)
- assert(thaneHp.text:find("50",1,true),"live unit HP change not painted")
+ assert(string.find(thaneHp.text,"50",1,true),"live unit HP change not painted")
  guards[2].awake=false;guards[3].awake=true;publish("AZSUNITS")
- for i=1,120 do step(1/60);checkRows(#active()) end
+ for i=1,120 do step(1/60);checkRows(table.getn(active())) end
  checkRows(1);labelFor("Lady Blaumeux")
  bossPhase="ready";step(.016)
  for i=1,120 do step(1/60) end
@@ -1017,7 +1067,7 @@ PVPInfoTextString:SetText("Contested Territory")
 SubZoneTextString:SetText("Raven Hill Cemetery")
 local function nativeBottom(f)return f:GetBottom()*relative(f) end
 local function nativeTop(f)return f:GetTop()*relative(f) end
-assert(#C.parts==29,'part count '..tostring(#C.parts))
+assert(table.getn(C.parts)==29,'part count '..tostring(table.getn(C.parts)))
 local rows={}
 for _,part in ipairs(C.parts) do rows[part.key]=part end
 assert(rows.uiScale and rows.hudSize and rows.uiScale ~= rows.hudSize)
@@ -1040,31 +1090,31 @@ C.ToggleHub()
 assert(ArcaneOptions:IsShown())
 local slider=ArcaneOptions.effects
 assert(slider and slider.mouse and slider.minValue==0 and slider.maxValue==3 and slider.valueStep==1)
-assert(slider:GetValue()==3 and #writes==0)
+assert(slider:GetValue()==3 and table.getn(writes)==0)
 slider:SetValue(0)
-assert(cvars.noSpellEffects=="1" and cvars.spellEffectLevel=="2" and #writes==1)
+assert(cvars.noSpellEffects=="1" and cvars.spellEffectLevel=="2" and table.getn(writes)==1)
 slider:SetValue(1)
-assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="0" and #writes==3)
+assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="0" and table.getn(writes)==3)
 slider:SetValue(2)
-assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="1" and #writes==4)
+assert(cvars.noSpellEffects=="0" and cvars.spellEffectLevel=="1" and table.getn(writes)==4)
 slider:SetValue(3)
-assert(cvars.spellEffectLevel=="2" and #writes==5)
+assert(cvars.spellEffectLevel=="2" and table.getn(writes)==5)
 C.ToggleHub()
 cvars.spellEffectLevel="0"
 C.ToggleHub()
-assert(slider:GetValue()==1 and #writes==5,"external graphics setting must be respected")
+assert(slider:GetValue()==1 and table.getn(writes)==5,"external graphics setting must be respected")
 C.ToggleHub();missingCVar="spellEffectLevel";C.ToggleHub()
-assert(not slider.mouse and not slider.available and #writes==5)
-slider:SetValue(2);assert(#writes==5)
+assert(not slider.mouse and not slider.available and table.getn(writes)==5)
+slider:SetValue(2);assert(table.getn(writes)==5)
 C.ToggleHub();missingCVar=nil;C.ToggleHub()
-assert(slider.mouse and slider:GetValue()==1 and #writes==5)
+assert(slider.mouse and slider:GetValue()==1 and table.getn(writes)==5)
 rejectCVar="spellEffectLevel"
 slider:SetValue(3)
-assert(slider:GetValue()==1 and cvars.spellEffectLevel=="0" and #writes==6)
+assert(slider:GetValue()==1 and cvars.spellEffectLevel=="0" and table.getn(writes)==6)
 rejectCVar=nil
 -- Test actual group layout and control bounds, not the former half-split.
 local seen={}
-assert(#ArcaneOptions.rows==#C.parts)
+assert(table.getn(ArcaneOptions.rows)==table.getn(C.parts))
 for _,row in ipairs(ArcaneOptions.rows) do
  local key=row.info.key
  assert(not seen[key],key.." appears twice")
@@ -1126,8 +1176,8 @@ local function anchor(region,point,relative,x,y)
 end
 local initialW,initialH=deco.frame:GetWidth(),deco.frame:GetHeight()
 local originalClass,originalScale=UnitClass,ArcaneBar:GetScale()
-local initialRegions=#created
-assert(#deco.metal==4 and not deco.sigils and not deco.ends and not deco.hybridArcane)
+local initialRegions=table.getn(created)
+assert(table.getn(deco.metal)==4 and not deco.sigils and not deco.ends and not deco.hybridArcane)
 local gem1,gem2=deco.classGems[1].point,deco.classGems[2].point
 for _,scale in ipairs({.64,.8,1.12}) do
  ArcaneBar:SetScale(scale)
@@ -1166,7 +1216,7 @@ for _,scale in ipairs({.64,.8,1.12}) do
   end
  end
 end
-assert(#created==initialRegions,"class switch allocated new regions")
+assert(table.getn(created)==initialRegions,"class switch allocated new regions")
 UnitClass=originalClass
 ArcaneBar:SetScale(originalScale)
 deco.frame:SetWidth(initialW)
@@ -1275,7 +1325,7 @@ assert(run.justifyH=="CENTER" and run.justifyV=="TOP" and run.face==C.Face(C.FON
 local p=C.Pal().title
 bannerHandler({id=1,boss=true,text="|cffff0000Hogger is defeated!|r"})
 bannerHandler({id=2,boss=false,text="A new wave approaches!"})
-assert(#run.messages==2 and run.messages[1][1]=="Hogger is defeated!" and run.messages[2][1]=="A new wave approaches!")
+assert(table.getn(run.messages)==2 and run.messages[1][1]=="Hogger is defeated!" and run.messages[2][1]=="A new wave approaches!")
 assert(run.messages[1][2]==p[1] and run.messages[1][3]==p[2] and run.messages[1][4]==p[3])
 local bannerMover
 for _,m in ipairs(C.movers) do if m.key=="runBanners" then bannerMover=m end end
@@ -1296,10 +1346,10 @@ bannerRow.less.scripts.OnClick()
 assert(math.abs(run:GetScale()-.8)<1e-6 and bannerRow.size.text=="100%")
 previous.runBanners=nil;C.ApplyPos(bannerMover)
 bannerRow.scripts.OnClick()
-assert(nativeBanners and not run:IsShown() and not bannerHandler and #run.messages==0)
+assert(nativeBanners and not run:IsShown() and not bannerHandler and table.getn(run.messages)==0)
 bannerRow.scripts.OnClick()
 assert(not nativeBanners and run:IsShown() and bannerHandler)
-runWorld();assert(registrations==3 and unregistrations==2 and #run.messages==0)
+runWorld();assert(registrations==3 and unregistrations==2 and table.getn(run.messages)==0)
 -- The actual dynamically extended skill-panel rail jewel, not a fake
 -- screen/ability-slot center, is the default anchor.
 assert(ArcaneLevelUps.point[2]==ArcaneBar.deco.classGems[1])
@@ -1364,7 +1414,7 @@ scaleRow.less.scripts.OnClick()
 local panel=ArcaneNameplatesOptions
 local presets={{0,.64,1},{1,.69,0},{.37,.78,1},{1,.44,0},{1,.95,.28},{1,.59,.81}}
 local function eqColor(actual,expected)
- assert(actual and #actual>=3,"missing color")
+ assert(actual and table.getn(actual)>=3,"missing color")
  for j=1,3 do assert(math.abs(actual[j]-expected[j])<1e-8,"unexpected RGB channel "..j) end
 end
 local function swatchAt(x,y)
@@ -1492,7 +1542,7 @@ UnitClass=function()return "Hunter","HUNTER"end;pollClass()
 N.Animation.Render(1.1,.016)
 local widget=crit.w
 assert(widget.backShown and widget.back.texture==C.ART.."NumGildedHunter" and widget.flashShown)
-local regionCount=#created
+local regionCount=table.getn(created)
 local originalClassLookup=C.BarStyles.BookClassSuffix
 local classReads=0
 C.BarStyles.BookClassSuffix=function()classReads=classReads+1;return originalClassLookup()end
@@ -1504,14 +1554,14 @@ for class,theme in pairs(C.BarStyleData) do
  local reads=classReads
  for j=1,30 do assert(N.Looks.Backdrop(crit)==expected)end
  assert(classReads==reads,"class lookup repeated on stationary crits")
- assert(crit.w==widget and widget.back.texture==C.ART..expected and #created==regionCount,
+ assert(crit.w==widget and widget.back.texture==C.ART..expected and table.getn(created)==regionCount,
         "Royal class switch must reuse the same backdrop region")
 end
 C.BarStyles.BookClassSuffix=originalClassLookup
 click(popup.royalJewels)
 assert(not cfg.db.royalJewels and not popup.royalJewels.mark:IsShown())
 N.Animation.Render(1.15,.016)
-assert(widget.back.texture==C.ART.."NumGilded" and widget.flashShown and #created==regionCount)
+assert(widget.back.texture==C.ART.."NumGilded" and widget.flashShown and table.getn(created)==regionCount)
 C.NumbersSlash("elemental")
 assert(not popup.royalJewels:IsShown() and N.Looks.Backdrop({crit=true,school=4})=="NumFlame")
 C.NumbersSlash("custom")

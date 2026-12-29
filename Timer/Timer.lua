@@ -565,17 +565,23 @@ local function SortSchedule(out, n)
 	if n > 0 and not anyFinal then out[n].final = true end
 end
 
-local function FindBoss(bosses, name, final)
-	if type(bosses) ~= "table" then return nil end
-	local n = table.getn(bosses)
+-- The timer only needs the published encounter identity and HP. The
+-- boss-frame module owns the richer native records (including debuffs).
+local function IsBoss(b)
+	return type(b) == "table" and (b.kind == "boss" or b.kind == "final")
+end
+
+local function FindBoss(units, name, final)
+	if type(units) ~= "table" then return nil end
+	local n = table.getn(units)
 	for i = 1, n do
-		local b = bosses[i]
-		if type(b) == "table" and b.name == name then return b end
+		local b = units[i]
+		if IsBoss(b) and b.name == name then return b end
 	end
 	if final then
 		for i = 1, n do
-			local b = bosses[i]
-			if type(b) == "table" and (b.final == true or b.final == 1) then return b end
+			local b = units[i]
+			if IsBoss(b) and b.kind == "final" then return b end
 		end
 	end
 	return nil
@@ -593,7 +599,7 @@ local function GuessZone(bosses)
 	if type(bosses) == "table" then
 		for i = 1, table.getn(bosses) do
 			local b = bosses[i]
-			local key = type(b) == "table" and type(b.name) == "string" and NAME_TO_ZONE[string.lower(b.name)]
+			local key = IsBoss(b) and type(b.name) == "string" and NAME_TO_ZONE[string.lower(b.name)]
 			if key then return key end
 		end
 	end
@@ -641,20 +647,11 @@ local function RefreshData(t)
 	local z = type(AZS_ZONE) == "table" and AZS_ZONE or EMPTY
 	local key = z.zone
 	if type(key) ~= "string" or key == "" then key = nil end
-	-- The schedule still uses the live clock, but boss health has its own
-	-- publication. Reuse the snapshot between unit changes, rather than
-	-- rebuilding the native boss/debuff list at every schedule refresh.
+	-- AZS_UNITS is the game's already published roster, including kind,
+	-- HP and state. Do not rebuild AZS_GetBosses (with debuffs) for the
+	-- timer; that query is used by the independent encounter-frame module.
 	local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY
-	if S.bossDirty or not S.bossRead or S.bossStamp ~= AZS_UNITS_UPDATED or S.bossZone ~= AZS_ZONE_UPDATED
-		or S.bossUnits ~= AZS_UNITS or S.bossRun ~= run or S.bossRunT ~= run.t
-		or S.bossSchedule ~= AZS_SCHEDULE_UPDATED or S.bossScheduleRef ~= AZS_SCHEDULE then
-		S.bossRead, S.bossDirty = true, false
-		S.bossStamp, S.bossZone, S.bossUnits = AZS_UNITS_UPDATED, AZS_ZONE_UPDATED, AZS_UNITS
-		S.bossRun, S.bossRunT = run, run.t
-		S.bossSchedule, S.bossScheduleRef = AZS_SCHEDULE_UPDATED, AZS_SCHEDULE
-		S.bosses = Call(AZS_GetBosses)
-	end
-	local bosses = S.bosses
+	local bosses = AZS_UNITS
 	local n = ParseLiveSchedule(R.sched)
 	local source = n > 0 and "live" or nil
 	local last = db.last
@@ -690,7 +687,7 @@ local function RefreshData(t)
 		if e.state ~= "due" and e.at > t + 5 then e.state = "due" end
 		if e.state == "up" and b and tonumber(b.hpm) and b.hpm > 0 then
 			e.hp = Clamp((tonumber(b.hp) or 0) / b.hpm, 0, 1)
-			e.enraged = b.enraged == true or b.enraged == 1
+			e.enraged = b.state == 1 or b.state == true
 		end
 	end
 
@@ -2109,10 +2106,9 @@ driver:SetScript("OnEvent", function()
 		Start()
 	elseif event == "CHAT_MSG_ADDON" then
 		if arg1 == "AZSUNITS" or arg1 == "AZSZONE" or arg1 == "AZSBOSSES" or arg1 == "AZSRUN" then
-			S.bossDirty = true; S.dataClock = 0
+			S.dataClock = 0
 		end
 	elseif event == "PLAYER_ENTERING_WORLD" then
-		S.bossDirty = true
 		Start()
 		if S.broken then return end
 		if db.enabled then TakeClock() end

@@ -3,17 +3,35 @@
 from pathlib import Path
 import subprocess
 import shutil
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-lua = shutil.which("lua5.1")
+legacy = "--lua50" in sys.argv[1:]
+interpreter = "lua5.0" if legacy else "lua5.1"
+lua = shutil.which(interpreter)
 if not lua:
-    raise SystemExit("Lua 5.1 is required")
+    raise SystemExit(f"{interpreter} is required")
 def run(name, code):
     subprocess.run([lua, "-"], input=code, cwd=ROOT, text=True, check=True)
     print("PASS:", name)
 
+if legacy:
+    run("production TOC syntax in native Lua 5.0", r'''
+assert(_VERSION == "Lua 5.0", "expected actual Lua 5.0 interpreter")
+local n = 0
+for line in io.lines("Arcane.toc") do
+    if string.find(line, "%.lua$") then
+        local chunk, err = loadfile(line)
+        assert(chunk, err)
+        n = n + 1
+    end
+end
+assert(n > 0)
+print("Parsed production Lua files:", n)
+''')
+
 run("poll removal during dispatch, re-add and deferred new work", r'''
-dofile("tools/tests/lua50_tables.lua")
+if _VERSION ~= "Lua 5.0" then dofile("tools/tests/lua50_tables.lua") end
 Arcane = {}
 local driver = { shown = false }
 function driver:Show() self.shown = true end
@@ -90,6 +108,7 @@ subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "timer-anim
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "xp-animation"], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "skill-events"], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "minimap-events"], cwd=ROOT, check=True)
+subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "number-events"], cwd=ROOT, check=True)
 
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "pet-layout"], cwd=ROOT, check=True)
 

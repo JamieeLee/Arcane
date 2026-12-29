@@ -1,6 +1,6 @@
 -- Exercise production HUD bar math and region writes at 120 FPS. An optional
 -- previous source directory enables a before/after trace and operation count.
-math.mod = math.fmod
+math.mod = math.mod or math.fmod
 local rawexp = math.exp
 local counts
 local function region()
@@ -14,11 +14,11 @@ local function region()
  function r:Hide() self.visible=false; counts.writes=counts.writes+1 end
  function r:SetTexture() end
  function r:SetBlendMode() end
- function r:SetPoint(...) self.point={...}; counts.writes=counts.writes+1 end
+ function r:SetPoint(a,b,c,d,e) self.point={a,b,c,d,e}; counts.writes=counts.writes+1 end
  function r:ClearAllPoints() end
- function r:SetTexCoord(...) self.uv={...}; counts.uv=counts.uv+1; counts.writes=counts.writes+1 end
- function r:SetVertexColor(...) self.color={...}; counts.writes=counts.writes+1 end
- function r:SetGradientAlpha(...) self.gradient={...}; counts.writes=counts.writes+1 end
+ function r:SetTexCoord(a,b,c,d,e,f,g,h) self.uv={a,b,c,d,e,f,g,h}; counts.uv=counts.uv+1; counts.writes=counts.writes+1 end
+ function r:SetVertexColor(a,b,c,d) self.color={a,b,c,d}; counts.writes=counts.writes+1 end
+ function r:SetGradientAlpha(a,b,c,d,e,f,g,h,i) self.gradient={a,b,c,d,e,f,g,h,i}; counts.writes=counts.writes+1 end
  return r
 end
 function CreateFrame() return region() end
@@ -73,7 +73,7 @@ local function run(base)
    local f=b.flowTex
    local flowVisible=f and f.visible or false
    local phase=flowVisible and f.uv[1] or 0
-   snap[#snap+1]={b.value,b.vel,b.echo,b.echoHold,b.shieldShown,b.shieldFlash or 0,
+   snap[table.getn(snap)+1]={b.value,b.vel,b.echo,b.echoHold,b.shieldShown,b.shieldFlash or 0,
      b.flowU,b.fillA.visible,b.echoTex.visible,b.spark.visible,flowVisible,phase,
      b.spark.visible and b.spark.color[4] or 0}
   end
@@ -85,7 +85,7 @@ end
 local actual,ac=run(".")
 if arg[1] then
  local old,bc=run(arg[1])
- assert(#actual==#old)
+ assert(table.getn(actual)==table.getn(old))
  for i,a in ipairs(actual) do
   for j,v in ipairs(a) do
    local o=old[i][j]

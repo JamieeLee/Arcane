@@ -1,6 +1,6 @@
 -- Lua model test: master and per-part multipliers, inherited map children,
 -- native handoff, saved preferences/positions, and dialog bounds.
-table.getn = function(t) return #t end
+if _VERSION ~= "Lua 5.0" then dofile("tools/tests/lua50_tables.lua") end
 Arcane = {}
 dofile('Core/Math.lua')
 dofile('Core/Storage.lua')
