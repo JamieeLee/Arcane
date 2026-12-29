@@ -73,6 +73,8 @@ for width in (240, 339, 340, 380, 700):
 
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "timer-animation"], cwd=ROOT, check=True)
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "xp-animation"], cwd=ROOT, check=True)
+subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "skill-events"], cwd=ROOT, check=True)
+subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "minimap-events"], cwd=ROOT, check=True)
 
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "pet-layout"], cwd=ROOT, check=True)
 

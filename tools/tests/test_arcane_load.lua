@@ -461,6 +461,103 @@ if arg and arg[1]=="xp-animation" then
  print("PASS: actual XP text, 10Hz pace reads, immediate level text, level flash, wrap and pale echo")
  return
 end
+-- Identity reads are independent of cooldown sampling and animation.
+if arg and arg[1]=="skill-events" then
+ local now,phase=1,"playing"
+ GetTime=function() return now end
+ AZS_GetRunTime=function() return now end
+ AZS_GetPhase=function() return phase end
+ AZS_ZONE={run=1};AZS_RUN={xp=5,xpn=10,lvl=1}
+ AZS_SPELLS={{key="one",spell=1,rank=1,cd=1,cdmax=2}}
+ local reads, actions, gear={},{[1]="SpellOne"}, {[11]="RingOne"}
+ local function mark(k) reads[k]=(reads[k] or 0)+1 end
+ GetActionTexture=function(slot) mark("action:"..slot);return actions[slot] end
+ HasAction=function(slot) return actions[slot] and 1 or nil end
+ GetActionCooldown=function(slot) mark("cooldown:"..slot);return 1,2,1 end
+ GetInventoryItemTexture=function(unit,slot) mark("jewel:"..slot);return gear[slot] end
+ GetInventoryItemQuality=function(unit,slot) return gear[slot] and 2 end
+ GetInventoryItemCooldown=function(unit,slot) mark("jcd:"..slot);return 1,2,1 end
+ local reports={}
+ C.Print=function(msg) table.insert(reports,msg) end
+ for _,init in ipairs(C.inits) do
+  local file=debug.getinfo(init,"S").source
+  if file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" then init() end
+ end
+ C.cardsFade=0
+ local driver=ArcaneBarDriver
+ local function fire(e,a) event,arg1=e,a;driver.scripts.OnEvent() end
+ local function frames(n)
+  for i=1,n do now=now+1/60;arg1=1/60;driver.scripts.OnUpdate();assert(#reports==0,reports[1]) end
+ end
+ frames(1)
+ assert(reads["action:1"]==1 and reads["action:2"]==1 and reads["jewel:11"]==1)
+ reads={};frames(120)
+ for k in pairs(reads) do assert(not k:find("^action:") and not k:find("^jewel:"),"settled identity reread: "..k) end
+ assert(reads["cooldown:1"] and reads["jcd:11"],"cooldown sampling was lost")
+ reads={};actions[2]="SpellTwo";fire("ACTIONBAR_SLOT_CHANGED",2);frames(1)
+ assert(reads["action:2"]==1 and not reads["action:1"] and not reads["jewel:11"],"slot event was not isolated")
+ reads={};AZS_SPELLS[1].cd=.5;fire("CHAT_MSG_ADDON","AZSSPELLS");frames(1)
+ assert(not reads["action:1"],"cooldown-only publication reread icons")
+ AZS_SPELLS[1].rank=2;fire("CHAT_MSG_ADDON","AZSSPELLS");frames(1)
+ assert(reads["action:1"]==1,"rank publication did not invalidate identities")
+ reads={};fire("UNIT_INVENTORY_CHANGED","party1");frames(1)
+ assert(not reads["jewel:11"],"other unit inventory touched our gear")
+ gear[11]="RingTwo";fire("UNIT_INVENTORY_CHANGED","player");frames(1)
+ assert(reads["jewel:11"]==1 and not reads["action:1"])
+ reads={};phase="choosing";frames(1);phase="playing";frames(1)
+ assert(reads["action:1"]==2 and reads["jewel:11"]==2,"card transition did not refresh identities")
+ print("PASS: native slot/inventory events, spell identity publications, zero idle icon reads and live cooldowns")
+ return
+end
+-- Published minimap data must not depend on an extra native getter or
+-- clipped render dt. Same-stamp events and coordinate-space readiness matter.
+if arg and arg[1]=="minimap-events" then
+ local runTime=10
+ AZS_GetRunTime=function() return runTime end
+ local pos={x=11,y=22,spaceId=3}
+ AZS_GetPlayerPosition=function() return pos end
+ AZS_GetLairs=function() error("redundant lair getter") end
+ AZS_RUN={px=40,py=50}
+ local function up(fn,key)
+  for i=1,100 do
+   local n,v=debug.getupvalue(fn,i)
+   if not n then break end
+   if n==key then return v end
+  end
+  error("Missing upvalue "..key)
+ end
+ for _,init in ipairs(C.inits) do
+  if debug.getinfo(init,"S").source=="@Minimap/Chests.lua" then init() end
+ end
+ local driver=ArcaneChestsDriver
+ local step=up(driver.scripts.OnUpdate,"Step")
+ local notice,hero,lairList,stepLairs=up(step,"Notice"),up(step,"Hero"),up(step,"LairList"),up(step,"StepLairs")
+ local S,L=up(notice,"S"),up(stepLairs,"L")
+ local left=up(up(stepLairs,"PlaceLair"),"LairLeft")
+ local function publish(p) event,arg1="CHAT_MSG_ADDON",p;driver.scripts.OnEvent() end
+ local x,y,space=hero()
+ assert(x==11 and y==22 and space==3)
+ pos=nil;assert(hero()==nil,"must not reuse old-world coordinates")
+ local lair={state="empty",left=15}
+ AZS_LAIRS={lair};AZS_LAIRS_UPDATED=1
+ assert(lairList()==AZS_LAIRS)
+ stepLairs(lairList(),.1,nil);assert(left(lair)==15)
+ runTime=14;stepLairs(lairList(),.1,nil);assert(left(lair)==11)
+ stepLairs(lairList(),.1,nil);assert(left(lair)==11,"paused clock must stop timer")
+ lair.left=10;publish("AZSLAIRS")
+ stepLairs(lairList(),.1,nil);assert(left(lair)==10,"same-stamp lair update was lost")
+ AZS_LAIRS=nil;assert(lairList()==nil)
+ AZS_ZONE_UPDATED=1;AZS_CHESTS_UPDATED=1
+ local chests={{id=1}}
+ notice(chests,0,.1,"playing");assert(S.seen[1] and not S.ping[1])
+ chests[2]={id=2};publish("AZSCHESTS")
+ notice(chests,1,.1,"playing");assert(S.ping[2]==1)
+ notice(chests,2,.1,"playing");assert(S.ping[2]==1)
+ notice({},3,.1,"ready");local seen=S.seen
+ notice({},4,.1,"ready");assert(seen==S.seen,"ready phase recreated cache arrays")
+ print("PASS: minimap publication-only identity, same-stamp chests/lairs, run-clock countdown and current-world coordinates")
+ return
+end
 -- Separate execution mode exercises the actual timer and animated boss rows
 -- without the rest of the hub test changing their fixtures.
 if arg and arg[1]=="boss-layout" then
@@ -792,41 +889,51 @@ if arg and arg[1]=="boss-layout" then
  guards[2]=nil;publish("AZSUNITS")
  for i=1,120 do step(1/60);checkRows(#active()) end
  checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
- -- A guardian can wake without an AZSUNITS notification or new unit revision;
- -- consume its dedicated lair event even while the native awake flag is stale.
+ -- Native getters are the source of truth, including awake state.
+ -- The game may publish the run pulse or the lair/schedule without an
+ -- AZSUNITS notification. None may be blocked on an unrelated stamp.
  guards={};bosses={};publish("AZSUNITS")
  for i=1,120 do step(1/60);checkRows(#active()) end
  checkRows(0)
  guards={unit("Silent Guardian",false)}
  AZS_LAIRS={{id=guards[1].id,state="asleep",left=0}}
- publish("AZSUNITS");publish("AZSLAIRS")
+ publish("AZSLAIRS")
  for i=1,30 do step(1/60) end
  checkRows(0)
- AZS_LAIRS[1].state="awake";publish("AZSLAIRS") -- no unit stamp or notification
+ guards[1].awake=true;publish("AZSRUN") -- no unit or lair publication
  for i=1,60 do step(1/60);checkRows(#active()) end
  checkRows(1);assert(namedRow("Silent Guardian"))
  local beforeLairReads=bossReads+guardReads
  for i=1,120 do step(1/60) end
- AZS_LAIRS[1].left=1;publish("AZSLAIRS");step(1/60)
- assert(bossReads+guardReads==beforeLairReads,"countdown-only lair updates rebuilt the boss/guardian snapshot")
- guards[1].hp=1000;publish("AZSUNITS")
+ assert(bossReads+guardReads==beforeLairReads,"idle render frames queried the native lists")
+ guards[1].hp=1000;AZS_RUN={t=1};step(1/60)
  for i=1,12 do step(1/60) end
  local _,hpLabel=rowLabels(namedRow("Silent Guardian"))
- assert(hpLabel.text:find("1,000",1,true) or hpLabel.text:find("1.0K",1,true) or hpLabel.text:find("1K",1,true),"silent HP change did not render: "..tostring(hpLabel.text))
- AZS_LAIRS[1].state="asleep";publish("AZSLAIRS")
+ assert(hpLabel.text:find("1,000",1,true) or hpLabel.text:find("1.0K",1,true) or hpLabel.text:find("1K",1,true),"run snapshot HP change did not render: "..tostring(hpLabel.text))
+ guards[1].awake=0;publish("AZSLAIRS")
  for i=1,120 do step(1/60);checkRows(#active()) end
  checkRows(0)
  AZS_LAIRS=nil
- -- The zone and its first unit snapshot can arrive while still on the ready
- -- screen. Entering playing must not discard an already-fresh snapshot.
+ -- Run transitions must not stay blocked waiting for an unrelated unit
+ -- update. The run pulse alone triggers the native encounter roster.
  bossPhase="ready";step(.016)
  AZS_ZONE_UPDATED=100;publish("AZSZONE");step(.016)
  guards={unit("Ready Guardian",true)}
- AZS_UNITS_UPDATED=101;publish("AZSUNITS");step(.016)
- bossPhase="playing"
+ bossPhase="playing";AZS_RUN.t=2;publish("AZSRUN")
  for i=1,90 do step(1/60);checkRows(#active()) end
  checkRows(1);assert(namedRow("Ready Guardian"))
- print("PASS: guardian wake/sleep via dedicated lair events, health via unit publication, no idle snapshot reads")
+ bosses={unit("Scheduled Boss",false,false)};publish("AZSBOSSES")
+ for i=1,90 do step(1/60);checkRows(#active()) end
+ checkRows(2);assert(namedRow("Scheduled Boss"))
+ C.BossProbe()
+ assert(#reports>=7 and reports[1]:find("phase=playing",1,true))
+ local logged=table.concat(reports," ")
+ assert(logged:find("Scheduled Boss",1,true) and logged:find("Ready Guardian",1,true) and logged:find("AZSRUN=",1,true))
+ reports={}
+ bossPhase="ready";step(.016)
+ for i=1,120 do step(1/60) end
+ checkRows(0)
+ print("PASS: native guardian state, independent run/lair/schedule publications, no unit latch or idle roster reads")
  print("PASS: boss name fitting, full text, cached metrics, language/scale/enrage/reuse, fade-slide and non-overlapping live rows at width "..width)
  return
 end

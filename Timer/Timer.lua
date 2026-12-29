@@ -575,7 +575,7 @@ local function FindBoss(bosses, name, final)
 	if final then
 		for i = 1, n do
 			local b = bosses[i]
-			if type(b) == "table" and b.final then return b end
+			if type(b) == "table" and (b.final == true or b.final == 1) then return b end
 		end
 	end
 	return nil
@@ -644,9 +644,14 @@ local function RefreshData(t)
 	-- The schedule still uses the live clock, but boss health has its own
 	-- publication. Reuse the snapshot between unit changes, rather than
 	-- rebuilding the native boss/debuff list at every schedule refresh.
-	if S.bossDirty or not S.bossRead or S.bossStamp ~= AZS_UNITS_UPDATED or S.bossZone ~= AZS_ZONE_UPDATED or S.bossUnits ~= AZS_UNITS then
+	local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY
+	if S.bossDirty or not S.bossRead or S.bossStamp ~= AZS_UNITS_UPDATED or S.bossZone ~= AZS_ZONE_UPDATED
+		or S.bossUnits ~= AZS_UNITS or S.bossRun ~= run or S.bossRunT ~= run.t
+		or S.bossSchedule ~= AZS_SCHEDULE_UPDATED or S.bossScheduleRef ~= AZS_SCHEDULE then
 		S.bossRead, S.bossDirty = true, false
 		S.bossStamp, S.bossZone, S.bossUnits = AZS_UNITS_UPDATED, AZS_ZONE_UPDATED, AZS_UNITS
+		S.bossRun, S.bossRunT = run, run.t
+		S.bossSchedule, S.bossScheduleRef = AZS_SCHEDULE_UPDATED, AZS_SCHEDULE
 		S.bosses = Call(AZS_GetBosses)
 	end
 	local bosses = S.bosses
@@ -668,7 +673,6 @@ local function RefreshData(t)
 	end
 	SortSchedule(R.sched, n)
 
-	local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY
 	local bs = tonumber(run.bs)
 	for i = 1, n do
 		local e = R.sched[i]
@@ -686,7 +690,7 @@ local function RefreshData(t)
 		if e.state ~= "due" and e.at > t + 5 then e.state = "due" end
 		if e.state == "up" and b and tonumber(b.hpm) and b.hpm > 0 then
 			e.hp = Clamp((tonumber(b.hp) or 0) / b.hpm, 0, 1)
-			e.enraged = b.enraged and true or false
+			e.enraged = b.enraged == true or b.enraged == 1
 		end
 	end
 
@@ -2104,7 +2108,9 @@ driver:SetScript("OnEvent", function()
 	elseif event == "VARIABLES_LOADED" then
 		Start()
 	elseif event == "CHAT_MSG_ADDON" then
-		if arg1 == "AZSUNITS" or arg1 == "AZSZONE" then S.bossDirty = true; S.dataClock = 0 end
+		if arg1 == "AZSUNITS" or arg1 == "AZSZONE" or arg1 == "AZSBOSSES" or arg1 == "AZSRUN" then
+			S.bossDirty = true; S.dataClock = 0
+		end
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		S.bossDirty = true
 		Start()

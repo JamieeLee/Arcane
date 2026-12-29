@@ -26,7 +26,7 @@ local QUALITY = {
 
 local db
 local root, slots, jewels, xp = nil, {}, {}, nil
-local S = { xpDirty = true, dataClock = 0, takeClock = 0, width = 0, lvl = nil, wrap = false, flashLevel = 0 }
+local S = { xpDirty = true, abilitiesDirty = true, actionDirty = {}, jewelryDirty = true, spellsDirty = true, spellKeys = {}, dataClock = 0, takeClock = 0, width = 0, lvl = nil, wrap = false, flashLevel = 0 }
 
 local Call = C.Call -- no stray nil arguments (see Core)
 local RANK_EVERY, RANK_SOONEST = 1, 0.25 -- the ranks are read a second apart, and soon after a spell changes
@@ -198,24 +198,52 @@ local LASTS = {
 	ability_marksmanship = 6, spell_frost_freezingbreath = 30, spell_fire_flameshock = 15,
 }
 
-local function ReadAbilities(cds)
+-- Native action-slot events identify the changed slot. Spell publications
+-- also identify learned/ranked abilities, but cooldown-only changes do not
+-- invalidate their icons or inventory identities.
+local function WatchSpellIdentity()
+	local spells, revision = AZS_SPELLS, AZS_SPELLS_UPDATED
+	if not S.spellsDirty and S.spellTable == spells and S.spellRevision == revision then return end
+	S.spellsDirty, S.spellTable, S.spellRevision = false, spells, revision
+	local n = type(spells) == "table" and table.getn(spells) or 0
+	if S.spellCount ~= n then S.abilitiesDirty = true end
+	for i = 1, n do
+		local a = spells[i]
+		local key = tostring(a.key) .. ":" .. tostring(a.spell) .. ":" .. tostring(a.rank)
+		if S.spellKeys[i] ~= key then S.spellKeys[i], S.abilitiesDirty = key, true end
+	end
+	for i = n + 1, S.spellCount or 0 do S.spellKeys[i] = nil end
+	S.spellCount = n
+end
+
+local function ReadAbilities(cds, frozen)
+	local all = S.abilitiesDirty
 	for i = 1, 7 do
 		local s = slots[i]
-		local tex = Call(GetActionTexture, s.action)
-		local has = (Call(HasAction, s.action) and tex) and true or false
-		if s.has ~= has or s.tex ~= tex then
-			s.has, s.tex = has, tex
-			if has then
-				s.icon:SetTexture(tex)
-				s.iconA, s.iconMax = 0, 1
-				C.Alpha(s.icon, 0)
+		local identity = all or S.actionDirty[s.action]
+		if identity then
+			local tex = Call(GetActionTexture, s.action)
+			local action = Call(HasAction, s.action)
+			local has = (action == true or action == 1) and type(tex) == "string" and tex ~= ""
+			if s.has ~= has or s.tex ~= tex then
+				s.has, s.tex = has, tex
+				s.cdStart, s.cdDur, s.castAt = 0, 0, nil
+				if s.casts then for j = table.getn(s.casts), 1, -1 do s.casts[j] = nil end end
+				if has then
+					s.icon:SetTexture(tex)
+					s.iconA, s.iconMax = 0, 1
+					C.Alpha(s.icon, 0)
+				end
+				C.Vis(s.icon, has)
+				if s.hovering then ShowTip(s) end
 			end
-			C.Vis(s.icon, has)
-			if s.hovering then ShowTip(s) end
 		end
-		if cds then
-			local start, duration, enable = Call(GetActionCooldown, s.action)
-			if has and start and duration and duration > 0 and enable ~= 0 then
+		-- Native start/duration is needed for cast counters and precise sweep
+		-- interpolation; the published spell list has only remaining time.
+		if cds or (identity and not frozen) then
+			local start, duration, enable
+			if s.has then start, duration, enable = Call(GetActionCooldown, s.action) end
+			if start and duration and duration > 0 and enable ~= 0 then
 				if s.casts and start > (s.castAt or 0) + 0.05 then
 					s.castAt = start
 					table.insert(s.casts, start)
@@ -226,6 +254,8 @@ local function ReadAbilities(cds)
 			end
 		end
 	end
+	S.abilitiesDirty = false
+	for action in pairs(S.actionDirty) do S.actionDirty[action] = nil end
 end
 
 local IconKey -- forward declaration: counters run before the loadout helpers
@@ -264,40 +294,42 @@ local function StepCounts(now, totems)
 	end
 end
 
-local function ReadJewelry(cds)
+local function ReadJewelry(cds, frozen)
 	local changed = false
 	for i = 1, table.getn(jewels) do
 		local j = jewels[i]
-		local tex = Call(GetInventoryItemTexture, "player", j.inv)
-		local has = (type(tex) == "string" and tex ~= "") and true or false
-		local q = has and Call(GetInventoryItemQuality, "player", j.inv) or nil
-		if j.has ~= has or j.tex ~= tex or j.q ~= q then
-			j.has, j.tex, j.q = has, tex, q
-			if has then
-				j.icon:SetTexture(tex)
-				j.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-				j.iconA, j.iconMax = 0, 1
-				C.Alpha(j.icon, 0)
-				if j.seenOnce then j.flashAge = 0 end -- a new pick from the cards
-			elseif j.empty then
-				j.icon:SetTexture(j.empty)
-				j.icon:SetTexCoord(0, 1, 0, 1)
-				j.iconA, j.iconMax = 0, 0.35
-				C.Alpha(j.icon, 0)
+		if S.jewelryDirty then
+			local tex = Call(GetInventoryItemTexture, "player", j.inv)
+			local has = (type(tex) == "string" and tex ~= "") and true or false
+			local q = has and Call(GetInventoryItemQuality, "player", j.inv) or nil
+			if j.has ~= has or j.tex ~= tex or j.q ~= q then
+				j.has, j.tex, j.q = has, tex, q
+				if has then
+					j.icon:SetTexture(tex)
+					j.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+					j.iconA, j.iconMax = 0, 1
+					C.Alpha(j.icon, 0)
+					if j.seenOnce then j.flashAge = 0 end -- a new pick from the cards
+				elseif j.empty then
+					j.icon:SetTexture(j.empty)
+					j.icon:SetTexCoord(0, 1, 0, 1)
+					j.iconA, j.iconMax = 0, 0.35
+					C.Alpha(j.icon, 0)
+				end
+				j.seenOnce = true
+				C.Vis(j.icon, has or j.empty ~= nil)
+				j.palStamp = nil -- recolor the rim
+				if j.hovering then ShowTip(j) end
 			end
-			j.seenOnce = true
-			C.Vis(j.icon, has or j.empty ~= nil)
-			j.palStamp = nil -- recolor the rim
-			if j.hovering then ShowTip(j) end
+			local visible = has or not j.optional
+			if j.visible ~= visible then
+				j.visible = visible
+				changed = true
+			end
 		end
-		local visible = has or not j.optional
-		if j.visible ~= visible then
-			j.visible = visible
-			changed = true
-		end
-		if cds then
+		if cds or (S.jewelryDirty and not frozen) then
 			local start, duration, enable = nil, nil, nil
-			if has then start, duration, enable = Call(GetInventoryItemCooldown, "player", j.inv) end
+			if j.has then start, duration, enable = Call(GetInventoryItemCooldown, "player", j.inv) end
 			if start and duration and duration > 0 and enable ~= 0 then
 				j.cdStart, j.cdDur = start, duration
 			else
@@ -305,6 +337,7 @@ local function ReadJewelry(cds)
 			end
 		end
 	end
+	S.jewelryDirty = false
 	if changed then Layout() end
 end
 
@@ -671,16 +704,19 @@ local function Step(dt)
 		S.freezeAt = nil
 	end
 	local now = S.freezeAt or real
-	S.dataClock = S.dataClock - dt
-	if S.dataClock <= 0 then
-		S.dataClock = 0.1
-		ReadAbilities(not frozen)
-		S.jewelClock = (S.jewelClock or 0) - 1
-		if S.jewelClock <= 0 then
-			S.jewelClock = 5 -- jewelry twice a second
-			ReadJewelry(not frozen)
-		end
+	if S.identityPhase ~= phase or S.identityZone ~= AZS_ZONE_UPDATED then
+		S.identityPhase, S.identityZone = phase, AZS_ZONE_UPDATED
+		S.abilitiesDirty, S.jewelryDirty = true, true
 	end
+	WatchSpellIdentity()
+	S.dataClock = S.dataClock - dt
+	local due = S.dataClock <= 0
+	if due then S.dataClock = 0.1 end
+	if due or S.abilitiesDirty or next(S.actionDirty) then ReadAbilities(due and not frozen, frozen) end
+	S.jewelClock = (S.jewelClock or 0) - dt
+	local jewelDue = S.jewelClock <= 0
+	if jewelDue then S.jewelClock = 0.5 end
+	if jewelDue or S.jewelryDirty then ReadJewelry(jewelDue and not frozen, frozen) end
 	local pal = Styles.Palette()
 	if stamp ~= C.palStamp then
 		stamp = C.palStamp
@@ -747,7 +783,7 @@ local function Apply()
 		C.TakeHud("build")
 		C.HideStock("MainMenuBar")
 		root:Show()
-		S.xpDirty = true
+		S.xpDirty, S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true, true
 		S.cardsK = nil -- the next step puts it where the cards want it (away, if they're up)
 	else
 		C.ReleaseHud("build")
@@ -825,8 +861,28 @@ C.OnInit(function()
 	driver:RegisterEvent("PLAYER_XP_UPDATE")
 	driver:RegisterEvent("UNIT_LEVEL")
 	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+	driver:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+	driver:RegisterEvent("SPELLS_CHANGED")
+	driver:RegisterEvent("UNIT_INVENTORY_CHANGED")
+	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:SetScript("OnEvent", function()
-		if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_XP_UPDATE" or arg1 == "player" then S.xpDirty = true end
+		if event == "PLAYER_ENTERING_WORLD" then
+			S.xpDirty, S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true, true
+		elseif event == "PLAYER_XP_UPDATE" or (event == "UNIT_LEVEL" and arg1 == "player") then
+			S.xpDirty = true
+		elseif event == "ACTIONBAR_SLOT_CHANGED" then
+			local slot = tonumber(arg1)
+			if not slot or slot == 0 then S.abilitiesDirty = true
+			elseif (slot >= 1 and slot <= 6) or slot == RACIAL_SLOT then S.actionDirty[slot] = true end
+		elseif event == "SPELLS_CHANGED" then
+			S.abilitiesDirty = true
+		elseif event == "UNIT_INVENTORY_CHANGED" and arg1 == "player" then
+			S.jewelryDirty = true
+		elseif event == "CHAT_MSG_ADDON" and arg1 == "AZSSPELLS" then
+			S.spellsDirty = true
+		elseif event == "CHAT_MSG_ADDON" and arg1 == "AZSZONE" then
+			S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true
+		end
 	end)
 	local broken = false
 	driver:SetScript("OnUpdate", function()
@@ -853,6 +909,7 @@ C.OnWorld(function()
 	end
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
 	S.lvl, S.wrap, S.paceAt, S.xpDirty = nil, false, nil, true
+	S.abilitiesDirty, S.jewelryDirty, S.spellsDirty = true, true, true
 	xp.snap = true
 	Levels()
 end)

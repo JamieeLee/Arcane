@@ -28,7 +28,7 @@ local DISPEL = { Magic = { 0.2, 0.6, 1 }, Curse = { 0.6, 0.2, 1 }, Disease = { 0
 
 local db
 local root, rows, byKey = nil, {}, {}
-local S = { alpha = 0, dataDirty = true, lairsDirty = true, lairs = {}, takeClock = 0, list = {}, n = 0, stamp = -1, shown = false, asleep = {} }
+local S = { alpha = 0, dataDirty = true, events = {}, reads = 0, takeClock = 0, list = {}, n = 0, stamp = -1, shown = false, asleep = {} }
 
 -- fills: every enemy bar is red. Bosses run crimson to scarlet, mini-bosses a deeper blood red
 -- (their amber gem tells them apart), and an enraged boss burns hotter
@@ -274,65 +274,17 @@ local SHOWN = { playing = true, choosing = true, paused = true }
 
 local Call = C.Call -- no stray nil arguments (see Core)
 
--- A new run starts with the last run's units still in the game's tables, until it sends fresh
--- ones: after a run begins, nothing is read until the units have changed since.
-local function WatchRuns(phase, t)
-	local fresh, byZone = false, false
-	local zone = AZS_ZONE_UPDATED -- the zone is sent once at each run's start
-	if S.zoneSeen and zone ~= S.zoneStamp then fresh, byZone = true, true end
-	S.zoneStamp, S.zoneSeen = zone, true
-	if type(t) == "number" then
-		if S.lastT and t + 1 < S.lastT then fresh = true end -- the clock went back
-		S.lastT = t
-	end
-	if phase == "playing" and (S.lastPhase == "ready" or S.lastPhase == "victory") then fresh = true end
-	if phase then S.lastPhase = phase end
-	if fresh and (AZS_UNITS_UPDATED ~= nil or S.heard) then
-		local units, since = tonumber(AZS_UNITS_UPDATED), tonumber(zone)
-		-- units that came in with the new zone (or after it) are already the new run's
-		local zoneIsNew = byZone or (zone ~= nil and zone ~= S.runZone)
-		if zoneIsNew and units and since and units >= since then
-			S.waiting = false
-		else
-			S.staleUnits, S.staleTable, S.staleHeard, S.waiting = AZS_UNITS_UPDATED, AZS_UNITS, S.heard or 0, true
-		end
-	end
-	if phase == "playing" then S.runZone = zone end
-	-- fresh units: a new publication since (counted as it arrives, in case it bears the same time)
-	if S.waiting and (AZS_UNITS_UPDATED ~= S.staleUnits or AZS_UNITS ~= S.staleTable
-			or (S.heard or 0) ~= S.staleHeard) then S.waiting = false end
-end
-
--- Guardian activity also has its own publication, independent of health.
--- AZSLAIRS may announce awakening before AZSUNITS refreshes its awake flag.
--- Ignore respawn countdown-only publications; they do not change the roster.
-local function WatchLairs()
-	local revision, lairs, zone = AZS_LAIRS_UPDATED, AZS_LAIRS, AZS_ZONE_UPDATED
-	if not S.lairsDirty and S.lairsSeen == revision and S.lairsTable == lairs and S.lairZone == zone then return end
-	S.lairsDirty, S.lairsSeen, S.lairsTable, S.lairZone = false, revision, lairs, zone
-	local states = {}
-	local at, start = tonumber(revision), tonumber(zone)
-	if type(lairs) == "table" and not (at and start and at < start) then
-		for i = 1, table.getn(lairs) do
-			local l = lairs[i]
-			if l.id and l.id ~= 0 and (l.state == "awake" or l.state == "asleep" or l.state == "empty") then
-				states[l.id] = l.state
-			end
-		end
-	end
-	for id, state in pairs(states) do
-		if S.lairs[id] ~= state then S.dataDirty = true; break end
-	end
-	for id in pairs(S.lairs) do
-		if not states[id] then S.dataDirty = true; break end
-	end
-	S.lairs = states
-end
-
-local function GuardianAwake(g)
-	local state = S.lairs[g.id]
-	if state then return state == "awake" end
-	return g.awake
+-- These are the game's published change channels. AZSRUN is itself a
+-- server snapshot (at most five times per second), not the interpolated
+-- clock returned by AZS_GetRunTime. Some encounter changes are reflected in
+-- the native accessors by this publication without an AZSUNITS notification.
+-- Do not gate the guardian roster on a separate unit-list publication.
+local ROSTER_EVENTS = {
+	AZSRUN = true, AZSUNITS = true, AZSLAIRS = true, AZSBOSSES = true,
+	AZSDEBUFFS = true, AZSZONE = true,
+}
+local function Flag(value)
+	return value == true or value == 1
 end
 
 -- the units to show, in order: bosses (the final one first), then awake guardians
@@ -344,15 +296,15 @@ local function Read(list)
 		for pass = 1, 2 do
 			for i = 1, table.getn(bosses) do
 				local b = bosses[i]
-				if type(b) == "table" and ((pass == 1) == (b.final and true or false)) and n < MAX_ROWS then
+				if type(b) == "table" and ((pass == 1) == Flag(b.final)) and n < MAX_ROWS then
 					n = n + 1
 					local e = list[n] or {}
 					list[n] = e
 					e.key = "b" .. tostring(b.id or b.name)
 					e.name = b.name or C.L("Boss")
 					e.hp, e.hpm = tonumber(b.hp) or 0, tonumber(b.hpm) or 0
-					e.kind = b.final and "final" or "boss"
-					e.enraged = b.enraged and true or false
+					e.kind = Flag(b.final) and "final" or "boss"
+					e.enraged = Flag(b.enraged)
 					e.debuffs = b.debuffs
 				end
 			end
@@ -363,7 +315,7 @@ local function Read(list)
 		if type(guards) == "table" then
 			for i = 1, table.getn(guards) do
 				local g = guards[i]
-				if type(g) == "table" and not GuardianAwake(g) then
+				if type(g) == "table" and not Flag(g.awake) then
 					S.asleep["g" .. tostring(g.id or g.name)] = true -- back home asleep: not dead
 				elseif type(g) == "table" and n < MAX_ROWS then
 					n = n + 1
@@ -616,23 +568,30 @@ local function Step(dt)
 	local phase = type(AZS_GetPhase) == "function" and Call(AZS_GetPhase) or nil
 	local inRun = phase and SHOWN[phase]
 	local runTime = Call(AZS_GetRunTime)
-	WatchRuns(phase, runTime)
-
-	-- Unit/debuff publications update cached health, while a dedicated lair
-	-- publication can wake/sleep guardians even when the unit stamp is unchanged.
-	WatchLairs()
-	local active = inRun and db.enabled and not S.waiting and true or false
-	if S.dataDirty or S.unitsSeen ~= AZS_UNITS_UPDATED or S.unitsTable ~= AZS_UNITS
+	-- Phase is the game's contract for whether its run data is live. Avoid
+	-- a second lifecycle latch: guardians and bosses use independent sources,
+	-- and the run pulse itself is a documented live publication.
+	local run = AZS_RUN
+	local runT = type(run) == "table" and run.t or nil
+	local zone = AZS_ZONE_UPDATED
+	local active = inRun and db.enabled and true or false
+	if S.dataDirty or S.runSeen ~= AZS_RUN_UPDATED or S.runTable ~= run or S.runT ~= runT
+			or S.unitsSeen ~= AZS_UNITS_UPDATED or S.unitsTable ~= AZS_UNITS
+			or S.lairsSeen ~= AZS_LAIRS_UPDATED or S.lairsTable ~= AZS_LAIRS
+			or S.schedSeen ~= AZS_SCHEDULE_UPDATED or S.schedTable ~= AZS_SCHEDULE
 			or S.debuffsSeen ~= AZS_DEBUFFS_UPDATED or S.debuffsTable ~= AZS_DEBUFFS
-			or S.active ~= active or S.guardiansSeen ~= db.guardians then
+			or S.zoneSeen ~= zone or S.active ~= active or S.guardiansSeen ~= db.guardians then
 		S.dataDirty, S.active, S.guardiansSeen = false, active, db.guardians
+		S.runSeen, S.runTable, S.runT, S.zoneSeen = AZS_RUN_UPDATED, run, runT, zone
 		S.unitsSeen, S.unitsTable = AZS_UNITS_UPDATED, AZS_UNITS
+		S.lairsSeen, S.lairsTable = AZS_LAIRS_UPDATED, AZS_LAIRS
+		S.schedSeen, S.schedTable = AZS_SCHEDULE_UPDATED, AZS_SCHEDULE
 		S.debuffsSeen, S.debuffsTable = AZS_DEBUFFS_UPDATED, AZS_DEBUFFS
 		if active then
 			-- Do not mutate entries owned by departing/fading rows.
 			S.list = {}
 			S.n = Read(S.list)
-			S.readAt = runTime
+			S.readAt, S.reads = runTime, S.reads + 1
 		else
 			S.n = 0
 			for key in pairs(S.asleep) do S.asleep[key] = nil end
@@ -683,7 +642,7 @@ local function Step(dt)
 		if not r.seen and not r.gone then
 			r.gone, r.goneAt = true, now
 			-- one that died drains to empty; one gone back to sleep, or a run that ended, just fades
-			r.drain = (inRun and not S.waiting and not S.asleep[key] and not sample) and true or false
+			r.drain = (active and not S.asleep[key] and not sample) and true or false
 		end
 	end
 
@@ -820,9 +779,10 @@ C.OnInit(function()
 	local driver = CreateFrame("Frame", "ArcaneBossesDriver")
 	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:SetScript("OnEvent", function()
-		if arg1 == "AZSUNITS" then S.heard = (S.heard or 0) + 1 end
-		if arg1 == "AZSLAIRS" or arg1 == "AZSZONE" then S.lairsDirty = true end
-		if arg1 == "AZSUNITS" or arg1 == "AZSDEBUFFS" or arg1 == "AZSZONE" then S.dataDirty = true end
+		if ROSTER_EVENTS[arg1] then
+			S.dataDirty = true
+			S.events[arg1] = (S.events[arg1] or 0) + 1
+		end
 	end)
 	local broken = false
 	driver:SetScript("OnUpdate", function()
@@ -832,6 +792,7 @@ C.OnInit(function()
 		local ok, err = pcall(Step, dt)
 		if not ok then
 			broken = true
+			S.broken = tostring(err)
 			C.ReleaseHud("bosses")
 			if root then root:Hide() end
 			C.Print(C.L("boss bars stopped after an error, so the game's own are back: ") .. tostring(err))
@@ -841,7 +802,7 @@ end)
 
 C.OnWorld(function()
 	if not db then return end
-	S.dataDirty, S.lairsDirty = true, true
+	S.dataDirty = true
 	if db.enabled then C.TakeHud("bosses") end
 	-- the timer is built now, so the bars can sit under it
 	C.RefreshBossAnchor()
@@ -852,6 +813,40 @@ end)
 C.OnLogout(function()
 	if db then C.ReleaseHud("bosses") end
 end)
+
+-- One-shot diagnostic for live client contract questions. No position, hero
+-- identity or combat logging is stored or transmitted.
+function C.BossProbe()
+	local function Count(list) return type(list) == "table" and table.getn(list) or 0 end
+	local run = type(AZS_RUN) == "table" and AZS_RUN or {}
+	local phase = Call(AZS_GetPhase)
+	C.Print("Boss probe: phase=" .. tostring(phase) .. " enabled=" .. tostring(db and db.enabled)
+		.. " guardians=" .. tostring(db and db.guardians) .. " rows=" .. tostring(S.n)
+		.. " visible=" .. tostring(root and root:IsShown()) .. " reads=" .. tostring(S.reads))
+	if S.broken then C.Print("Boss driver error: " .. S.broken) end
+	C.Print("Run t=" .. tostring(run.t) .. " bu=" .. tostring(run.bu) .. " ga=" .. tostring(run.ga)
+		.. " units=" .. Count(AZS_UNITS) .. " lairs=" .. Count(AZS_LAIRS))
+	local events = {}
+	for _, key in ipairs({"AZSRUN", "AZSUNITS", "AZSLAIRS", "AZSBOSSES", "AZSDEBUFFS", "AZSZONE"}) do
+		table.insert(events, key .. "=" .. tostring(S.events[key] or 0))
+	end
+	C.Print(table.concat(events, " "))
+	local function Report(label, getter)
+		if type(getter) ~= "function" then C.Print(label .. ": unavailable"); return end
+		local ok, list = pcall(getter)
+		if not ok then C.Print(label .. ": " .. tostring(list)); return end
+		C.Print(label .. ": " .. Count(list))
+		for i = 1, math.min(Count(list), MAX_ROWS) do
+			local b = list[i]
+			if type(b) == "table" then
+				C.Print(tostring(b.name) .. " #" .. tostring(b.id) .. " " .. tostring(b.hp) .. "/" .. tostring(b.hpm)
+					.. " awake=" .. tostring(b.awake) .. " final=" .. tostring(b.final))
+			end
+		end
+	end
+	Report("Native bosses", AZS_GetBosses)
+	Report("Native guardians", AZS_GetGuardians)
+end
 
 C.RegisterPart({
 	key = "bosses", name = "Boss and mini-boss bars",

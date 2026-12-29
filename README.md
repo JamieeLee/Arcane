@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.6-dev.2**
+**Current release: v0.8.6-dev.3**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The installer asset for this version is named `ArcaneV0.8.6-dev.2.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The installer asset for this version is named `ArcaneV0.8.6-dev.3.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -275,6 +275,32 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.6-dev.3 — December 29, 2026
+
+**Development test — native event contract and missing encounter bars**
+
+- Remove the inherited run-start unit-list latch: boss and mini-boss rows can appear immediately in an active run, even when no separate unit publication has arrived. Respond to the native run, boss schedule, unit, lair, debuff and zone publications; native boss and guardian accessors own encounter identity, health and awake state. A run-state publication is a server snapshot (up to 5 Hz), not a render timer or the interpolated run clock. The timer invalidates its boss snapshot on the same relevant publications.
+- Preserve all boss-row fade/slide animations, long names, sizing, gold rails, health animations and debuff timers. Add an opt-in one-shot `/arcane bossprobe` diagnostic reporting the native roster, relevant publication counts and rendered row count. It stores no data and creates no network traffic.
+- Read action-slot textures/ranks and jewelry identity on action, spell, inventory and lifecycle changes instead of on each cooldown sample. Native cooldowns continue to animate; the richer loadout rank lookup retains its bounded retry until a supported loadout-change event is established.
+- Consume the published lair and cache lists, including same-stamp updates. Use the current-world position API without reusing old-world coordinates while unavailable, and derive lair countdowns from the pause-aware run clock rather than clamped render delta. No visual changes.
+
+#### Native contract review
+
+The October 15 developer API reference (archived in the SurvivorsDragonUi repository) specifies named `CHAT_MSG_ADDON` publications, phase gating, raw run snapshots and native boss/guardian accessors. Upstream Benilla's legacy UI source documents unit-field, action-slot and inventory events; it is not the exact Azeroth Survivors client fork. Where a supported change notification could be established, use it; do not assume undocumented events or add a hidden periodic health fallback.
+
+| Area | Update model / decision |
+| --- | --- |
+| Player and party | Unit-specific health, resource, aura, identity and roster notifications; run snapshots for run-specific fields. |
+| Tiny plates and special world targets | Native plate status-bar value changes, cached published unit/debuff data, identity lifecycle; static gradient. Per-camera projection/visibility remains separate from health. |
+| Bosses/guardians and run timer | Native roster on published changes, smooth rendering independently. No extra roster polling timer. |
+| XP, run statistics, loot, level-ups, tally, luck | Native XP/level and changed run/stat snapshots where exposed; retained bounded stored-level/rate reads where the native getter is the current authoritative value. |
+| Ability and pet bars | Identity on supported action/spell/inventory events for skills; native snapshot/cooldown cadence for live cooldowns and summon data without a verified equivalent publication. |
+| Minimap, skulls, downed indicators | Published encounter/cache data; live camera/coordinate projection and real clock for moving markers/timers. |
+| Combat text, announcements, meters, summary, panels | Combat/native messages and changed cumulative snapshots; retain bounded native meter/summary queries, animation, UI layout and configuration. |
+
+Mock regressions exercise independent run/lair/schedule publications, native awake state, phase transitions, no idle roster reads, per-slot changes, cooldown-only events, chest/lair same-stamp updates and the boss probe. Live Naxxramas encounter discovery and the precise client API contract still require in-game verification; upstream code and mocked fixtures cannot establish the behavior of every fork-specific API.
+
+
 ### v0.8.6-dev.2 — December 29, 2026
 
 **Development test — guardian lifecycle fix and event-driven follow-up**
@@ -1185,7 +1211,7 @@ This section records the project's runtime constraints and observed Azeroth Surv
 
 #### Testing
 
-The repository's GitHub workflow performs static architecture checks, compiles Lua chunks with Lua 5.1, and checks the generated ZIP. There is no mock game client or complete in-game API fixture. These checks do **not** prove Lua 5.0 runtime compatibility, widget-method availability, live API return shapes, or correct restoration of the game's UI.
+The repository's GitHub workflow performs static architecture checks, compiles Lua chunks with Lua 5.1, and checks the generated ZIP. The runtime regression tests use a mock legacy frame and API implementation, not the actual game client or a complete in-game API fixture. These checks do **not** prove Lua 5.0 runtime compatibility, widget-method availability, live API return shapes, or correct restoration of the game's UI.
 
 Load changes in the actual client and check the affected behavior, especially frame methods, event data, visibility restoration, saved positions and cross-system interactions. Use `/Arcane probe` to collect live values when an API shape is uncertain. Never report a live test as passed unless it was actually run.
 

@@ -56,6 +56,8 @@ local function Slash(msg)
 		Hitch()
 	elseif cmd == "plateevents" then
 		if C.ArcaneNameplatesReportEvents then C.ArcaneNameplatesReportEvents() end
+	elseif cmd == "bossprobe" then
+		if C.BossProbe then C.BossProbe() end
 	elseif cmd == "probe" then
 		if C.Probe then C.Probe() end
 		if C.ProbeAnchors then C.ProbeAnchors() end

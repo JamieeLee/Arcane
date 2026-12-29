@@ -21,31 +21,18 @@ local SHOWN = { playing = true, paused = true } -- not under the level-up cards'
 local db
 local W = { pins = {} }
 local S = { seen = {}, ping = {}, primed = false, playing = 0, zoneStamp = false, listStamp = false,
-	probe = {}, probedAt = -10, hx = nil, hy = nil }
+	probe = {}, probedAt = -10, chestsDirty = true }
 
 local Call = C.Call -- no stray nil arguments (see Core)
 
 ------------------------------------------------------------------------ where you are
--- Your place in the world in yards (+x north, +y west) and the coordinate space a cache must
--- share: from the client each frame where it tells it, else from the run's packets (about twice
--- a second while running), eased so the pins glide rather than step.
-local function Hero(dt)
-	if type(AZS_GetPlayerPosition) == "function" then
-		local ok, p = pcall(AZS_GetPlayerPosition)
-		if ok and type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then
-			S.hx, S.hy = p.x, p.y
-			return p.x, p.y, p.spaceId
-		end
+-- Use the client's current world position and coordinate-space ID. A
+-- NOT_READY answer must not reuse coordinates from the previous world.
+local function Hero()
+	local p = Call(AZS_GetPlayerPosition)
+	if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then
+		return p.x, p.y, p.spaceId
 	end
-	local run = AZS_RUN
-	if type(run) ~= "table" or type(run.px) ~= "number" or type(run.py) ~= "number" then return nil end
-	if not S.hx or math.abs(run.px - S.hx) + math.abs(run.py - S.hy) > 40 then
-		S.hx, S.hy = run.px, run.py
-	else
-		local k = 1 - math.exp(-12 * dt)
-		S.hx, S.hy = S.hx + (run.px - S.hx) * k, S.hy + (run.py - S.hy) * k
-	end
-	return S.hx, S.hy, nil
 end
 
 ------------------------------------------------------------------------ the minimap's reach
@@ -188,7 +175,7 @@ local LAIR_LOOK = {
 	empty = { base = { 0.52, 0.52, 0.56 }, icon = { 0.72, 0.72, 0.74 }, alpha = 0.75 },
 }
 local ldb
-local L = { pins = {}, ref = nil, stamp = false, since = 0, tip = nil }
+local L = { pins = {}, ref = nil, stamp = false, since = 0, dirty = true, tip = nil }
 
 -- seconds until an empty lair fills, from the last list, counted down while the run's clock runs
 -- (it stops for the cards and pauses, as the game's own count does); nil when it doesn't say
@@ -262,17 +249,10 @@ local function HideLairs(first)
 	for i = first, table.getn(L.pins) do C.Vis(L.pins[i], false) end
 end
 
--- the list: the game's table, or (an older game) its function, asked once a second
-local function LairList(dt)
+-- AZS_LAIRS is the published data, already available in the current client.
+-- Do not call a derived getter on a second timer while the table is absent.
+local function LairList()
 	if type(AZS_LAIRS) == "table" then return AZS_LAIRS end
-	if type(AZS_GetLairs) ~= "function" then return nil end
-	L.pollClock = (L.pollClock or 0) - dt
-	if L.pollClock <= 0 then
-		L.pollClock = 1
-		local ok, list = pcall(AZS_GetLairs)
-		L.polled = ok and type(list) == "table" and list or nil
-	end
-	return L.polled
 end
 
 -- a token at its lair, or on the rim toward it: its look by its state, its count under it
@@ -328,13 +308,19 @@ local function PlaceLair(p, c, hx, hy, ppy, reach, now)
 	C.Vis(p, true)
 end
 
-local function StepLairs(list, dt, phase, hx, hy, space, ppy, reach, now)
-	-- the count from the last list goes on only while the run's clock does
+local function StepLairs(list, dt, hx, hy, space, ppy, reach, now)
+	-- The game's run clock is interpolated and pause-aware, unlike clamped
+	-- render dt. Read it once for all visible lair timers.
 	local stamp = AZS_LAIRS_UPDATED or 0
-	if list ~= L.ref or stamp ~= L.stamp then
-		L.ref, L.stamp, L.since = list, stamp, 0
-	elseif phase == "playing" then
-		L.since = L.since + dt
+	local runTime = list and Call(AZS_GetRunTime)
+	if L.dirty or list ~= L.ref or stamp ~= L.stamp then
+		L.ref, L.stamp, L.at, L.dirty = list, stamp, runTime, false
+	end
+	if type(runTime) == "number" then
+		if type(L.at) ~= "number" or runTime < L.at then L.at = runTime end
+		L.since = math.max(0, runTime - L.at)
+	else
+		L.since = 0
 	end
 	local n = 0
 	if hx and type(list) == "table" then
@@ -361,16 +347,18 @@ end
 -- which caches are new: the ones already there as a run starts (or after a /reload) don't ring
 local function Notice(list, now, dt, phase)
 	local stamp = AZS_ZONE_UPDATED or 0
-	if stamp ~= S.zoneStamp or phase == "ready" then
+	if stamp ~= S.zoneStamp or (phase == "ready" and S.lastPhase ~= "ready") then
 		S.zoneStamp = stamp
 		S.seen, S.ping, S.primed, S.playing, S.listStamp, S.listRef = {}, {}, false, 0, false, nil
+		S.chestsDirty = true
 	end
+	S.lastPhase = phase
 	if phase == "playing" then S.playing = S.playing + dt end
 	local listStamp = AZS_CHESTS_UPDATED or 0
-	if S.primed and listStamp == S.listStamp and list == S.listRef then return end
+	if S.primed and not S.chestsDirty and listStamp == S.listStamp and list == S.listRef then return end
 	local n = type(list) == "table" and table.getn(list) or 0
 	if not S.primed and n == 0 and S.playing < 3 then return end
-	S.listStamp, S.listRef = listStamp, list
+	S.listStamp, S.listRef, S.chestsDirty = listStamp, list, false
 	for i = 1, n do
 		local id = type(list[i]) == "table" and list[i].id
 		if id and not S.seen[id] then
@@ -396,18 +384,18 @@ local function Step(dt)
 	local list = AZS_CHESTS
 	Notice(list, now, dt, phase)
 	Flag(dt)
-	local lairs = ldb.enabled and LairList(dt) or nil
+	local lairs = ldb.enabled and LairList() or nil
 	local chests = db.enabled and type(list) == "table" and table.getn(list) > 0
 	local held = type(lairs) == "table" and table.getn(lairs) > 0
 	if not ((chests or held) and SHOWN[phase] and type(Minimap) == "table" and Minimap:IsVisible()) then
 		HideFrom(1)
-		StepLairs(lairs, dt, phase, nil)
+		StepLairs(lairs, dt, nil)
 		return
 	end
-	local hx, hy, space = Hero(dt)
+	local hx, hy, space = Hero()
 	if not hx then
 		HideFrom(1)
-		StepLairs(lairs, dt, phase, nil)
+		StepLairs(lairs, dt, nil)
 		return
 	end
 	-- the minimap's size, looked at now and then: it hardly ever changes
@@ -434,7 +422,7 @@ local function Step(dt)
 		end
 	end
 	HideFrom(n + 1)
-	StepLairs(lairs, dt, phase, hx, hy, space, ppy, size / 2 - INSET, now)
+	StepLairs(lairs, dt, hx, hy, space, ppy, size / 2 - INSET, now)
 end
 
 ------------------------------------------------------------------------ on and off
@@ -463,7 +451,13 @@ C.OnInit(function()
 	for _, e in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "MINIMAP_UPDATE_ZOOM" }) do
 		driver:RegisterEvent(e)
 	end
+	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:SetScript("OnEvent", function()
+		if event == "CHAT_MSG_ADDON" then
+			if arg1 == "AZSCHESTS" or arg1 == "AZSZONE" then S.chestsDirty = true end
+			if arg1 == "AZSLAIRS" or arg1 == "AZSZONE" then L.dirty = true end
+			return
+		end
 		-- a step of our own to tell indoors from out sends a zoom event too
 		if event == "MINIMAP_UPDATE_ZOOM" and GetTime() - S.probedAt < 1 then return end
 		ForgetIndoors()
@@ -489,7 +483,7 @@ C.OnWorld(function()
 	Build()
 	Levels()
 	ForgetIndoors()
-	S.hx, S.hy = nil, nil
+	S.chestsDirty, L.dirty = true, true
 	S.flagClock = 0
 end)
 
