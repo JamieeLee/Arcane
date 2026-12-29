@@ -24,12 +24,11 @@ local SAMPLES = {
 }
 
 local db, root
-local rows = {}
+local rows, byUnit = {}, {}
+local rosterDirty = true
 local S = { alpha = 0, stamp = -1, levelled = false, portraitClock = 0 }
 
 local Call = C.Call -- no stray nil arguments (see Core)
-
-
 
 -- a class color as the bar's three-stop fill: deep, true, bright, all in the class's own hue. The
 -- color is made richer first (pulled away from grey), and the bright end stays the class's color
@@ -155,7 +154,7 @@ end
 ------------------------------------------------------------------------ a row
 local function NewRow(i)
 	local unit = "party" .. i
-	local r = { unit = unit, i = i, alpha = 0, y = nil, yv = 0, fill = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } } }
+	local r = { unit = unit, dirty = {}, data = {}, i = i, alpha = 0, y = nil, yv = 0, fill = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } } }
 	local f = CreateFrame("Button", "ArcaneParty" .. i, root)
 	r.frame = f
 	f:SetWidth(ROW_W)
@@ -256,17 +255,24 @@ local function Read(r, d, sample)
 		d.dead, d.offline = sample.dead and true or false, false
 		return
 	end
-	local unit = r.unit
-	d.name = Call(UnitName, unit) or "?"
-	local _, class = Call(UnitClass, unit)
-	d.class = class
-	d.level = Call(UnitLevel, unit) or 0
-	d.hp, d.hpm = Call(UnitHealth, unit) or 0, Call(UnitHealthMax, unit) or 0
-	d.power = Call(UnitPowerType, unit) or 0
-	d.mp, d.mpm = Call(UnitMana, unit) or 0, Call(UnitManaMax, unit) or 0
-	d.dead = Call(UnitIsDeadOrGhost, unit) and true or false
-	local connected = Call(UnitIsConnected, unit)
-	d.offline = (type(UnitIsConnected) == "function" and not connected) and true or false
+	local unit, dirty = r.unit, r.dirty
+	if dirty.identity then
+		d.name = Call(UnitName, unit) or "?"
+		local _, class = Call(UnitClass, unit)
+		d.class = class
+		d.level = Call(UnitLevel, unit) or 0
+	end
+	if dirty.health then d.hp, d.hpm = Call(UnitHealth, unit) or 0, Call(UnitHealthMax, unit) or 0 end
+	if dirty.power then
+		d.power = Call(UnitPowerType, unit) or 0
+		d.mp, d.mpm = Call(UnitMana, unit) or 0, Call(UnitManaMax, unit) or 0
+	end
+	-- A health update can also be the death/revival signal in this client.
+	if dirty.status or dirty.health then
+		d.dead = Call(UnitIsDeadOrGhost, unit) and true or false
+		local connected = Call(UnitIsConnected, unit)
+		d.offline = (type(UnitIsConnected) == "function" and not connected) and true or false
+	end
 end
 
 -- Party shields use the same glass-and-stripe overlay as the player's own health bar.
@@ -305,7 +311,7 @@ local function ShieldAmount(unit, index)
 	return largest
 end
 
-local function ShieldOf(unit, maxHealth)
+local function ShieldOf(unit)
 	if type(UnitBuff) ~= "function" then return 0 end
 	local amount, found = 0, false
 	for index = 1, 32 do
@@ -320,8 +326,8 @@ local function ShieldOf(unit, maxHealth)
 		end
 	end
 	if not found then return 0 end
-	if amount > 0 then return C.Clamp(amount / math.max(maxHealth, 1), 0.04, 1) end
-	return SHIELD_SEEN
+	if amount > 0 then return amount end
+	return -1 -- known shield, tooltip did not expose an amount
 end
 
 ------------------------------------------------------------------------ drawing a row
@@ -333,11 +339,9 @@ local function StepRow(r, d, slotY, dt, now)
 
 	local hpm = d.hpm > 0 and d.hpm or 1
 	local hp = d.dead and 0 or d.hp
-	r.shieldClock = (r.shieldClock or 0) - dt
-	if r.shieldClock <= 0 then
-		r.shieldClock = 0.5
-		r.hp.shield = (d.dead or d.offline) and 0 or ShieldOf(r.unit, hpm)
-	end
+	local shield = r.shieldAmount or 0
+	r.hp.shield = (d.dead or d.offline) and 0 or
+		(shield == -1 and SHIELD_SEEN or (shield > 0 and C.Clamp(shield / hpm, 0.04, 1) or 0))
 	C.BarStep(r.hp, d.offline and 1 or C.Clamp(hp / hpm, 0, 1), dt, now)
 	-- the class's color; grey while offline
 	local key = d.offline and "offline" or (d.class or "none")
@@ -398,8 +402,6 @@ local function StepRow(r, d, slotY, dt, now)
 end
 
 ------------------------------------------------------------------------ every frame
-local data = {}
-
 local function Step(dt)
 	local now = GetTime()
 	local pal = C.Pal()
@@ -419,25 +421,41 @@ local function Step(dt)
 	local refresh = S.portraitClock <= 0
 	if refresh then S.portraitClock = 3 end
 
-	local samples = C.unlocked and (Call(GetNumPartyMembers) or 0) == 0
+	-- Party membership and mover previews change independently of health.
+	-- Refresh the four tokens only on roster/world/preview changes.
+	if rosterDirty or S.unlocked ~= C.unlocked or S.enabled ~= db.enabled then
+		rosterDirty, S.unlocked, S.enabled = false, C.unlocked, db.enabled
+		local samples = C.unlocked and (Call(GetNumPartyMembers) or 0) == 0
+		for i = 1, 4 do
+			local r = rows[i]
+			r.sample = samples and SAMPLES[i] or nil
+			r.here = db.enabled and (r.sample ~= nil or (Call(UnitExists, r.unit) and true or false))
+			if r.here then Unit.MarkAll(r.dirty) end
+		end
+	end
 	local y, any = 0, false
 	for i = 1, 4 do
 		local r = rows[i]
-		local sample = samples and SAMPLES[i] or nil
-		local here = db.enabled and (sample ~= nil or (Call(UnitExists, r.unit) and true or false))
-		local d = data[i]
-		if not d then
-			d = {}
-			data[i] = d
-		end
+		local sample, here, d = r.sample, r.here, r.data
 		if here then
-			Read(r, d, sample)
-			-- a new friend in this place: snap the bars, read the face
-			local who = sample and ("sample" .. i) or d.name
-			if r.who ~= who then
-				r.who = who
-				r.hp.snap, r.pow.snap = true, true
-				if sample then C.Vis(r.portrait, false) else Portrait(r) end
+			local dirty = r.dirty
+			if next(dirty) then
+				local wasUnavailable = d.dead or d.offline
+				Read(r, d, sample)
+				local who = sample and ("sample" .. i) or d.name
+				if r.who ~= who then
+					r.who = who
+					r.hp.snap, r.pow.snap = true, true
+					r.shieldAmount = 0
+					dirty.aura = true
+					if sample then C.Vis(r.portrait, false) else Portrait(r) end
+				end
+				if sample or d.dead or d.offline then
+					r.shieldAmount = 0
+				elseif dirty.aura or dirty.status or wasUnavailable then
+					r.shieldAmount = ShieldOf(r.unit)
+				end
+				for key in pairs(dirty) do dirty[key] = nil end
 			elseif refresh and not sample then
 				Portrait(r)
 			end
@@ -465,6 +483,7 @@ end
 local STOCK = { "PartyMemberFrame1", "PartyMemberFrame2", "PartyMemberFrame3", "PartyMemberFrame4", "PartyMemberBackground" }
 
 local function Apply()
+	rosterDirty = true
 	for i = 1, table.getn(STOCK) do
 		if db.enabled then C.HideStock(STOCK[i]) else C.RestoreStock(STOCK[i]) end
 	end
@@ -493,20 +512,31 @@ C.OnInit(function()
 	root:SetHeight(4 * ROW_H + 3 * GAP)
 	C.SetPartScale(root, db.scale)
 	root:Hide()
-	for i = 1, 4 do rows[i] = NewRow(i) end
+	for i = 1, 4 do rows[i] = NewRow(i); byUnit[rows[i].unit] = rows[i] end
 	C.Movable(root, "party", "Party frames", Anchor)
 	C.OverCards(root) -- lit over the level-up cards' veil (Core)
 
 	local driver = CreateFrame("Frame", "ArcanePartyDriver")
+	Unit.RegisterEvents(driver)
 	driver:RegisterEvent("PARTY_MEMBERS_CHANGED")
+	driver:RegisterEvent("PARTY_MEMBER_ENABLE")
+	driver:RegisterEvent("PARTY_MEMBER_DISABLE")
 	driver:RegisterEvent("UNIT_PORTRAIT_UPDATE")
 	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 	driver:SetScript("OnEvent", function()
-		if event == "UNIT_PORTRAIT_UPDATE" then
-			for i = 1, 4 do
-				if rows[i].unit == arg1 and rows[i].shown then Portrait(rows[i]) end
+		local r, group = byUnit[arg1], Unit.events[event]
+		if group then
+			if r then
+				r.dirty[group] = true
+				-- A late name/level notification may populate a newly seated token.
+				if group == "identity" and not r.here then rosterDirty = true end
 			end
+		elseif event == "UNIT_PORTRAIT_UPDATE" then
+			if r and r.here and not r.sample then Portrait(r) end
+		elseif event == "PARTY_MEMBER_ENABLE" or event == "PARTY_MEMBER_DISABLE" then
+			rosterDirty = true
 		elseif event == "PARTY_MEMBERS_CHANGED" then
+			rosterDirty = true
 			for i = 1, 4 do rows[i].who = nil end -- faces may have moved up a place
 		else
 			Apply()

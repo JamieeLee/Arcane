@@ -75,3 +75,5 @@ subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "timer-anim
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "xp-animation"], cwd=ROOT, check=True)
 
 subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "pet-layout"], cwd=ROOT, check=True)
+
+subprocess.run([lua, str(ROOT / "tools/tests/test_arcane_load.lua"), "unit-events"], cwd=ROOT, check=True)

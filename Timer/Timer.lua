@@ -641,7 +641,15 @@ local function RefreshData(t)
 	local z = type(AZS_ZONE) == "table" and AZS_ZONE or EMPTY
 	local key = z.zone
 	if type(key) ~= "string" or key == "" then key = nil end
-	local bosses = Call(AZS_GetBosses)
+	-- The schedule still uses the live clock, but boss health has its own
+	-- publication. Reuse the snapshot between unit changes, rather than
+	-- rebuilding the native boss/debuff list at every schedule refresh.
+	if S.bossDirty or not S.bossRead or S.bossStamp ~= AZS_UNITS_UPDATED or S.bossZone ~= AZS_ZONE_UPDATED then
+		S.bossRead, S.bossDirty = true, false
+		S.bossStamp, S.bossZone = AZS_UNITS_UPDATED, AZS_ZONE_UPDATED
+		S.bosses = Call(AZS_GetBosses)
+	end
+	local bosses = S.bosses
 	local n = ParseLiveSchedule(R.sched)
 	local source = n > 0 and "live" or nil
 	local last = db.last
@@ -2089,12 +2097,16 @@ driver:RegisterEvent("ADDON_LOADED")
 driver:RegisterEvent("VARIABLES_LOADED")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 driver:RegisterEvent("PLAYER_LOGOUT")
+driver:RegisterEvent("CHAT_MSG_ADDON")
 driver:SetScript("OnEvent", function()
 	if event == "ADDON_LOADED" then
 		return -- Start waits for VARIABLES_LOADED, when every addon has loaded
 	elseif event == "VARIABLES_LOADED" then
 		Start()
+	elseif event == "CHAT_MSG_ADDON" then
+		if arg1 == "AZSUNITS" or arg1 == "AZSZONE" then S.bossDirty = true; S.dataClock = 0 end
 	elseif event == "PLAYER_ENTERING_WORLD" then
+		S.bossDirty = true
 		Start()
 		if S.broken then return end
 		if db.enabled then TakeClock() end

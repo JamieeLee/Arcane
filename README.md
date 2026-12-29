@@ -1,6 +1,6 @@
 # Arcane UI
 
-**Current release: v0.8.5**
+**Current release: v0.8.6-dev.1**
 
 A clean, smooth HUD for **Azeroth Survivors** ([wow.aethus.pl](https://wow.aethus.pl)), the World of Warcraft 1.12 roguelike. Everything is drawn in one look (dark glass, a gold rail, the timer's metal) and steps aside while you pick your cards.
 
@@ -42,7 +42,7 @@ Every optional HUD part can be turned on or off, sized and moved. UI Scale adjus
 
 The addon's load map, `Arcane.toc`, stays at the repository root. Lua modules are grouped by responsibility under `Core/`, `Timer/`, `Numbers/`, `SkillBar/`, `Frames/`, `Minimap/`, `Windows/`, `Nameplates/`, `Loot/` and `Locales/`. `Art/` and `Fonts/` also stay at the addon root so the game's existing asset paths remain unchanged. The repository itself is not the install folder. For a release ZIP, place the root files and all module and asset folders inside a top-level folder named `Arcane/`, then zip that folder. The ZIP must open to `Arcane/Arcane.toc` — never a branch-named folder such as `Arcane-main/`.
 
-The stable installer asset is named `ArcaneV0.8.5.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
+The installer asset for this version is named `ArcaneV0.8.6-dev.1.zip`. The complete release history and detailed version notes are embedded below in this README. The tag publisher extracts the matching version section from this document for each GitHub Release. GitHub Actions runs the architecture and regression audits, compiles every Lua chunk with Lua 5.1, and builds an installable test ZIP for pull requests and supported branch pushes. Merging a change into `main` only runs the audits and builds a test installer, without creating a tag or a release page. **Releases require your manual approval after in-game testing:** open GitHub Actions, choose **Arcane QA and Manual Release**, select **Run workflow** on `main`, and click **Run workflow**. That one approval runs the full checks again and, only if they pass, creates the matching version tag, publishes the release notes from this README, and attaches the verified ZIP. A tag already belonging to an older commit cannot be moved; bump the version for the next release. Rerunning the approved workflow can repair a release for the exact same tagged commit. These automated checks do not replace a live test in the client's Lua 5.0 runtime.
 
 ## Install
 
@@ -168,7 +168,7 @@ This document describes the source layout and the runtime rules behind it. The a
 
 ### Shared components
 
-Shared behavior belongs to one owner under `Core/`; feature modules should call it rather than copy it. For example, the player and party frames now use `Core/UnitFrames.lua` for health-number formatting and the mana/rage/focus/energy palettes.
+Shared behavior belongs to one owner under `Core/`; feature modules should call it rather than copy it. For example, the player and party frames use `Core/UnitFrames.lua` for health-number formatting, unit-event routing and the mana/rage/focus/energy palettes.
 
 Use a shared helper when the behavior and its contract are genuinely the same. Do not merge controls that only look similar but have different interaction, lifecycle or visual requirements. Keep feature-specific tuning close to the feature that owns it.
 
@@ -275,6 +275,30 @@ The optional critical-hit backdrops reuse six effect textures from the synced Cr
 For every new beta or release, increment the version beyond the last stable tag; use `-beta.N` for test builds, and do not reuse a published tag. Add each new release as a dated section at the top of this embedded history. GitHub Actions extracts the matching versioned section from this README when publishing a tag.
 
 <!-- RELEASE_HISTORY_BEGIN -->
+### v0.8.6-dev.1 — December 29, 2026
+
+**Development test — event-driven HUD and full performance/maintenance review.**
+
+- Player and party health, resources, identity and party aura reads now react to the legacy client's unit-specific field events. A health change on one friend no longer causes the other friends' health or power to be reread. Run shields and class resources follow the run-state publication; party shields remain the existing tooltip-based estimates, refreshed on aura/status changes.
+- Boss and guardian bars now read changed unit/debuff publications instead of rebuilding the native lists at 10 Hz. The timer reuses its boss snapshot. Debuff countdowns follow the run clock, including pause. Departing rows retain their own record while sliding/fading; names, gold rails, colors and all visual transitions remain in place.
+- Native XP data is read on XP/level/world changes rather than every render. The run XP bar, pace text, level-up fill, flash and echo remain intact.
+- Incoming damage/healing text processes changed cumulative lists instead of allocating new lists per rendered frame. The run summary checks immediately on a phase change and samples the native result at 5 Hz between changes.
+- Special nameplate debuff matching reuses the health renderer's sampled values; a unique name needs no extra health read. Regular plates retain immediate level/identity tracking and their static red gradient. Existing flow animations, themes, art, toggles, movement, and user-saved settings are unchanged.
+- Preserve the opt-in hitch diagnostic; no periodic health polling was added as a substitute for missing events.
+
+#### Audit disposition
+
+| Area | Finding / disposition |
+| --- | --- |
+| P1 — Unit frames and XP | Fixed per-render native field reads; added unit-isolation, aura, roster, shield, XP and visibility tests. |
+| P1 — Boss bars and timer | Fixed repeated native boss list construction and fading row snapshot aliasing; checked layout and transitions across five widths. |
+| P1 — Incoming combat text | Fixed per-frame cumulative table rebuilding and repeated max-health reads. Existing damage/healing animations remain. |
+| P2 — Run summary and special plates | Reduced redundant native summary and special-name health reads; retain end-state tracking. |
+| P2 — Other polling | Pet/action cooldowns, meter, stats, inventory, minimap projection, skulls/downed markers, chat and loot reviewed. Retain bounded sampling where the exposed API is a current snapshot rather than a documented change event, and real-time projection/animation where position/time changes independently of combat events. |
+| P3 — Core, settings, locales, art and build | Checked TOC ownership, shared memoized drawing, Lua compatibility, settings/movers/native restoration, active assets, translations, licenses and release packaging. No visual redesign or speculative asset removal. |
+
+The open Benilla source's field-event mapping and Azeroth Survivors addon API describe unit-token field notifications and the AZS run/unit/debuff change publications. Treat that as the event contract to test, not proof that every notification is delivered by the deployed game build. Native nameplates still inspect their pooled frame's name and level every frame because those may arrive late; ordinary health remains event-only. Game-owned visibility, positioning, overlay suppression and existing error restoration are not removed. The mocked client verifies unchanged unit frames make no native health/power/aura calls across 120 render updates, while changed units refresh independently. Live FPS, client event delivery, co-op shields, and end-of-run hitch behavior must still be verified in game.
+
 ### v0.8.5 — December 28, 2026
 
 **A smoother, lighter Arcane**

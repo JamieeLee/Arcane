@@ -26,7 +26,7 @@ local QUALITY = {
 
 local db
 local root, slots, jewels, xp = nil, {}, {}, nil
-local S = { dataClock = 0, takeClock = 0, width = 0, lvl = nil, wrap = false, flashLevel = 0 }
+local S = { xpDirty = true, dataClock = 0, takeClock = 0, width = 0, lvl = nil, wrap = false, flashLevel = 0 }
 
 local Call = C.Call -- no stray nil arguments (see Core)
 local RANK_EVERY, RANK_SOONEST = 1, 0.25 -- the ranks are read a second apart, and soon after a spell changes
@@ -566,18 +566,28 @@ local function Rate(r)
 	return string.format("%.1f", r)
 end
 
-local function StepXP(dt, now)
-	local run = type(AZS_RUN) == "table" and AZS_RUN or {}
-	local phase = Call(AZS_GetPhase)
+local EMPTY_RUN = {}
+local function StepXP(dt, now, phase)
+	local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY_RUN
 	local inRun = phase and phase ~= "ready"
 	local cur, need, lvl
+	local zoneStamp = AZS_ZONE_UPDATED
+	if S.xpZone ~= zoneStamp or (not inRun and S.xpInRun) then
+		S.lastXP, S.lastNeed, S.lastLvl, S.xpDirty = nil, nil, nil, true
+		S.wrap = false
+	end
+	S.xpZone, S.xpInRun = zoneStamp, inRun
 	if inRun and tonumber(run.xpn) and run.xpn > 0 then
 		cur, need, lvl = tonumber(run.xp) or 0, run.xpn, tonumber(run.lvl) or 1
 		S.lastXP, S.lastNeed, S.lastLvl = cur, need, lvl
 	elseif inRun and S.lastNeed then
 		cur, need, lvl = S.lastXP, S.lastNeed, S.lastLvl -- a moment without the run's numbers: hold
 	else
-		cur, need, lvl = Call(UnitXP, "player") or 0, Call(UnitXPMax, "player") or 0, Call(UnitLevel, "player") or 1
+		if S.xpDirty or not S.nativeXP then
+			S.nativeXP, S.nativeNeed, S.nativeLvl = Call(UnitXP, "player") or 0, Call(UnitXPMax, "player") or 0, Call(UnitLevel, "player") or 1
+			S.xpDirty = false
+		end
+		cur, need, lvl = S.nativeXP, S.nativeNeed, S.nativeLvl
 	end
 	if need <= 0 then
 		C.Vis(xp.frame, false)
@@ -703,7 +713,7 @@ local function Step(dt)
 			StepSlot(j, now, dt, pal)
 		end
 	end
-	StepXP(dt, now)
+	StepXP(dt, now, phase)
 	StepDock(dt)
 
 	S.takeClock = S.takeClock - dt
@@ -737,6 +747,7 @@ local function Apply()
 		C.TakeHud("build")
 		C.HideStock("MainMenuBar")
 		root:Show()
+		S.xpDirty = true
 		S.cardsK = nil -- the next step puts it where the cards want it (away, if they're up)
 	else
 		C.ReleaseHud("build")
@@ -811,6 +822,12 @@ C.OnInit(function()
 	end)
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
 	local driver = CreateFrame("Frame", "ArcaneBarDriver")
+	driver:RegisterEvent("PLAYER_XP_UPDATE")
+	driver:RegisterEvent("UNIT_LEVEL")
+	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+	driver:SetScript("OnEvent", function()
+		if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_XP_UPDATE" or arg1 == "player" then S.xpDirty = true end
+	end)
 	local broken = false
 	driver:SetScript("OnUpdate", function()
 		if broken or not db.enabled then return end
@@ -835,7 +852,7 @@ C.OnWorld(function()
 		C.HideStock("MainMenuBar")
 	end
 	if type(AZS_SetOnTopOfScreens) == "function" then pcall(AZS_SetOnTopOfScreens, root, true) end
-	S.lvl, S.wrap, S.paceAt = nil, false, nil
+	S.lvl, S.wrap, S.paceAt, S.xpDirty = nil, false, nil, true
 	xp.snap = true
 	Levels()
 end)

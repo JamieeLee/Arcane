@@ -13,3 +13,24 @@ function C.UnitFrames.HealthText(hp, hpm)
 	if hpm >= 100000 then return C.Short(hp) .. " / " .. C.Short(hpm) end
 	return C.Commas(hp) .. " / " .. C.Commas(hpm)
 end
+
+-- Legacy client field events carry the unit token in arg1.  Keep collection
+-- separate from the visual clock: a damage event never reads another unit.
+local Unit = C.UnitFrames
+Unit.events = {
+	UNIT_HEALTH = "health", UNIT_MAXHEALTH = "health",
+	UNIT_MANA = "power", UNIT_MAXMANA = "power",
+	UNIT_RAGE = "power", UNIT_MAXRAGE = "power",
+	UNIT_FOCUS = "power", UNIT_MAXFOCUS = "power",
+	UNIT_ENERGY = "power", UNIT_MAXENERGY = "power",
+	UNIT_DISPLAYPOWER = "power",
+	UNIT_NAME_UPDATE = "identity", UNIT_LEVEL = "identity",
+	UNIT_FLAGS = "status", UNIT_AURA = "aura",
+}
+function Unit.RegisterEvents(frame)
+	for name in pairs(Unit.events) do frame:RegisterEvent(name) end
+end
+
+function Unit.MarkAll(dirty)
+	dirty.health, dirty.power, dirty.identity, dirty.status, dirty.aura = true, true, true, true, true
+end

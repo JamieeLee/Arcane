@@ -28,7 +28,7 @@ end
 -- or the healing got ({ name, dmg })
 local function NewOn(list, field, seenKey)
 	list = type(list) == "table" and list or {}
-	local fresh, add, now = {}, 0, {}
+	local add, now = 0, {}
 	for i = 1, table.getn(list) do
 		local l = list[i]
 		local dmg = type(l) == "table" and tonumber(l.dmg)
@@ -41,9 +41,8 @@ local function NewOn(list, field, seenKey)
 	for key, dmg in pairs(now) do
 		local was = seen[key] or 0
 		if dmg > was then add = add + (dmg - was) end
-		fresh[key] = dmg
 	end
-	S[seenKey] = fresh
+	S[seenKey] = now
 	return add
 end
 
@@ -82,8 +81,10 @@ local function Step(dt, now)
 	local phase = Phase()
 	if phase ~= "playing" and phase ~= "choosing" and phase ~= "paused" then
 		-- out of a run: forget what was seen, so the next run starts clean
-		S.seen, S.pending, S.primed = {}, 0, false
-		S.healSeen, S.healPending = {}, 0
+		if S.primed then
+			S.seen, S.pending, S.primed = {}, 0, false
+			S.healSeen, S.healPending = {}, 0
+		end
 		for i = table.getn(S.live), 1, -1 do
 			local l = table.remove(S.live, i)
 			C.Vis(l.text, false)
@@ -97,10 +98,21 @@ local function Step(dt, now)
 		NewDamage() -- what was already there when the run (or a /reload) began is old news
 		NewHealing()
 		S.pending, S.healPending = 0, 0
+		S.takenStamp, S.healStamp = AZS_TAKEN_UPDATED, AZS_HEALING_UPDATED
+		S.takenDirty, S.healDirty, S.hpDirty = false, false, true
 	end
-	S.maxHp = tonumber(UnitHealthMax and UnitHealthMax("player")) or S.maxHp
-	S.pending = S.pending + NewDamage()
-	S.healPending = S.healPending + NewHealing()
+	if S.hpDirty then
+		S.maxHp = tonumber(C.Call(UnitHealthMax, "player")) or S.maxHp
+		S.hpDirty = false
+	end
+	if S.takenDirty or S.takenStamp ~= AZS_TAKEN_UPDATED then
+		S.takenDirty, S.takenStamp = false, AZS_TAKEN_UPDATED
+		S.pending = S.pending + NewDamage()
+	end
+	if S.healDirty or S.healStamp ~= AZS_HEALING_UPDATED then
+		S.healDirty, S.healStamp = false, AZS_HEALING_UPDATED
+		S.healPending = S.healPending + NewHealing()
+	end
 	S.gather = S.gather - dt
 	if S.gather <= 0 then
 		S.gather = K.gather
@@ -160,6 +172,17 @@ C.OnInit(function()
 		f:SetPoint("CENTER", UIParent, "CENTER", 0, K.y)
 	end)
 	local driver = CreateFrame("Frame", "ArcaneHurtDriver")
+	driver:RegisterEvent("CHAT_MSG_ADDON")
+	driver:RegisterEvent("UNIT_MAXHEALTH")
+	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+	driver:SetScript("OnEvent", function()
+		if event == "CHAT_MSG_ADDON" then
+			if arg1 == "AZSTAKEN" then S.takenDirty = true end
+			if arg1 == "AZSHEAL" then S.healDirty = true end
+		elseif event == "PLAYER_ENTERING_WORLD" or arg1 == "player" then
+			S.hpDirty = true
+		end
+	end)
 	driver:SetScript("OnUpdate", function()
 		if S.broken or not db.enabled then return end
 		local dt = arg1 or 0

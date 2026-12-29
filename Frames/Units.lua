@@ -12,6 +12,11 @@ local BAR_X = 88
 
 local db
 local P
+local dirty = {}
+local data = {}
+local EMPTY_RUN = {}
+local runSeen, runStamp, runDirty = false, nil, true
+Unit.MarkAll(dirty)
 
 local HP_COLORS = {
 	{ 0.04, 0.28, 0.07 }, { 0.14, 0.62, 0.18 }, { 0.58, 0.96, 0.36 },
@@ -20,8 +25,6 @@ local LOW_COLORS = {
 	{ 0.36, 0.04, 0.02 }, { 0.80, 0.16, 0.06 }, { 1.00, 0.52, 0.20 },
 }
 local Call = C.Call -- no stray nil arguments (see Core)
-
-
 
 local function Mix(a, b, t, out)
 	out[1] = a[1] + (b[1] - a[1]) * t
@@ -114,11 +117,41 @@ local function Levels(u)
 end
 
 ------------------------------------------------------------------------ your frame
+-- Native health/power values are cached until their own field event arrives.
+-- AZSRUN is a separate authoritative publication for run shields, XP and
+-- class resources. Its timestamp also covers publications delivered before
+-- our event handler during world entry.
+local function CollectPlayer()
+	if dirty.health then
+		data.hp = Call(UnitHealth, "player") or 0
+		data.hpm = Call(UnitHealthMax, "player") or 0
+		dirty.health = nil
+	end
+	if dirty.power then
+		data.power = Call(UnitPowerType, "player") or 0
+		data.mp = Call(UnitMana, "player") or 0
+		data.mpm = Call(UnitManaMax, "player") or 0
+		dirty.power = nil
+	end
+	if dirty.identity then
+		data.name = Call(UnitName, "player") or C.L("You")
+		data.level = Call(UnitLevel, "player") or 1
+		dirty.identity = nil
+	end
+	dirty.status, dirty.aura = nil, nil
+	if runDirty or not runSeen or runStamp ~= AZS_RUN_UPDATED then
+		runSeen, runStamp, runDirty = true, AZS_RUN_UPDATED, false
+		local run = type(AZS_RUN) == "table" and AZS_RUN or EMPTY_RUN
+		local phase = Call(AZS_GetPhase)
+		data.inRun = phase == "playing" or phase == "choosing" or phase == "paused" or phase == "dead" or phase == "victory"
+		data.run = run
+	end
+end
+
 local function StepPlayer(u, dt, now, pal)
-	local run = type(AZS_RUN) == "table" and AZS_RUN or {}
-	local phase = Call(AZS_GetPhase)
-	local inRun = phase == "playing" or phase == "choosing" or phase == "paused" or phase == "dead" or phase == "victory"
-	local hp, hpm = Call(UnitHealth, "player") or 0, Call(UnitHealthMax, "player") or 0
+	CollectPlayer()
+	local run, inRun = data.run, data.inRun
+	local hp, hpm = data.hp, data.hpm
 	if inRun and tonumber(run.hpm) and run.hpm > 0 and (hpm <= 1 or math.abs(run.hpm - hpm) > 1) then
 		hp, hpm = tonumber(run.hp) or hp, run.hpm
 	end
@@ -131,8 +164,9 @@ local function StepPlayer(u, dt, now, pal)
 	-- health turns hot and pulses when it runs low
 	local lowT = frac < 0.3 and 1 or 0
 	u.low = C.Toward(u.low, lowT, 3, dt)
-	if u.low > 0.002 or not u.colorsDone then
-		u.colorsDone = true
+	if u.low < 0.002 and lowT == 0 then u.low = 0 end
+	if u.low > 0 or u.lastLow ~= u.low then
+		u.lastLow = u.low
 		local t = u.low * (0.8 + 0.2 * math.sin(now * 5))
 		C.BarColors(u.hp, Mix(HP_COLORS[1], LOW_COLORS[1], t, u.colA), Mix(HP_COLORS[2], LOW_COLORS[2], t, u.colM),
 			Mix(HP_COLORS[3], LOW_COLORS[3], t, u.colB))
@@ -146,8 +180,7 @@ local function StepPlayer(u, dt, now, pal)
 	end
 
 	-- energy, mana or rage
-	local power = Call(UnitPowerType, "player") or 0
-	local mp, mpm = Call(UnitMana, "player") or 0, Call(UnitManaMax, "player") or 0
+	local power, mp, mpm = data.power, data.mp, data.mpm
 	if u.power ~= power then
 		u.power = power
 		local cols = Unit.POWER_COLORS[power] or Unit.POWER_COLORS[0]
@@ -169,7 +202,7 @@ local function StepPlayer(u, dt, now, pal)
 	local proc, pv, pm = run.proc, tonumber(run.pv) or 0, tonumber(run.pm) or 0
 	local pipsShown = 0
 	if inRun and type(proc) == "string" and proc ~= "" and pm > 0 and pm <= 6 then pipsShown = math.floor(pm + 0.5) end
-	local gem, glow = pal.gem, pal.glow
+	local glow = pal.glow
 	for i = 1, 6 do
 		local p = u.pips[i]
 		local on = i <= pipsShown
@@ -191,11 +224,11 @@ local function StepPlayer(u, dt, now, pal)
 	end
 
 	-- name, level and lives
-	local name = Call(UnitName, "player") or C.L("You")
+	local name = data.name
 	C.SetText(u.name, name)
 	local t = pal.title
 	C.TextColor(u.name, t[1], t[2], t[3])
-	local level = (inRun and tonumber(run.lvl)) or Call(UnitLevel, "player") or 1
+	local level = (inRun and tonumber(run.lvl)) or data.level
 	C.SetText(u.level, tostring(level))
 	local lives = inRun and tonumber(run.lives) or 0
 	if lives and lives > 0 then
@@ -238,6 +271,8 @@ end
 ------------------------------------------------------------------------ on and off
 local function ApplyPlayer()
 	if db.player then
+		Unit.MarkAll(dirty)
+		runDirty = true
 		C.HideStock("PlayerFrame")
 	else
 		C.RestoreStock("PlayerFrame")
@@ -254,6 +289,7 @@ end
 local levelled, portraitClock, stamp = false, 0, -1
 
 local function Tick(dt)
+	if not db.player then return end
 	local now = GetTime()
 	local pal = C.Pal()
 	if stamp ~= C.palStamp then
@@ -298,12 +334,21 @@ C.OnInit(function()
 	end
 
 	local driver = CreateFrame("Frame", "ArcaneUnitsDriver")
+	Unit.RegisterEvents(driver)
+	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:RegisterEvent("UNIT_PORTRAIT_UPDATE")
 	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 	driver:SetScript("OnEvent", function()
-		if event == "UNIT_PORTRAIT_UPDATE" then
-			if arg1 == "player" then PortraitPlayer() end
+		local group = Unit.events[event]
+		if group then
+			if arg1 == "player" then dirty[group] = true end
+		elseif event == "CHAT_MSG_ADDON" then
+			if arg1 == "AZSRUN" or arg1 == "AZSZONE" then runDirty = true end
+		elseif event == "UNIT_PORTRAIT_UPDATE" then
+			if db.player and arg1 == "player" then PortraitPlayer() end
 		else
+			Unit.MarkAll(dirty)
+			runDirty = true
 			PortraitPlayer()
 			HideUnusedTargetStock()
 			if db.player then C.HideStock("PlayerFrame") end

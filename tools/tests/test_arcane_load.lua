@@ -127,6 +127,131 @@ for line in io.lines('Arcane.toc') do
  end
 end
 local C=Arcane
+-- Exercise the actual player, party, XP and hurt drivers against a legacy
+-- client whose fields only change on explicit native/publication events.
+if arg and arg[1]=="unit-events" then
+ local now, phase = 1, "playing"
+ GetTime=function() return now end
+ AZS_GetPhase=function() return phase end
+ AZS_GetRunTime=function() return now end
+ AZS_RUN={hp=900,hpm=1000,sh=0,lvl=8,xp=10,xpn=100}
+ AZS_RUN_UPDATED=1
+ local model={
+  player={name="Hero",hp=900,hpm=1000,mp=90,mpm=100,level=8},
+  party1={name="One",hp=500,hpm=1000,mp=60,mpm=100,level=7},
+  party2={name="Two",hp=600,hpm=1000,mp=70,mpm=100,level=6},
+ }
+ local reads={}
+ local function read(field,unit,default)
+  local key=field..":"..unit
+  reads[key]=(reads[key] or 0)+1
+  local d=model[unit]
+  if d and d[field]~=nil then return d[field] end
+  return default
+ end
+ UnitExists=function(unit) return read("exists",unit,model[unit]~=nil) end
+ UnitHealth=function(unit) return read("hp",unit,0) end
+ UnitHealthMax=function(unit) return read("hpm",unit,0) end
+ UnitMana=function(unit) return read("mp",unit,0) end
+ UnitManaMax=function(unit) return read("mpm",unit,0) end
+ UnitPowerType=function(unit) return read("power",unit,0) end
+ UnitName=function(unit) return read("name",unit,nil) end
+ UnitLevel=function(unit) return read("level",unit,1) end
+ UnitClass=function(unit) read("class",unit,nil);return "Hunter","HUNTER" end
+ UnitIsConnected=function(unit) return read("connected",unit,true) end
+ UnitIsDeadOrGhost=function(unit) return read("dead",unit,false) end
+ UnitBuff=function(unit,index) return read("buff",unit,nil) end
+ UnitXP=function(unit) return read("xp",unit,20) end
+ UnitXPMax=function(unit) return read("xpn",unit,100) end
+ GetNumPartyMembers=function() return 2 end
+ local reports={}
+ C.Print=function(msg) table.insert(reports,msg) end
+ for _,init in ipairs(C.inits) do
+  local file=debug.getinfo(init,"S").source
+  if file=="@Frames/Units.lua" or file=="@Frames/Party.lua" or file=="@Windows/Hurt.lua"
+      or file=="@SkillBar/Styles.lua" or file=="@SkillBar/Bar.lua" then init() end
+ end
+ local function up(fn,key)
+  for i=1,100 do local n,v=debug.getupvalue(fn,i);if n==key then return v end;if not n then break end end
+  error("missing "..key)
+ end
+ local player,party,hurt,skill=ArcaneUnitsDriver,ArcanePartyDriver,ArcaneHurtDriver,ArcaneBarDriver
+ local P=up(up(player.scripts.OnUpdate,"Tick"),"P")
+ local rows=up(up(party.scripts.OnUpdate,"Step"),"rows")
+ local H=up(up(hurt.scripts.OnUpdate,"Step"),"S")
+ local stepXP=up(up(skill.scripts.OnUpdate,"Step"),"StepXP")
+ local xp=up(stepXP,"xp")
+ local function fire(f,e,arg)
+  event,arg1=e,arg
+  f.scripts.OnEvent()
+ end
+ local function tick(n)
+  for i=1,n do
+   now=now+1/60;arg1=1/60
+   player.scripts.OnUpdate();party.scripts.OnUpdate();hurt.scripts.OnUpdate()
+   stepXP(1/60,now,phase)
+   assert(#reports==0,reports[1])
+  end
+ end
+ tick(1)
+ assert(P.hpText.text=="900 / 1,000" and rows[1].hpText.text=="500 / 1,000")
+ assert(rows[2].hpText.text=="600 / 1,000")
+ reads={}
+ tick(120)
+ assert(not next(reads),"settled unit frames still query native fields")
+ model.party1.hp=250
+ fire(party,"UNIT_HEALTH","party1");fire(player,"UNIT_HEALTH","party1")
+ tick(1)
+ assert(reads["hp:party1"]==1 and reads["hpm:party1"]==1)
+ assert(not reads["hp:party2"] and not reads["mp:party1"] and not reads["hp:player"])
+ assert(rows[1].hpText.text=="250 / 1,000" and rows[2].hpText.text=="600 / 1,000")
+ reads={}
+ model.player.hp=400
+ fire(player,"UNIT_HEALTH","player");fire(party,"UNIT_HEALTH","player")
+ tick(1)
+ assert(P.hpText.text=="400 / 1,000" and reads["hp:player"]==1 and not reads["mp:player"])
+ assert(not reads["hp:party1"] and not reads["hp:party2"])
+ reads={}
+ model.party2.mp=25
+ fire(party,"UNIT_MANA","party2");tick(1)
+ assert(reads["mp:party2"]==1 and not reads["hp:party2"] and not reads["mp:party1"])
+ assert(rows[2].data.mp==25)
+ reads={}
+ AZS_RUN.sh=120;AZS_RUN_UPDATED=2;fire(player,"CHAT_MSG_ADDON","AZSRUN")
+ tick(1);assert(P.hp.shield==.12 and P.hpText.text:find("+120",1,true))
+ assert(not next(reads),"run shield publication read native unit data")
+ -- Aura change reads that row alone and unchanged auras are not rescanned.
+ fire(party,"UNIT_AURA","party1");tick(1)
+ assert(reads["buff:party1"]==1 and not reads["buff:party2"])
+ reads={};tick(10);assert(not next(reads))
+ model.party2.dead=true;model.party2.hp=0
+ fire(party,"UNIT_FLAGS","party2");fire(party,"UNIT_HEALTH","party2");tick(1)
+ assert(rows[2].hpText.text=="Dead")
+ model.party2={name="Replacement",hp=800,hpm=2000,mp=100,mpm=100,level=10}
+ fire(party,"PARTY_MEMBERS_CHANGED");tick(1)
+ assert(rows[2].name.text=="Replacement" and rows[2].hpText.text=="800 / 2,000")
+ model.party2=nil;fire(party,"PARTY_MEMBERS_CHANGED");tick(160)
+ assert(not rows[2].frame:IsShown(),"departed member did not fade away")
+ -- Native XP alone changes outside a run; the level flash still uses
+ -- the independent animation path already exercised in xp-animation.
+ phase="ready";AZS_RUN_UPDATED=3;tick(1);reads={}
+ tick(10);assert(not reads["xp:player"] and not reads["xpn:player"])
+ model.player.xp=41;fire(skill,"PLAYER_XP_UPDATE","player");tick(1)
+ assert(reads["xp:player"]==1 and xp.text.text:find("41 / 100",1,true))
+ -- Incoming and healing lists are read only on publication, even while
+ -- the animation driver runs. Same-timestamp messages also invalidate.
+ phase="playing";AZS_RUN_UPDATED=4
+ AZS_TAKEN={{source="Wolf",dmg=10}};AZS_HEALING={{name="Heal",dmg=10}}
+ tick(1);local taken=H.seen;local heal=H.healSeen
+ tick(15);assert(H.seen==taken and H.healSeen==heal,"unchanged combat lists rebuilt")
+ AZS_TAKEN[1].dmg=45;fire(hurt,"CHAT_MSG_ADDON","AZSTAKEN");tick(1)
+ assert(H.seen.Wolf==45 and H.healSeen==heal and H.seen~=taken)
+ AZS_HEALING[1].dmg=30;AZS_HEALING_UPDATED=2;tick(1)
+ assert(H.healSeen.Heal==30)
+ tick(18);assert(#H.live>0,"damage/healing animation lost")
+ print("PASS: native per-unit health/power, run shields, aura events, roster/fade, native XP, and event-driven damage/healing")
+ return
+end
 -- Exercise production pet slots and the party's linked default, separately
 -- from unrelated UI initialization. Model both summons and controllable pets.
 if arg and arg[1]=="pet-layout" then
@@ -320,7 +445,7 @@ if arg and arg[1]=="xp-animation" then
  local step=up(up(ArcaneBarDriver.scripts.OnUpdate,"Step"),"StepXP")
  local xp,S=up(step,"xp"),up(step,"S")
  local function frames(n)
-  for i=1,n do now=now+1/120;elapsed=elapsed+1/120;step(1/120,now) end
+  for i=1,n do now=now+1/120;elapsed=elapsed+1/120;step(1/120,now,AZS_GetPhase()) end
  end
  frames(720)
  assert(reads<=63 and reads>=50,"pace read count "..reads)
@@ -346,8 +471,9 @@ if arg and arg[1]=="boss-layout" then
  local bosses,guards={},{}
  AZS_GetPhase=function() return "playing" end
  AZS_GetRunTime=function() return now end
- AZS_GetBosses=function() return bosses end
- AZS_GetGuardians=function() return guards end
+ local bossReads, guardReads = 0, 0
+ AZS_GetBosses=function() bossReads=bossReads+1;return bosses end
+ AZS_GetGuardians=function() guardReads=guardReads+1;return guards end
  local reports={}
  C.Print=function(message) table.insert(reports,message) end
  event="VARIABLES_LOADED";ArcaneTimerDriver.scripts.OnEvent()
@@ -396,6 +522,9 @@ if arg and arg[1]=="boss-layout" then
  C.SetUIScale(1);parts.timer.setScale(1);parts.bosses.setScale(1);UIParent.s=1
  anchorGap()
  near(root:GetScale(), .8)
+ local function publish(prefix)
+  event="CHAT_MSG_ADDON";arg1=prefix or "AZSUNITS";ArcaneBossesDriver.scripts.OnEvent()
+ end
  local function step(dt)
   now=now+dt;arg1=dt;ArcaneBossesDriver.scripts.OnUpdate()
   assert(#reports==0,reports[1])
@@ -485,7 +614,7 @@ if arg and arg[1]=="boss-layout" then
  guards[1].name="Scholomance Dark Summoner"
  guards[2].name="Spectral Tutor"
  guards[3].name="Necrofiend"
- guards[4].name="Risen Construct"
+ guards[4].name="Risen Construct";publish("AZSUNITS")
  step(.1);checkRows(6)
  -- The original entrance spring must actually move on screen, not just
  -- exist as a helper in source. It approaches the first slot smoothly.
@@ -497,19 +626,21 @@ if arg and arg[1]=="boss-layout" then
  step(.05);checkRows(6)
  assert(firstRow.point[5]>0 and firstRow.point[5]<entrance,"boss entrance did not glide")
  assert(firstRow.alpha>entranceAlpha and firstRow.alpha<1,"entrance fade must progress during motion")
+ local settledReads = bossReads + guardReads
  for i=1,30 do step(.05);checkRows(6) end
+ assert(bossReads+guardReads==settledReads,"unchanged boss snapshot re-read")
  near(firstRow.point[5],0)
  -- Full labels, independent of the actual nameplate string's ellipsis
  -- behavior; the narrow test also exercises the colored ENRAGED suffix.
  local longName=labelFor("Scholomance Dark Summoner")
- bosses[1].name="High Inquisitor of the Crimson Cathedral";bosses[1].enraged=true
+ bosses[1].name="High Inquisitor of the Crimson Cathedral";bosses[1].enraged=true;publish("AZSUNITS")
  step(.11);checkRows(6)
  local bossName=labelFor("High Inquisitor of the Crimson Cathedral  |cffff7a2aENRAGED|r")
  local shortName=labelFor("Spectral Tutor")
  assert(shortName.fontSize==11)
  local reads,writes=longName.measureReads,longName.fontWrites
  for i=1,20 do step(.05);checkRows(6) end
- guards[1].hp=guards[1].hp-4000;step(.11);checkRows(6)
+ guards[1].hp=guards[1].hp-4000;publish("AZSUNITS");step(.11);checkRows(6)
  assert(longName.measureReads==reads and longName.fontWrites==writes,
         "stable name was remeasured or refit during health updates")
  -- Native, global and local scale changes use the same real fit path.
@@ -519,21 +650,21 @@ if arg and arg[1]=="boss-layout" then
  reads=longName.measureReads
  C.SetLanguage("ja",false);step(.1);checkRows(6)
  assert(longName.face==C.FACE_CJK and longName.measureReads>reads)
- guards[2].name="闇の魔法を操るスコロマンスの召喚師";step(.11);checkRows(6)
+ guards[2].name="闇の魔法を操るスコロマンスの召喚師";publish("AZSUNITS");step(.11);checkRows(6)
  assert(labelFor("闇の魔法を操るスコロマンスの召喚師")==shortName)
- guards[2].name="Spectral Tutor";step(.11);checkRows(6)
+ guards[2].name="Spectral Tutor";publish();step(.11);checkRows(6)
  C.SetLanguage("en",false);UIParent.s=1;C.SetUIScale(1);parts.bosses.setScale(1)
  step(.1);checkRows(6)
  -- An enrage state change triggers only its own name fit; shorter names
  -- restore the default font immediately on the same row.
- bosses[1].enraged=false;step(.11);checkRows(6)
+ bosses[1].enraged=false;publish("AZSUNITS");step(.11);checkRows(6)
  assert(labelFor("High Inquisitor of the Crimson Cathedral")==bossName)
- guards[1].name="Imp";step(.11);checkRows(6)
+ guards[1].name="Imp";publish("AZSUNITS");step(.11);checkRows(6)
  assert(labelFor("Imp")==longName and longName.fontSize==11)
  -- The client may return zero until a new font is measured. A pending
  -- fit must resume, not be permanently cached as fitting.
  longName.measureDelay=2
- guards[1].name="Scholomance Dark Summoner";step(.11);step(.05);step(.05)
+ guards[1].name="Scholomance Dark Summoner";publish();step(.11);step(.05);step(.05)
  checkRows(6);assert(labelFor("Scholomance Dark Summoner")==longName)
  -- Same-kind width changes must invalidate the previous fitted size, too.
  local newWidth=width<340 and width+1 or width-1
@@ -546,7 +677,7 @@ if arg and arg[1]=="boss-layout" then
  -- Add/remove debuffs while units are already visible.
  local secondRow=active()[2]
  local oldY=secondRow.point[5]
- bosses[1].debuffs=nil;step(.1);checkRows(6)
+ bosses[1].debuffs=nil;publish("AZSDEBUFFS");step(.1);checkRows(6)
  assert(secondRow.point[5]>oldY and secondRow.point[5]<oldY+22,"debuff collapse must glide")
  for i=1,30 do step(.05);checkRows(6) end
  assert(root.h<firstHeight)
@@ -556,13 +687,13 @@ if arg and arg[1]=="boss-layout" then
   for _,icon in ipairs(created) do if icon.p==f and icon.data and icon:IsShown() then n=n+1 end end
   return n
  end
- bosses[1].debuffs=debuffs;step(.1);checkRows(6);near(root.h,firstHeight)
+ bosses[1].debuffs=debuffs;publish("AZSDEBUFFS");step(.1);checkRows(6);near(root.h,firstHeight)
  assert(secondRow.point[5]<oldY+22 and secondRow.point[5]>oldY,"debuff expansion must glide, not jump")
  assert(icons(firstRow)==0,"new icons appeared before the neighboring bar moved")
  for i=1,40 do step(.025);checkRows(6) end
  near(secondRow.point[5],oldY); assert(icons(firstRow)>0,"reserved debuffs did not appear")
  -- Keep an entire dying row's slot until the original death fade completes.
- table.remove(bosses,1);step(.1);checkRows(6)
+ table.remove(bosses,1);publish("AZSUNITS");step(.1);checkRows(6)
  assert(firstRow.alpha>0 and firstRow.alpha<1,"death fade missing")
  near(secondRow.point[5],oldY);near(root.h,firstHeight)
  for i=1,150 do
@@ -574,7 +705,7 @@ if arg and arg[1]=="boss-layout" then
  -- a lone former left-hand guardian gliding toward the center.
  local thirdGuardian=active()[4]
  local gx=thirdGuardian.point[4]
- guards={guards[1],guards[2],guards[3]};step(.1);checkRows(5)
+ guards={guards[1],guards[2],guards[3]};publish("AZSUNITS");step(.1);checkRows(5)
  local crossed=false
  for i=1,150 do
   step(.05);checkRows(#active())
@@ -584,7 +715,7 @@ if arg and arg[1]=="boss-layout" then
  checkRows(4)
  if width>=340 then assert(gx<0 and crossed and thirdGuardian.point[4]==0,"guardian re-pair slide was removed") end
  -- Reinsert the missing guardian, including the intermediate crossing.
- guards[4]=unit("G5",true)
+ guards[4]=unit("G5",true);publish("AZSUNITS")
  step(.1);checkRows(#active())
  if width>=340 then
   assert(#active()==4,"new guardian must wait while its partner glides out of the way")
@@ -604,12 +735,12 @@ if arg and arg[1]=="boss-layout" then
  end
  checkRows(5)
  if width>=340 then near(thirdGuardian.point[4],gx);assert(appeared,"guardian never entered") end
- table.insert(bosses,unit("B3",false,true));step(.1);checkRows(#active())
+ table.insert(bosses,unit("B3",false,true));publish("AZSUNITS");step(.1);checkRows(#active())
  for i=1,60 do step(.025);checkRows(#active()) end
  checkRows(6)
  -- Clear the encounter, then exercise a real one-to-two-to-one transition
  -- at 60 FPS, including removal of the FIRST guardian, not only the last.
- bosses,guards={},{}
+ bosses,guards={},{};publish("AZSUNITS")
  for i=1,150 do step(.025);checkRows(#active()) end
  checkRows(0)
  local function namedRow(id)
@@ -620,11 +751,11 @@ if arg and arg[1]=="boss-layout" then
    end
   end
  end
- guards={unit("Solo",true)}
+ guards={unit("Solo",true)};publish("AZSUNITS")
  for i=1,80 do step(1/60);checkRows(#active()) end
  checkRows(1)
  local solo=namedRow("Solo");assert(solo);near(solo.point[4],0)
- guards[2]=unit("Partner",true)
+ guards[2]=unit("Partner",true);publish("AZSUNITS")
  local newcomer
  local visibleWhileMoving=false
  for i=1,80 do
@@ -641,7 +772,7 @@ if arg and arg[1]=="boss-layout" then
  checkRows(2);assert(newcomer)
  if width>=340 then assert(visibleWhileMoving and solo.point[4]<0 and newcomer.point[4]>0) end
  local liveX,liveY=newcomer.point[4],newcomer.point[5]
- guards={guards[2]}
+ guards={guards[2]};publish("AZSUNITS")
  local moved=false
  for i=1,120 do
   step(1/60);checkRows(#active())
@@ -655,9 +786,9 @@ if arg and arg[1]=="boss-layout" then
  near(newcomer.point[4],0);near(newcomer.point[5],0)
  -- A newcomer that disappears before its delayed fade must not leave
  -- a ghost slot, nor prevent the surviving guardian from recentering.
- guards[2]=unit("Transient",true)
+ guards[2]=unit("Transient",true);publish("AZSUNITS")
  for i=1,7 do step(1/60);checkRows(#active()) end
- guards[2]=nil
+ guards[2]=nil;publish("AZSUNITS")
  for i=1,120 do step(1/60);checkRows(#active()) end
  checkRows(1);near(newcomer.point[4],0);near(newcomer.point[5],0)
  print("PASS: boss name fitting, full text, cached metrics, language/scale/enrage/reuse, fade-slide and non-overlapping live rows at width "..width)

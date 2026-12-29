@@ -228,14 +228,15 @@ end
 local function FindBossGuardianUnit(frame, name)
 	local candidates = name and bossGuardianUnitsByName[name]
 	if not candidates or table.getn(candidates) == 0 then return nil end
-	local bar = frame.arcaneNameplatesSourceBar
+	if table.getn(candidates) == 1 then return candidates[1] end
+	-- The event-driven renderer already sampled this plate's current
+	-- health. Reuse that sample to disambiguate identical special names;
+	-- debuff refresh must not independently poll the native health bar.
+	local value, minimum, maximum = frame.arcaneNameplatesLastValue,
+		frame.arcaneNameplatesLastMinimum, frame.arcaneNameplatesLastMaximum
 	local currentHealthRatio
-	if bar and bar.GetValue and bar.GetMinMaxValues then
-		local value = bar:GetValue()
-		local minimum, maximum = bar:GetMinMaxValues()
-		if value and minimum and maximum and maximum > minimum then
-			currentHealthRatio = (value - minimum) / (maximum - minimum)
-		end
+	if type(value) == "number" and type(minimum) == "number" and type(maximum) == "number" and maximum > minimum then
+		currentHealthRatio = (value - minimum) / (maximum - minimum)
 	end
 	if not currentHealthRatio then return candidates[1] end
 	local best, bestDifference

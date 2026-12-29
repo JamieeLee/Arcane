@@ -81,9 +81,16 @@ end
 
 local function Step(dt, now)
 	local phase = type(AZS_GetPhase) == "function" and C.Call(AZS_GetPhase) or nil
-	local e = nil
-	if type(AZS_GetRunSummary) == "function" then e = C.Call(AZS_GetRunSummary) end
-	if type(e) ~= "table" then e = nil end
+	-- No documented summary-change event exists. Check on phase changes
+	-- immediately, then at five Hz while waiting for the native result.
+	-- The already opened panel keeps its own values and animates every frame.
+	if S.summaryAt == nil or now >= S.summaryAt or phase ~= S.lastPhase then
+		S.summaryAt = now + 0.2
+		local e = C.Call(AZS_GetRunSummary)
+		S.nativeSummary = type(e) == "table" and e or nil
+		S.nativeKey = S.nativeSummary and SummaryKey(S.nativeSummary) or nil
+	end
+	local e = S.nativeSummary
 
 	-- The summary API can retain the previous end result while a new run is underway.
 	-- Track the run lifecycle too: the result label alone is not unique.
@@ -92,7 +99,7 @@ local function Step(dt, now)
 		S.closed = true
 	end
 
-	local key = e and SummaryKey(e) or nil
+	local key = S.nativeKey
 	if S.runActive then
 		-- Wait for this run's own end state and a changed summary snapshot. This prevents
 		-- stale data from reopening during play and permits repeated identical outcomes.

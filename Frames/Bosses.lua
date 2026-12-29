@@ -12,7 +12,6 @@ local ROW_H = 38          -- name line + bar
 local ROW_GAP = 6         -- solid sockets/rims and the next row must not touch
 local TIMER_GAP = 20      -- timer-relative units, including its move-mode hint
 local GUARD_PAIR_MIN = 340 -- below this width, use one readable guardian per line
-local DATA_EVERY = 0.1
 local SLIDE_SPEED, FADE_IN = 20, 14 -- about a quarter-second to near-settled
 local ENTRANCE_SLIDE = 8
 local NAME_PAD, NAME_STEP, NAME_MIN = 2, 0.5, 1 -- fit measured text, including its outline
@@ -29,7 +28,7 @@ local DISPEL = { Magic = { 0.2, 0.6, 1 }, Curse = { 0.6, 0.2, 1 }, Disease = { 0
 
 local db
 local root, rows, byKey = nil, {}, {}
-local S = { alpha = 0, dataClock = 0, takeClock = 0, list = {}, n = 0, stamp = -1, shown = false, asleep = {} }
+local S = { alpha = 0, dataDirty = true, takeClock = 0, list = {}, n = 0, stamp = -1, shown = false, asleep = {} }
 
 -- fills: every enemy bar is red. Bosses run crimson to scarlet, mini-bosses a deeper blood red
 -- (their amber gem tells them apart), and an enraged boss burns hotter
@@ -277,12 +276,11 @@ local Call = C.Call -- no stray nil arguments (see Core)
 
 -- A new run starts with the last run's units still in the game's tables, until it sends fresh
 -- ones: after a run begins, nothing is read until the units have changed since.
-local function WatchRuns(phase)
+local function WatchRuns(phase, t)
 	local fresh, byZone = false, false
 	local zone = AZS_ZONE_UPDATED -- the zone is sent once at each run's start
 	if S.zoneSeen and zone ~= S.zoneStamp then fresh, byZone = true, true end
 	S.zoneStamp, S.zoneSeen = zone, true
-	local t = Call(AZS_GetRunTime)
 	if type(t) == "number" then
 		if S.lastT and t + 1 < S.lastT then fresh = true end -- the clock went back
 		S.lastT = t
@@ -531,8 +529,10 @@ end
 
 -- Preserve a departing row's ordinal inside its group until it is fully
 -- faded, even when the data immediately renumbers the surviving units.
+local order, fading, placed = {}, {}, {}
 local function OrderedRows()
-	local order, fading = {}, {}
+	for i = table.getn(order), 1, -1 do order[i] = nil end
+	for i = table.getn(fading), 1, -1 do fading[i] = nil end
 	for _, r in pairs(byKey) do
 		table.insert(r.gone and fading or order, r)
 	end
@@ -578,15 +578,22 @@ local function Step(dt)
 	local now = GetTime()
 	local phase = type(AZS_GetPhase) == "function" and Call(AZS_GetPhase) or nil
 	local inRun = phase and SHOWN[phase]
-	WatchRuns(phase)
+	local runTime = Call(AZS_GetRunTime)
+	WatchRuns(phase, runTime)
 
-	-- read the bosses ten times a second
-	S.dataClock = S.dataClock - dt
-	if S.dataClock <= 0 then
-		S.dataClock = DATA_EVERY
-		if inRun and db.enabled and not S.waiting then
+	-- Health/debuff records are published on change, not on every render.
+	-- The native helper computes remaining debuff time at read time; use the
+	-- run clock to advance that snapshot, including across pause/resume.
+	local active = inRun and db.enabled and not S.waiting and true or false
+	if S.dataDirty or S.unitsSeen ~= AZS_UNITS_UPDATED or S.debuffsSeen ~= AZS_DEBUFFS_UPDATED
+			or S.active ~= active or S.guardiansSeen ~= db.guardians then
+		S.dataDirty, S.active, S.guardiansSeen = false, active, db.guardians
+		S.unitsSeen, S.debuffsSeen = AZS_UNITS_UPDATED, AZS_DEBUFFS_UPDATED
+		if active then
+			-- Do not mutate entries owned by departing/fading rows.
+			S.list = {}
 			S.n = Read(S.list)
-			S.readAt = now
+			S.readAt = runTime
 		else
 			S.n = 0
 			for key in pairs(S.asleep) do S.asleep[key] = nil end
@@ -629,7 +636,7 @@ local function Step(dt)
 		if r then
 			r.seen, r.gone, r.order = true, false, i
 			r.hp, r.hpm, r.kind, r.enraged = e.hp, e.hpm, e.kind, e.enraged
-			r.entry, r.unitName = e, e.name
+			r.entry, r.unitName, r.readAt = e, e.name, S.readAt
 			if sample then r.hp = e.hp * (0.98 + 0.02 * math.sin(now)) end
 		end
 	end
@@ -659,7 +666,7 @@ local function Step(dt)
 	local pal = C.Pal()
 	local nameScale = root:GetEffectiveScale()
 	-- the run's clock (and the debuffs' with it) runs only while playing
-	local since = (phase == "playing" and S.readAt) and (now - S.readAt) or 0
+	local since = (type(runTime) == "number" and type(S.readAt) == "number" and not sample) and math.max(0, runTime - S.readAt) or 0
 	for i = 1, table.getn(order) do
 		local r = order[i]
 		if r.kind == "guardian" then
@@ -682,7 +689,7 @@ local function Step(dt)
 	end
 	-- First place incumbents at their animated positions. Only then offer
 	-- space to arrivals. Pending arrivals cannot displace visible bars.
-	local placed = {}
+	for i = table.getn(placed), 1, -1 do placed[i] = nil end
 	for i = 1, table.getn(order) do
 		local r = order[i]
 		if not r.entering then PlaceRow(r, placed) end
@@ -693,7 +700,11 @@ local function Step(dt)
 	end
 	-- Icons are revealed against the actual final positions of all rows,
 	-- not their future targets. Each newly visible icon row becomes an obstacle.
-	for i = 1, table.getn(order) do PaintRow(order[i], placed, dt, since) end
+	for i = 1, table.getn(order) do
+		local r = order[i]
+		local elapsed = (r.gone and type(runTime) == "number" and type(r.readAt) == "number") and math.max(0, runTime - r.readAt) or since
+		PaintRow(r, placed, dt, elapsed)
+	end
 	for i = 1, table.getn(placed) do animatedBottom = math.max(animatedBottom, placed[i].drawBottom) end
 
 	-- The root is the actual stack bounds, including complete debuff rows.
@@ -771,6 +782,7 @@ C.OnInit(function()
 	driver:RegisterEvent("CHAT_MSG_ADDON")
 	driver:SetScript("OnEvent", function()
 		if arg1 == "AZSUNITS" then S.heard = (S.heard or 0) + 1 end
+		if arg1 == "AZSUNITS" or arg1 == "AZSDEBUFFS" or arg1 == "AZSZONE" then S.dataDirty = true end
 	end)
 	local broken = false
 	driver:SetScript("OnUpdate", function()
@@ -789,6 +801,7 @@ end)
 
 C.OnWorld(function()
 	if not db then return end
+	S.dataDirty = true
 	if db.enabled then C.TakeHud("bosses") end
 	-- the timer is built now, so the bars can sit under it
 	C.RefreshBossAnchor()
